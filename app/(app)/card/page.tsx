@@ -15,7 +15,7 @@ export default async function CardPage() {
   return (
     <main className="wrap" style={{ paddingTop: 22 }}>
       <div className="row"><span className="cap">Gift card</span><span className="cap">{cardLocked(s) ? 'Locked' : `Lock ${lockText}`}</span></div>
-      <h1 className="disp" style={{ fontSize: 38, margin: '18px 0 8px' }}>Pitch <span className="it brick">your gift</span></h1>
+      <h1 className="disp" style={{ fontSize: 34, margin: '16px 0 0' }}>Pitch <span className="it brick">your gift</span></h1>
       {cardLocked(s) && <p className="muted" style={{ fontSize: 13, margin: '0 0 8px' }}>小卡已經鎖定，內容就是當天大家看到的樣子。</p>}
       <CardEditor initial={card ? { kw1: card.kw1, kw2: card.kw2, kw3: card.kw3, kw4: card.kw4, line: card.line } : null}
         updatedAt={card?.updated_at || null} locked={cardLocked(s)} lockText={lockText} />

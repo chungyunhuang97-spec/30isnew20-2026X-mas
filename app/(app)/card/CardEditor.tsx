@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Sheet from '@/components/Sheet';
+import GiftCard from '@/components/GiftCard';
 
 type C = { kw1: string; kw2: string; kw3: string; kw4: string; line: string };
 const EMPTY: C = { kw1: '', kw2: '', kw3: '', kw4: '', line: '' };
@@ -16,7 +17,6 @@ export default function CardEditor({ initial, updatedAt, locked, lockText }: { i
   const [msg, setMsg] = useState('');
   const complete = !!(c.kw1 && c.kw2 && c.kw3 && c.kw4 && c.line);
   const [intro, setIntro] = useState(!locked && !(initial && initial.kw1 && initial.kw2 && initial.kw3 && initial.kw4 && initial.line));
-  const [preview, setPreview] = useState(false);
   const dirty = JSON.stringify(c) !== JSON.stringify(saved);
   const set = (k: keyof C) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setC({ ...c, [k]: k === 'line' ? e.target.value : e.target.value.replace(/^[#＃\s]+/, '').replace(/\s/g, '') });
@@ -37,6 +37,8 @@ export default function CardEditor({ initial, updatedAt, locked, lockText }: { i
   const filled = [c.kw1, c.kw2, c.kw3, c.kw4, c.line].filter(Boolean).length;
 
   return (<>
+    <GiftCard kws={[c.kw1, c.kw2, c.kw3]} line={c.line} />
+    <p className="faint" style={{ fontSize: 11, textAlign: 'center', margin: '0 0 14px' }}>競標當天大家看到的小卡</p>
     <div className="row" style={{ marginTop: 6 }}>
       <span className="faint" style={{ fontSize: 12 }}>已完成 {filled} / 5</span>
       <button onClick={() => setIntro(true)} style={{ all: 'unset', cursor: 'pointer', fontSize: 12, color: 'var(--t2)', borderBottom: '1px solid var(--hair)' }}>怎麼寫</button>
@@ -58,10 +60,9 @@ export default function CardEditor({ initial, updatedAt, locked, lockText }: { i
       </label>
     </div>
 
-    <div style={{ marginTop: 22, display: 'grid', gridTemplateColumns: locked ? '1fr' : '1fr 1.4fr', gap: 10 }}>
-      <button className="btn line" onClick={() => setPreview(true)}>預覽</button>
-      {!locked && <button className="btn solid" onClick={save} disabled={busy || !dirty}>{busy ? '儲存中' : dirty ? '存起來' : '已儲存'}</button>}
-    </div>
+    {!locked && <div style={{ marginTop: 22 }}>
+      <button className="btn solid" onClick={save} disabled={busy || !dirty}>{busy ? '儲存中' : dirty ? '存起來' : '已儲存'}</button>
+    </div>}
     {!locked && <p className="faint" style={{ fontSize: 11, textAlign: 'center', margin: '10px 0 0', minHeight: 18 }}>{msg || (time ? `上次儲存 ${time}` : '')}</p>}
     <div style={{ height: 30 }} />
 
@@ -85,20 +86,5 @@ export default function CardEditor({ initial, updatedAt, locked, lockText }: { i
       <button className="btn solid" style={{ marginTop: 22 }} onClick={() => setIntro(false)}>開始寫</button>
     </Sheet>
 
-    <Sheet open={preview} onClose={() => setPreview(false)} label="競標畫面預覽">
-      <div className="row"><span className="cap">Lot preview</span><span className="faint" style={{ fontSize: 11 }}>競標時大家看到的樣子</span></div>
-      <div style={{ marginTop: 14, borderTop: '1px solid var(--hair)', borderBottom: '1px solid var(--hair)', padding: '20px 0 22px' }}>
-        <div className="row"><span className="thin" style={{ fontSize: 60 }}>No.??</span><span className="cap">主人不公開</span></div>
-        <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {[c.kw1, c.kw2, c.kw3].map((k, i) => (
-            <span key={i} style={{ display: 'flex', gap: 14, alignItems: 'baseline', fontSize: 19, letterSpacing: '.12em', color: k ? 'var(--t1)' : 'var(--t3)' }}>
-              <small style={{ fontFamily: 'var(--en)', fontSize: 9, letterSpacing: '.2em', color: 'var(--t3)', width: 16 }}>0{i + 1}</small>{k || '尚未填寫'}
-            </span>
-          ))}
-        </div>
-        <p style={{ margin: '18px 0 0', fontSize: 14, color: c.line ? 'var(--t2)' : 'var(--t3)', lineHeight: 1.8 }}>「{c.line || '尚未填寫台詞'}」</p>
-      </div>
-      <button className="btn line" style={{ marginTop: 22 }} onClick={() => setPreview(false)}>關閉</button>
-    </Sheet>
   </>);
 }

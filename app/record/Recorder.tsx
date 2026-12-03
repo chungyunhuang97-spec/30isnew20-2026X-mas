@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CLIP_SECONDS } from '@/lib/config';
 import { timeline, type Line } from '@/lib/lyrics';
+import SongSheet from './SongSheet';
 
 type Phase = 'off' | 'starting' | 'ready' | 'count' | 'rec' | 'review' | 'uploading' | 'done' | 'fallback';
 type Props = { lineNo: number; line: Line; practice: boolean; note: string | null; hasExisting: boolean; dateLabel: string };
@@ -18,6 +19,11 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   const [err, setErr] = useState('');
   const [clip, setClip] = useState<{ url: string; blob: Blob; mime: string } | null>(null);
   const [submittedBefore, setSubmittedBefore] = useState(hasExisting);
+  const [song, setSong] = useState(false);
+  useEffect(() => {
+    let seen = false; try { seen = localStorage.getItem('xmas-song-heard') === '1'; localStorage.setItem('xmas-song-heard', '1'); } catch { }
+    if (!seen || new URLSearchParams(window.location.search).has('song')) setSong(true);
+  }, []);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -165,7 +171,10 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
         <Link href="/home" className="cap" style={{ color: 'var(--t2)', padding: '6px 0' }}>Back</Link>
         <span className="cap">Line {String(lineNo).padStart(2, '0')} · {practice ? 'Practice' : dateLabel}</span>
       </div>
-      <h1 className="disp" style={{ fontSize: 34, margin: '16px 0 14px' }}>Sing <span className="it brick">along</span></h1>
+      <div className="row" style={{ margin: '16px 0 14px', alignItems: 'flex-end' }}>
+        <h1 className="disp" style={{ fontSize: 34, margin: 0 }}>Sing <span className="it brick">along</span></h1>
+        <button onClick={() => setSong(true)} style={{ all: 'unset', cursor: 'pointer', fontSize: 12, color: 'var(--t2)', borderBottom: '1px solid var(--hair)' }}>聽整首</button>
+      </div>
       {note && <p className="muted" style={{ fontSize: 13, margin: '0 0 14px' }}>{note}</p>}
 
       <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#000', overflow: 'hidden', borderRadius: 4 }}>
@@ -246,6 +255,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
           {!practice && <button className="btn ghost" onClick={() => { setClip(null); startCamera(); }}>不滿意，再錄一次</button>}
         </>}
       </div>
+      <SongSheet open={song} onClose={() => setSong(false)} todayLine={practice ? null : lineNo} />
     </main>
   );
 }
