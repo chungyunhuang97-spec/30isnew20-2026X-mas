@@ -5,14 +5,14 @@ export default function GiftCard({ kws, line, owner = "主人不公開", no }: {
     <div style={{ position: 'relative', padding: '18px 6px 22px' }}>
       {/* 卡片後面的光，讓毛玻璃有東西可以透 */}
       <div aria-hidden style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-        <div className="gc-glow" style={{ width: '70%', aspectRatio: '1', left: '-6%', top: '-4%', background: 'radial-gradient(circle,rgba(176,52,64,1) 0%,rgba(160,46,58,.55) 40%,rgba(150,46,56,0) 70%)', animation: 'drift1 26s ease-in-out infinite alternate' }} />
-        <div className="gc-glow" style={{ width: '60%', aspectRatio: '1', right: '-6%', bottom: '-14%', background: 'radial-gradient(circle,rgba(242,201,138,.85) 0%,rgba(242,201,138,.35) 40%,rgba(242,201,138,0) 70%)', animation: 'drift2 31s ease-in-out infinite alternate' }} />
-        <div className="gc-glow" style={{ width: '46%', aspectRatio: '1', right: '22%', top: '-8%', background: 'radial-gradient(circle,rgba(251,239,223,.34) 0%,rgba(251,239,223,.12) 40%,rgba(251,239,223,0) 70%)', animation: 'drift3 23s ease-in-out infinite alternate' }} />
+        <div className="gc-glow" style={{ width: '70%', aspectRatio: '1', left: '-6%', top: '-4%', background: 'radial-gradient(circle,rgba(128,22,36,1) 0%,rgba(112,20,32,.55) 40%,rgba(104,18,30,0) 70%)', animation: 'drift1 26s ease-in-out infinite alternate' }} />
+        <div className="gc-glow" style={{ width: '60%', aspectRatio: '1', right: '-6%', bottom: '-14%', background: 'radial-gradient(circle,rgba(226,128,128,.8) 0%,rgba(214,112,116,.32) 40%,rgba(214,112,116,0) 70%)', animation: 'drift2 31s ease-in-out infinite alternate' }} />
+        <div className="gc-glow" style={{ width: '46%', aspectRatio: '1', right: '22%', top: '-8%', background: 'radial-gradient(circle,rgba(255,246,240,.42) 0%,rgba(255,246,240,.14) 40%,rgba(255,246,240,0) 70%)', animation: 'drift3 23s ease-in-out infinite alternate' }} />
       </div>
       <div style={{
         position: 'relative', aspectRatio: '1.586 / 1', borderRadius: 16, padding: '18px 20px',
         background: 'linear-gradient(135deg,rgba(251,239,223,.16),rgba(251,239,223,.05) 55%,rgba(251,239,223,.09))',
-        backdropFilter: 'blur(18px) saturate(140%)', WebkitBackdropFilter: 'blur(18px) saturate(140%)',
+        backdropFilter: 'blur(32px) saturate(140%)', WebkitBackdropFilter: 'blur(32px) saturate(140%)',
         border: '1px solid rgba(251,239,223,.22)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.18), 0 24px 50px -24px rgba(0,0,0,.8)',
         display: 'flex', flexDirection: 'column', overflow: 'hidden',
       }}>

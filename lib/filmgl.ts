@@ -21,18 +21,18 @@ void main(){
   vec3 sum=c;float wsum=1.;
   for(int i=0;i<12;i++){
     float a=float(i)*0.5235988;
-    for(int k=1;k<=2;k++){
-      vec2 o=vec2(cos(a),sin(a))*texel*float(k)*2.2;
+    for(int k=1;k<=3;k++){
+      vec2 o=vec2(cos(a+float(k)*.26),sin(a+float(k)*.26))*texel*float(k)*2.6;
       vec3 s=texture2D(src,uv+o).rgb;
       float d=distance(s,c);
-      float w=exp(-d*d*90.)*(k==1?1.:.6);
+      float w=exp(-d*d*55.)*(k==1?1.:k==2?.75:.5);
       sum+=s*w;wsum+=w;
     }
   }
   vec3 sm=sum/wsum;
   // 只在中高亮度、偏暖的區域（膚色）磨得多一點
   float skin=smoothstep(.15,.45,c.r-c.b*.6)*smoothstep(.12,.35,dot(c,vec3(.299,.587,.114)));
-  c=mix(c,sm,smoothAmt*(.35+.65*skin));
+  c=mix(c,sm,smoothAmt*(.3+.7*skin));
   c=mix(c,lookup(c),lutAmt);
   gl_FragColor=vec4(c,1.);
 }`;
@@ -97,7 +97,7 @@ export class FilmGL {
   private lutTex: WebGLTexture;
   private u: Record<string, WebGLUniformLocation | null> = {};
   private lutSize = 2;
-  smooth = .55;
+  smooth = .9;
   lutAmount = 1;
 
   static create(canvas: HTMLCanvasElement): FilmGL | null {

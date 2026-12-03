@@ -103,7 +103,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   function draw() {
     const v = videoRef.current, c = canvasRef.current; if (!v || !c) return;
     const gl = ensureGL();
-    if (gl) { gl.smooth = lookRef.current ? .55 : 0; gl.lutAmount = lookRef.current ? 1 : 0; gl.render(v, true); return; }
+    if (gl) { gl.smooth = lookRef.current ? .9 : 0; gl.lutAmount = lookRef.current ? 1 : 0; gl.render(v, true); return; }
     const x = c.getContext('2d')!;
     const vw = v.videoWidth || W, vh = v.videoHeight || H;
     const scale = Math.max(W / vw, H / vh), dw = vw * scale, dh = vh * scale;
@@ -175,6 +175,8 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       const r2 = await fetch('/api/clips/commit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lineNo, path: j1.path, mime: j1.contentType }) });
       const j2 = await r2.json(); if (!r2.ok) throw new Error(j2.error);
       stopCamera(); setSubmittedBefore(true); setPhase('done');
+      // 交出去就直接回樹，看自己那顆燈亮起來
+      window.location.href = '/home?lit=1';
     } catch (e) {
       setErr(e instanceof Error && e.message ? e.message : '上傳失敗'); setPhase('review');
     }

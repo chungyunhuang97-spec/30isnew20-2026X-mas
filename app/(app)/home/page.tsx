@@ -12,7 +12,8 @@ import { me, getSettings, treeState, today, cardLocked, type Clip, type Card } f
 
 export const dynamic = 'force-dynamic';
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ lit?: string }> }) {
+  const celebrate = (await searchParams).lit === '1';
   const p = (await me())!;
   const s = await getSettings();
   const t = today(s);
@@ -43,7 +44,7 @@ export default async function Home() {
         <span className="cap">Day {dayNo}{t.simulated ? ' · 模擬' : ''}</span>
         <span className="cap">{t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'}</span>
       </div>
-      <TreeHero tree={tree} showTicks style={{ height: 'min(58dvh,520px)', minHeight: 330 }} />
+      <TreeHero tree={tree} celebrate={celebrate} showTicks style={{ height: 'min(58dvh,520px)', minHeight: 330 }} />
 
       <div className="wrap" style={{ paddingTop: 22 }}>
         {isLive && (

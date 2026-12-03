@@ -121,10 +121,11 @@ export default function Tree3D({ total, lit, star, className, finaleKey = 'xmas-
     const dist = 9.2, target = new THREE.Vector3(0, 1.62, 0);
 
     function startFinale() { bulbs.forEach(b => { b.lit = true; b.k = 0; }); fin = 0; idle = 0; vy = 0; if (navigator.vibrate) try { navigator.vibrate([30, 60, 30]); } catch { } }
+    let inited = false;
     function setLit(n: number, st: boolean) {
       starOn = st;
-      const was = bulbs.filter(b => b.lit).length;
-      bulbs.forEach((b, i) => { const on = i < n; if (on && !b.lit && was > 0) b.pop = 1; b.lit = on; });
+      bulbs.forEach((b, i) => { const on = i < n; if (on && !b.lit && inited) b.pop = 1; b.lit = on; });
+      inited = true;
       if (n >= TOTAL && TOTAL > 1) {
         let seen = false; try { seen = localStorage.getItem(finaleKey) === '1'; } catch { }
         if (!seen) { try { localStorage.setItem(finaleKey, '1'); } catch { } setTimeout(startFinale, 600); }
