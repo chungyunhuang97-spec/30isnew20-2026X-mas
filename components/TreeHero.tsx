@@ -13,9 +13,11 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
   const [hold, setHold] = useState(celebrate > 0 && tree.days[celebrate - 1] ? celebrate : 0);
   const [note, setNote] = useState(false);
   const [av, setAv] = useState<Avatar[] | undefined>(undefined);
+  const [gifts, setGifts] = useState<string[] | undefined>(undefined);
   const [drop, setDrop] = useState<string | null>(null);
   const [face, setFace] = useState(false);
   const loadAv = useCallback(async () => {
+    fetch('/api/gifts', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(g => { if (Array.isArray(g)) setGifts(g); }).catch(() => { });
     try { const r = await fetch('/api/avatars', { cache: 'no-store' }); if (r.ok) { const j: Avatar[] = await r.json(); setAv(j); return j; } } catch { }
     return null;
   }, []);
@@ -66,7 +68,7 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
   return (<>
     <div style={{ position: full ? 'sticky' : 'relative', top: 0, zIndex: 0, ...style, ...(celebrate ? { animation: 'heroIn .9s ease both' } : null) }}>
       <div ref={inner} style={{ position: 'absolute', inset: 0, }}>
-        <Tree3D total={t.total} mask={mask} star={t.star} avatars={av} dropId={drop} zoomRef={zoom} className="tree-canvas" />
+        <Tree3D total={t.total} mask={mask} star={t.star} avatars={av} gifts={gifts} dropId={drop} zoomRef={zoom} className="tree-canvas" />
         {note && <div className="cap" style={{ position: 'absolute', left: 0, right: 0, top: '8%', textAlign: 'center', color: 'var(--candle)', animation: 'noteIn 3.1s ease both', pointerEvents: 'none' }}>Day {String(celebrate).padStart(2, '0')} · lit</div>}
       </div>
       <div ref={chrome}>
