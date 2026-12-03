@@ -1,0 +1,248 @@
+'use client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { CLIP_SECONDS } from '@/lib/config';
+import { timeline, type Line } from '@/lib/lyrics';
+
+type Phase = 'off' | 'starting' | 'ready' | 'count' | 'rec' | 'review' | 'uploading' | 'done' | 'fallback';
+type Props = { lineNo: number; line: Line; practice: boolean; note: string | null; hasExisting: boolean; dateLabel: string };
+
+const W = 960, H = 720, BEAT = .6;
+const MIMES = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+
+export default function Recorder({ lineNo, line, practice, note, hasExisting, dateLabel }: Props) {
+  const [phase, setPhase] = useState<Phase>('off');
+  const [count, setCount] = useState(3);
+  const [elapsed, setElapsed] = useState(-1);
+  const [guide, setGuide] = useState(true);
+  const [err, setErr] = useState('');
+  const [clip, setClip] = useState<{ url: string; blob: Blob; mime: string } | null>(null);
+  const [submittedBefore, setSubmittedBefore] = useState(hasExisting);
+
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef(0);
+  const tl = useMemo(() => timeline(line, CLIP_SECONDS), [line]);
+
+  useEffect(() => () => { stopCamera(); cancelAnimationFrame(rafRef.current); audioRef.current?.close().catch(() => { }); }, []);
+  useEffect(() => () => { if (clip) URL.revokeObjectURL(clip.url); }, [clip]);
+
+  function stopCamera() { streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; }
+
+  function supported() {
+    return typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined'
+      && typeof HTMLCanvasElement.prototype.captureStream === 'function';
+  }
+
+  async function startCamera() {
+    setErr('');
+    if (!audioRef.current) {
+      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AC) audioRef.current = new AC();
+    }
+    await audioRef.current?.resume().catch(() => { });
+    if (!supported()) { setPhase('fallback'); return; }
+    setPhase('starting');
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
+        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true },
+      });
+      streamRef.current = s;
+      const v = videoRef.current!;
+      v.srcObject = s; v.muted = true;
+      await v.play();
+      setPhase('ready');
+    } catch {
+      setErr('打不開相機或麥克風。請允許權限，或改用系統相機錄。');
+      setPhase('fallback');
+    }
+  }
+
+  function tone(midi: number, at: number, dur: number, vol = .11, type: OscillatorType = 'triangle') {
+    const ac = audioRef.current; if (!ac) return;
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + .02);
+    g.gain.setValueAtTime(vol, at + Math.max(.03, dur - .08)); g.gain.linearRampToValueAtTime(0, at + dur);
+    o.connect(g).connect(ac.destination); o.start(at); o.stop(at + dur + .02);
+  }
+
+  function draw() {
+    const v = videoRef.current, c = canvasRef.current; if (!v || !c) return;
+    const x = c.getContext('2d')!;
+    const vw = v.videoWidth || W, vh = v.videoHeight || H;
+    const scale = Math.max(W / vw, H / vh), dw = vw * scale, dh = vh * scale;
+    x.save(); x.translate(W, 0); x.scale(-1, 1);
+    x.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    x.restore();
+  }
+
+  function record() {
+    const ac = audioRef.current, s = streamRef.current; if (!s) return;
+    setClip(null); setErr('');
+    setPhase('count'); setCount(3); setElapsed(-1);
+    const t0 = ac ? ac.currentTime + .05 : 0;
+    // 3、2、1 拍點
+    if (ac) for (let i = 0; i < 3; i++) tone(i === 2 ? 81 : 76, t0 + i * BEAT, .07, .14, 'sine');
+    [2, 1].forEach((n, i) => setTimeout(() => setCount(n), (i + 1) * BEAT * 1000));
+
+    const c = canvasRef.current!;
+    c.width = W; c.height = H;
+    const loop = () => { draw(); rafRef.current = requestAnimationFrame(loop); };
+    loop();
+
+    setTimeout(() => {
+      const vs = c.captureStream(30);
+      const mixed = new MediaStream([...vs.getVideoTracks(), ...s.getAudioTracks()]);
+      const mime = MIMES.find(m => MediaRecorder.isTypeSupported(m)) || '';
+      let rec: MediaRecorder;
+      try { rec = new MediaRecorder(mixed, mime ? { mimeType: mime, videoBitsPerSecond: 2_500_000 } : undefined); }
+      catch { setErr('這支手機不支援網頁錄影，改用系統相機錄。'); setPhase('fallback'); cancelAnimationFrame(rafRef.current); return; }
+      const chunks: Blob[] = [];
+      rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      rec.onstop = () => {
+        cancelAnimationFrame(rafRef.current);
+        vs.getTracks().forEach(t => t.stop());
+        const type = (rec.mimeType || mime || 'video/mp4').split(';')[0];
+        const blob = new Blob(chunks, { type });
+        setClip({ url: URL.createObjectURL(blob), blob, mime: type });
+        setPhase('review'); setElapsed(-1);
+      };
+      rec.start(250);
+      const start = performance.now();
+      if (ac && guide) { const mt = ac.currentTime + .02; tl.forEach(n => tone(n.midi, mt + n.start, n.dur * .92)); }
+      setPhase('rec');
+      const tick = () => {
+        const e = (performance.now() - start) / 1000;
+        setElapsed(e);
+        if (e < CLIP_SECONDS) requestAnimationFrame(tick);
+      };
+      tick();
+      setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, CLIP_SECONDS * 1000 + 120);
+    }, 3 * BEAT * 1000);
+  }
+
+  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]; if (!f) return;
+    const type = f.type || (f.name.toLowerCase().endsWith('.mov') ? 'video/quicktime' : 'video/mp4');
+    setClip({ url: URL.createObjectURL(f), blob: f, mime: type });
+    setPhase('review');
+    e.target.value = '';
+  }
+
+  async function submit() {
+    if (!clip) return;
+    if (practice) { setPhase('done'); return; }
+    setPhase('uploading'); setErr('');
+    try {
+      const r1 = await fetch('/api/clips/sign', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lineNo, mime: clip.mime }) });
+      const j1 = await r1.json(); if (!r1.ok) throw new Error(j1.error);
+      const up = await fetch(j1.uploadUrl, { method: 'PUT', headers: { 'Content-Type': j1.contentType, 'x-upsert': 'true' }, body: clip.blob });
+      if (!up.ok) throw new Error('上傳失敗，網路不穩的話再試一次');
+      const r2 = await fetch('/api/clips/commit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lineNo, path: j1.path, mime: j1.contentType }) });
+      const j2 = await r2.json(); if (!r2.ok) throw new Error(j2.error);
+      stopCamera(); setSubmittedBefore(true); setPhase('done');
+    } catch (e) {
+      setErr(e instanceof Error && e.message ? e.message : '上傳失敗'); setPhase('review');
+    }
+  }
+
+  const live = phase === 'ready' || phase === 'count' || phase === 'rec';
+  const words = line.words.map((w, i) => {
+    const ns = tl.filter(n => n.word === i);
+    const a = ns[0].start, b = ns[ns.length - 1].start + ns[ns.length - 1].dur;
+    const p = elapsed < 0 ? (phase === 'count' ? 0 : 1) : Math.max(0, Math.min(1, (elapsed - a) / (b - a)));
+    return { w, p };
+  });
+
+  return (
+    <main className="wrap" style={{ paddingTop: 22 }}>
+      <div className="row"><span className="cap">Line {String(lineNo).padStart(2, '0')} · {practice ? 'Practice' : dateLabel}</span><span className="cap">3 sec · 4:3</span></div>
+      <h1 className="disp" style={{ fontSize: 34, margin: '16px 0 14px' }}>Sing <span className="it brick">along</span></h1>
+      {note && <p className="muted" style={{ fontSize: 13, margin: '0 0 14px' }}>{note}</p>}
+
+      <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#000', overflow: 'hidden', borderRadius: 4 }}>
+        <video ref={videoRef} playsInline muted autoPlay
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)', display: live ? 'block' : 'none' }} />
+        {phase === 'review' || phase === 'uploading' ? (
+          clip && <video key={clip.url} src={clip.url} playsInline autoPlay loop controls={false}
+            onClick={e => { const v = e.currentTarget; v.currentTime = 0; v.muted = false; v.play(); }}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+        ) : null}
+        {!live && phase !== 'review' && phase !== 'uploading' && (
+          <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--t3)', fontSize: 12, letterSpacing: '.2em' }}>
+            {phase === 'done' ? (practice ? '練習完成' : '交出去了') : phase === 'starting' ? '開啟相機中' : '4 : 3'}
+          </div>
+        )}
+        {/* KTV 歌詞 */}
+        <div style={{ position: 'absolute', left: 0, right: 0, top: 0, padding: '14px 16px 26px', background: 'linear-gradient(180deg,rgba(11,7,8,.72),rgba(11,7,8,0))', textAlign: 'center' }}>
+          <div style={{ fontFamily: 'var(--en)', fontWeight: 500, fontSize: 'clamp(17px,5vw,22px)', letterSpacing: '-.01em', lineHeight: 1.3 }}>
+            {words.map((x, i) => (
+              <span key={i} style={{
+                backgroundImage: `linear-gradient(90deg,var(--candle) ${x.p * 100}%,rgba(251,239,223,.55) ${x.p * 100}%)`,
+                WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', marginRight: '.28em',
+              }}>{x.w}</span>
+            ))}
+          </div>
+        </div>
+        {phase === 'count' && (
+          <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'rgba(11,7,8,.35)' }}>
+            <span className="thin" style={{ fontSize: 140, color: 'var(--cream)' }}>{count}</span>
+          </div>
+        )}
+        {phase === 'rec' && (
+          <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, background: 'rgba(251,239,223,.15)' }}>
+            <i style={{ display: 'block', height: '100%', width: `${Math.min(100, elapsed / CLIP_SECONDS * 100)}%`, background: 'var(--candle)' }} />
+          </div>
+        )}
+        {phase === 'rec' && <span className="cap" style={{ position: 'absolute', right: 12, bottom: 12, color: 'var(--candle)' }}>Rec</span>}
+      </div>
+      <canvas ref={canvasRef} aria-hidden style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none', left: 0, top: 0 }} />
+      <input ref={fileRef} type="file" accept="video/*" capture="user" onChange={onFile} style={{ display: 'none' }} />
+
+      <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {err && <p className="err" style={{ margin: 0 }}>{err}</p>}
+
+        {(phase === 'off' || phase === 'starting') && <>
+          <button className="btn solid" onClick={startCamera} disabled={phase === 'starting'}>開啟相機</button>
+          <p className="faint" style={{ fontSize: 12, margin: 0 }}>按下錄影後先 3、2、1 倒數，接著錄 3 秒。歌詞會像 KTV 一樣跟著旋律亮起。</p>
+        </>}
+
+        {phase === 'ready' && <>
+          <button className="btn solid" onClick={record}>開始錄</button>
+          <div className="row" style={{ fontSize: 12 }}>
+            <button onClick={() => setGuide(!guide)} style={{ all: 'unset', cursor: 'pointer', color: 'var(--t2)' }}>
+              引導旋律 <span className={guide ? 'candle' : 'faint'}>{guide ? '開' : '關'}</span>
+            </button>
+            <span className="faint">戴耳機對拍最準</span>
+          </div>
+        </>}
+
+        {(phase === 'count' || phase === 'rec') && <button className="btn line" disabled>{phase === 'count' ? '準備' : '錄影中'}</button>}
+
+        {(phase === 'review' || phase === 'uploading') && <>
+          <button className="btn solid" onClick={submit} disabled={phase === 'uploading'}>
+            {phase === 'uploading' ? '上傳中' : practice ? '好，練習結束' : submittedBefore ? '用這段取代原本的' : '交出去'}
+          </button>
+          <button className="btn line" disabled={phase === 'uploading'} onClick={() => { setClip(null); if (streamRef.current) setPhase('ready'); else if (supported()) startCamera(); else fileRef.current?.click(); }}>重錄</button>
+          <p className="faint" style={{ fontSize: 12, margin: 0, textAlign: 'center' }}>點畫面可以開聲音重播</p>
+        </>}
+
+        {phase === 'fallback' && <>
+          <button className="btn solid" onClick={() => fileRef.current?.click()}>用系統相機錄</button>
+          <p className="faint" style={{ fontSize: 12, margin: 0 }}>這個瀏覽器沒辦法直接在網頁裡錄。改用手機相機錄一段約 3 秒、橫向或直向都可以，邊唱上面那句。</p>
+        </>}
+
+        {phase === 'done' && <>
+          <p style={{ margin: 0, fontSize: 15 }}>{practice ? '感覺對了就好，正式那天再來。' : '收到了，樹上又亮了一顆燈。'}</p>
+          <Link className="btn solid" href="/home">回去看樹</Link>
+          {!practice && <button className="btn ghost" onClick={() => { setClip(null); startCamera(); }}>不滿意，再錄一次</button>}
+        </>}
+      </div>
+    </main>
+  );
+}
