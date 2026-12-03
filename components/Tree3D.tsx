@@ -58,7 +58,7 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
     const glass = new THREE.MeshPhysicalMaterial({
       color: '#ffffff', metalness: 0, roughness: .03, transmission: 1, thickness: .22, ior: 1.48,
       attenuationColor: new THREE.Color('#fff4ee'), attenuationDistance: 3, specularIntensity: 1, specularColor: new THREE.Color('#ffffff'),
-      envMapIntensity: 1.6, clearcoat: 1, clearcoatRoughness: .02, side: THREE.DoubleSide, transparent: false, opacity: GLASS_O,
+      envMapIntensity: .55, clearcoat: 1, clearcoatRoughness: .02, side: THREE.DoubleSide, transparent: false, opacity: GLASS_O,
     });
 
     // 每層：上窄下寬的鐘形玻璃裙，直條紋路，下擺波浪外翻
@@ -129,7 +129,7 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
     const seg = .92 / TOTAL;
     for (let i = 0; i < TOTAL; i++) {
       const at = .04 + (i + .5) * seg;
-      const m = new THREE.MeshStandardMaterial({ color: '#7a6040', metalness: .6, roughness: .35, emissive: '#FFD9A0', emissiveIntensity: 0 });
+      const m = new THREE.MeshStandardMaterial({ color: '#2e2216', metalness: .2, roughness: .7, emissive: '#FFD9A0', emissiveIntensity: 0 });
       for (let j = 0; j < PER; j++) { const b = new THREE.Mesh(bead, m); b.position.copy(curve.getPoint(Math.min(.999, .04 + i * seg + (j + .5) * seg / PER))); G.add(b); }
       const p = curve.getPoint(at);
       const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
@@ -180,7 +180,7 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
     const figMat = figureMaterial();
     const FS = 1.25, LIFT = .85;
     type Mode = 'drop' | 'walk' | 'idle' | 'held' | 'fall';
-    type Fig = FigureParts & { id: string; tex: THREE.Texture; x: number; z: number; y: number; vy: number; hd: number; tx: number; tz: number; mode: Mode; wait: number; ph: number; sq: number; sqv: number; tilt: THREE.Vector2; lastX: number; lastZ: number; seed: number };
+    type Fig = FigureParts & { id: string; name: string; tex: THREE.Texture; x: number; z: number; y: number; vy: number; hd: number; tx: number; tz: number; mode: Mode; wait: number; ph: number; sq: number; sqv: number; tilt: THREE.Vector2; lastX: number; lastZ: number; seed: number };
     const figs = new Map<string, Fig>();
     let avInit = false;
     const RMIN = 2.0, RMAX = 3.05;
@@ -193,6 +193,7 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
         const tex = loadFaceTexture(a.face);
         if (f) {
           const old = f.tex; (f.face.material as THREE.MeshPhysicalMaterial).map = tex; (f.face.material as THREE.Material).needsUpdate = true; f.tex = tex; old.dispose();
+          f.name = a.name;
           if (a.id === drop) { f.mode = 'drop'; f.y = 4.6; f.vy = 0; }
           return;
         }
@@ -200,14 +201,18 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
         parts.g.scale.setScalar(FS);
         const ang = yaw + (Math.random() - .5) * 1.8, r = RMIN + .1 + Math.random() * .8;
         const falling = avInit || a.id === drop;
-        f = { ...parts, id: a.id, tex, x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: falling ? 4.4 + Math.random() * .8 : 0, vy: 0, hd: ang + (Math.random() - .5), tx: 0, tz: 0, mode: falling ? 'drop' : 'idle', wait: Math.random() * 3, ph: Math.random() * 6, sq: 0, sqv: 0, tilt: new THREE.Vector2(), lastX: 0, lastZ: 0, seed: Math.random() * 10 };
+        f = { ...parts, id: a.id, name: a.name, tex, x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: falling ? 4.4 + Math.random() * .8 : 0, vy: 0, hd: ang + (Math.random() - .5), tx: 0, tz: 0, mode: falling ? 'drop' : 'idle', wait: Math.random() * 3, ph: Math.random() * 6, sq: 0, sqv: 0, tilt: new THREE.Vector2(), lastX: 0, lastZ: 0, seed: Math.random() * 10 };
         f.g.userData.fig = a.id;
         AV.add(f.g); figs.set(a.id, f);
       });
       avInit = true;
     }
-    // 抓小人
+    // 抓小人；抓起來時頭上顯示名字
     let held: Fig | null = null;
+    const tag = document.createElement('div');
+    tag.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;transform:translate(-50%,-100%);padding:3px 11px;border-radius:999px;background:rgba(11,7,8,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(251,239,223,.18);color:rgba(251,239,223,.92);font-size:12px;letter-spacing:.1em;font-weight:300;white-space:nowrap;opacity:0;transition:opacity .18s;z-index:3';
+    el.appendChild(tag);
+    const tagP = new THREE.Vector3();
     const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
     const holdAt = new THREE.Vector3();
     const toNdc = (e: PointerEvent) => { const r = dom.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, cam); };
@@ -218,7 +223,7 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
       if (!hits.length) return false;
       let o: THREE.Object3D | null = hits[0].object; while (o && !o.userData.fig) o = o.parent;
       const f = o ? figs.get(o.userData.fig) : null; if (!f) return false;
-      held = f; f.mode = 'held'; f.sqv += 3.5; holdAt.set(f.x, 0, f.z); moveHeld(e);
+      held = f; tag.textContent = f.name || ''; tag.style.opacity = f.name ? '1' : '0'; f.mode = 'held'; f.sqv += 3.5; holdAt.set(f.x, 0, f.z); moveHeld(e);
       if (navigator.vibrate) try { navigator.vibrate(12); } catch { }
       return true;
     }
@@ -231,7 +236,7 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
         holdAt.set(hit.x / (r || 1) * cl, 0, hit.z / (r || 1) * cl);
       }
     }
-    function release() { if (!held) return; held.mode = 'fall'; held.vy = 0; held = null; }
+    function release() { tag.style.opacity = '0'; if (!held) return; held.mode = 'fall'; held.vy = 0; held = null; }
 
     const tmpV = new THREE.Vector3();
     function stepAvatars(dt: number, t: number) {
@@ -297,6 +302,10 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
         f.body.position.y = walking ? Math.abs(Math.sin(f.ph)) * .025 : f.mode === 'idle' ? Math.sin(t * 2 + f.seed) * .004 : 0;
         f.g.position.set(f.x, f.y, f.z); f.g.rotation.y = f.hd;
       }
+      if (held) {
+        held.head.getWorldPosition(tagP); tagP.y += .36; tagP.project(cam);
+        tag.style.left = `${(tagP.x * .5 + .5) * el.clientWidth}px`; tag.style.top = `${(-tagP.y * .5 + .5) * el.clientHeight}px`;
+      }
     }
 
     // 飄雪：粒子池 N，平常顯示 BASE 顆；晃動手機會暫時增加
@@ -349,7 +358,9 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
     api.current = { setLit, setAvatars };
 
     const dom = R.domElement;
-    dom.style.touchAction = 'none';
+    dom.style.touchAction = 'pan-y'; // 直向滑動交給頁面捲動；抓到小人時才擋下
+    const onTouch = (e: TouchEvent) => { if (held) e.preventDefault(); };
+    dom.addEventListener('touchstart', onTouch, { passive: false });
     const onDown = (e: PointerEvent) => { if (tryGrab(e)) { dom.setPointerCapture(e.pointerId); return; } drag = true; lx = e.clientX; ly = e.clientY; idle = 0; dom.setPointerCapture(e.pointerId); };
     const onUp = () => { drag = false; release(); };
     const onMove = (e: PointerEvent) => { if (held) { moveHeld(e); return; } if (!drag) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; vy = -dx * .0065; vp = dy * .004; yaw += vy; pitch = Math.max(-.12, Math.min(1.05, pitch + vp)); };
@@ -393,6 +404,7 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
       starM.emissiveIntensity = (starOn ? 1.8 + Math.sin(t * 1.2) * .3 : 0);
       starHalo.material.opacity = starOn ? .35 : 0; starHalo.scale.setScalar(.9 + Math.sin(t * 1.2) * .05);
       inner.intensity = bulbs.reduce((a, b) => a + b.k, 0) * (1.44 / TOTAL) + w * 1.6;
+      { const lf = bulbs.reduce((a, b) => a + b.k, 0) / TOTAL; glass.envMapIntensity = .55 + lf * .9 + w * .4; }
       glass.attenuationColor.copy(glassCold).lerp(glassWarm, w * .8 + (all ? .2 : 0));
       snow.material.color.copy(snowCold).lerp(snowWarm, w * .7); snow.material.opacity = .75 + w * .2;
       if (on && fin > 2.5 && fin < 12) { const a = dg.attributes.position; for (let i = 0; i < D; i++) { a.setY(i, a.getY(i) + dv[i] * dt); a.setX(i, a.getX(i) + Math.sin(t + i) * .0015); } a.needsUpdate = true; dust.material.opacity = Math.min(.8, (fin - 2.5) * .8) * Math.max(0, 1 - (fin - 9) / 3); }
@@ -414,7 +426,7 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
       ro.disconnect(); R.setAnimationLoop(null);
       dom.removeEventListener('pointerdown', onDown); dom.removeEventListener('pointerup', onUp); dom.removeEventListener('pointercancel', onUp); dom.removeEventListener('pointermove', onMove);
       scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach(x => x.dispose()); else mat?.dispose?.(); });
-      pmrem.dispose(); composer.dispose(); mirror.dispose(); R.dispose(); dom.remove(); api.current = null;
+      pmrem.dispose(); composer.dispose(); mirror.dispose(); R.dispose(); dom.remove(); tag.remove(); dom.removeEventListener('touchstart', onTouch); api.current = null;
     };
   }, [total, finaleKey]);
 

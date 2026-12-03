@@ -43,8 +43,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
         <span className="cap">Day {dayNo}{t.simulated ? ' · 模擬' : ''}{p.kind === 'guest' ? ` · ${p.name}` : ''}</span>
         <LogoutLink />
       </div>
-      <TreeHero tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'} style={{ height: 'min(58dvh,520px)', minHeight: 330 }} />
+      <TreeHero full tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'} style={{ height: p.kind === 'player' ? 'calc(100dvh - 64px - var(--safe-b) - 52px)' : 'calc(100dvh - 52px)', minHeight: 420 }} />
 
+      <div style={{ position: 'relative', zIndex: 1, background: 'linear-gradient(180deg, rgba(16,8,10,0) 0, rgba(16,8,10,.94) 70px, rgba(22,8,12,.97) 60%, rgba(40,10,18,.98) 100%)' }}>
       <div className="wrap" style={{ paddingTop: 22 }}>
         {isLive && (
           <Link href="/live" className="row" style={{ padding: '14px 0', marginBottom: 22, borderTop: '1px solid var(--candle)', borderBottom: '1px solid var(--hair)', alignItems: 'center' }}>
@@ -68,8 +69,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
             : <Link className="btn line" href="/record">先試錄看看</Link>}
           {mine.length > 0 && <div style={{ marginTop: 10 }}><MyClips clips={mine} /></div>}
         </div>
-
-
+      </div>
       </div>
     </main>
   );

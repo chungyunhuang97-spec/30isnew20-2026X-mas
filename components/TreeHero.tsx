@@ -1,6 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import FaceSheet from './FaceSheet';
 import type { Avatar } from './Tree3D';
 
@@ -8,7 +8,7 @@ const Tree3D = dynamic(() => import('./Tree3D'), { ssr: false });
 export type TreeState = { lit: number; total: number; star: boolean; days: boolean[]; players: number };
 
 /** 包一層：定時更新點亮狀態。celebrate = 剛錄完的那一句（第幾天），先暗著再點亮 */
-export default function TreeHero({ tree, style, showTicks = false, celebrate = 0, right, meId }: { tree: TreeState; style?: React.CSSProperties; showTicks?: boolean; celebrate?: number; right?: string; meId?: string }) {
+export default function TreeHero({ tree, style, showTicks = false, celebrate = 0, right, meId, full = false }: { tree: TreeState; style?: React.CSSProperties; showTicks?: boolean; celebrate?: number; right?: string; meId?: string; full?: boolean }) {
   const [t, setT] = useState(tree);
   const [hold, setHold] = useState(celebrate > 0 && tree.days[celebrate - 1] ? celebrate : 0);
   const [note, setNote] = useState(false);
@@ -44,23 +44,44 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
     }, 20000);
     return () => clearInterval(id);
   }, []);
+  // 滿版：往上滑時樹縮小、角落文字淡出，內容蓋上來
+  const inner = useRef<HTMLDivElement>(null), chrome = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!full) return;
+    let raf = 0;
+    const on = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const p = Math.min(1, Math.max(0, window.scrollY / (window.innerHeight * .55)));
+        if (inner.current) inner.current.style.transform = `scale(${1 - .42 * p})`;
+        if (chrome.current) chrome.current.style.opacity = String(Math.max(0, 1 - p * 1.6));
+      });
+    };
+    on(); window.addEventListener('scroll', on, { passive: true });
+    return () => { window.removeEventListener('scroll', on); cancelAnimationFrame(raf); };
+  }, [full]);
   const mask = t.days.map((d, i) => d && i + 1 !== hold);
   const litNow = mask.filter(Boolean).length;
-  return (
-    <div style={{ position: 'relative', ...style, ...(celebrate ? { animation: 'heroIn .9s ease both' } : null) }}>
-      <Tree3D total={t.total} mask={mask} star={t.star} avatars={av} dropId={drop} className="tree-canvas" />
-      {meId && av && (
-        <button onClick={() => setFace(true)} className="cap" style={{ all: 'unset', position: 'absolute', right: 'max(20px, calc((100% - 480px) / 2 + 20px))', top: 6, cursor: 'pointer', fontSize: 10, letterSpacing: '.2em', textTransform: 'uppercase', color: mine ? 'var(--t2)' : 'var(--candle)', zIndex: 2 }}>{mine ? 'Edit face' : 'Draw your face'}</button>
-      )}
-      {meId && <FaceSheet open={face} onClose={() => setFace(false)} onSaved={async () => { setFace(false); setDrop(null); await loadAv(); setDrop(meId); }} />}
-      {note && <div className="cap" style={{ position: 'absolute', left: 0, right: 0, top: '8%', textAlign: 'center', color: 'var(--candle)', animation: 'noteIn 3.1s ease both', pointerEvents: 'none' }}>Day {String(celebrate).padStart(2, '0')} · lit</div>}
+  const myFace = meId ? av?.find(a => a.id === meId)?.face : undefined;
+  return (<>
+    <div style={{ position: full ? 'sticky' : 'relative', top: 0, zIndex: 0, ...style, ...(celebrate ? { animation: 'heroIn .9s ease both' } : null) }}>
+      <div ref={inner} style={{ position: 'absolute', inset: 0, transformOrigin: '50% 10%', willChange: full ? 'transform' : undefined }}>
+        <Tree3D total={t.total} mask={mask} star={t.star} avatars={av} dropId={drop} className="tree-canvas" />
+        {note && <div className="cap" style={{ position: 'absolute', left: 0, right: 0, top: '8%', textAlign: 'center', color: 'var(--candle)', animation: 'noteIn 3.1s ease both', pointerEvents: 'none' }}>Day {String(celebrate).padStart(2, '0')} · lit</div>}
+      </div>
+      <div ref={chrome}>
+        {meId && av && (
+          <button onClick={() => setFace(true)} className="cap" style={{ all: 'unset', position: 'absolute', right: 'max(20px, calc((100% - 480px) / 2 + 20px))', top: 6, cursor: 'pointer', fontSize: 10, letterSpacing: '.2em', textTransform: 'uppercase', color: mine ? 'var(--t2)' : 'var(--candle)', zIndex: 2 }}>{mine ? 'Edit face' : 'Draw your face'}</button>
+        )}
+        {showTicks && (
+          <div className="wrap" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, pointerEvents: 'none' }}>
+            <div className="row"><span className="cap">{litNow} / {t.total} days lit{t.star ? ' · Star on' : ''}</span>{right && <span className="cap">{right}</span>}</div>
+          </div>
+        )}
+      </div>
       <style>{`@keyframes heroIn{from{opacity:0}}@keyframes noteIn{0%{opacity:0;transform:translateY(6px)}15%,75%{opacity:1;transform:none}100%{opacity:0}}`}</style>
       <style>{`.tree-canvas{position:absolute!important;inset:0}.tree-canvas canvas{display:block;width:100%!important;height:100%!important;cursor:grab}`}</style>
-      {showTicks && (
-        <div className="wrap" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, pointerEvents: 'none' }}>
-          <div className="row"><span className="cap">{litNow} / {t.total} days lit{t.star ? ' · Star on' : ''}</span>{right && <span className="cap">{right}</span>}</div>
-        </div>
-      )}
     </div>
-  );
+    {meId && <FaceSheet open={face} initial={myFace} onClose={() => setFace(false)} onSaved={async () => { setFace(false); setDrop(null); await loadAv(); setDrop(meId); }} />}
+  </>);
 }

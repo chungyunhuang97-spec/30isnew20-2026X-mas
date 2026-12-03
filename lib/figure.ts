@@ -8,17 +8,17 @@ export const FACE_W = 1024, FACE_H = 512;
 export function figureMaterial() {
   // 果凍：高透射、帶粉色的吸收、很亮的表面反光
   return new THREE.MeshPhysicalMaterial({
-    color: '#fff6f6', roughness: .17, metalness: 0,
-    transmission: .85, thickness: .3, ior: 1.34, dispersion: .4,
-    attenuationColor: new THREE.Color('#ffd3d9'), attenuationDistance: .8,
+    color: '#ffffff', roughness: .1, metalness: 0,
+    transmission: 1, thickness: .3, ior: 1.34, dispersion: .4,
+    attenuationColor: new THREE.Color('#ffb3c0'), attenuationDistance: .55,
     clearcoat: 1, clearcoatRoughness: .04, specularIntensity: 1,
-    emissive: new THREE.Color('#ffc2c8'), emissiveIntensity: .12,
+    emissive: new THREE.Color('#ffc2c8'), emissiveIntensity: .06,
   });
 }
 
 /** 果凍裡面霧霧的芯，讓它看起來有厚度、會透光 */
 export function coreMaterial() {
-  return new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: new THREE.Color('#fff0ec'), emissiveIntensity: .4, roughness: .8 });
+  return new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: new THREE.Color('#fff0ec'), emissiveIntensity: .3, roughness: .8, transparent: false });
 }
 
 /** 臉的筆畫層：比頭大一點點的球，透明底，筆畫有亮面 */
@@ -51,7 +51,7 @@ export function buildFigure(mat: THREE.Material, faceTex: THREE.Texture | null):
   const root = new THREE.Group(); g.add(root); // 擠壓伸展、搖晃
   const body = new THREE.Group(); root.add(body);
   const torso = new THREE.Mesh(G.torso, mat); torso.scale.set(.118, .125, .102); torso.position.y = .215; body.add(torso);
-  const tc = new THREE.Mesh(G.torso, coreMat); tc.scale.set(.068, .072, .058); tc.position.y = .215; body.add(tc);
+  const tc = new THREE.Mesh(G.torso, coreMat); tc.scale.set(.05, .055, .044); tc.position.y = .215; tc.name = 'core'; body.add(tc);
   const mkLimb = (x: number, y: number, geo: THREE.BufferGeometry, off: number) => {
     const pivot = new THREE.Group(); pivot.position.set(x, y, 0);
     const m = new THREE.Mesh(geo, mat); m.position.y = -off; pivot.add(m); body.add(pivot); return pivot;
@@ -60,7 +60,7 @@ export function buildFigure(mat: THREE.Material, faceTex: THREE.Texture | null):
   const armL = mkLimb(-.098, .275, G.limb, .055), armR = mkLimb(.098, .275, G.limb, .055);
   armL.rotation.z = -.95; armR.rotation.z = .95;
   const head = new THREE.Mesh(G.head, mat); head.position.y = HEAD_Y; body.add(head);
-  const hc = new THREE.Mesh(G.torso, coreMat); hc.scale.setScalar(HEAD_R * .4); head.add(hc);
+  const hc = new THREE.Mesh(G.torso, coreMat); hc.scale.setScalar(HEAD_R * .3); hc.name = 'core'; head.add(hc);
   const face = new THREE.Mesh(G.face, faceMaterial(faceTex)); head.add(face);
   return { g, root, body, head, face, armL, armR, legL, legR };
 }
