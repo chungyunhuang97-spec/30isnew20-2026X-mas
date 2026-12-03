@@ -13,12 +13,21 @@ export default function LiffPage() {
         const liff = (await import('@line/liff')).default;
         await liff.init({ liffId: LIFF_ID });
         if (!liff.isLoggedIn()) { liff.login({ redirectUri: window.location.href }); return; }
+        // LIFF 會把上次的 ID token 存在瀏覽器，大約一小時就過期；過期就重新登入拿新的
+        const relogin = () => {
+          let tried = false; try { tried = sessionStorage.getItem('xmas-liff-retry') === '1'; sessionStorage.setItem('xmas-liff-retry', '1'); } catch { }
+          if (tried) return false;
+          liff.logout(); liff.login({ redirectUri: window.location.href }); return true;
+        };
         const idToken = liff.getIDToken();
-        if (!idToken) { liff.logout(); liff.login({ redirectUri: window.location.href }); return; }
+        const exp = liff.getDecodedIDToken()?.exp ?? 0;
+        if (!idToken || exp * 1000 < Date.now() + 60_000) { if (relogin()) return; }
         setMsg('驗證身分中');
-        const r = await fetch('/api/auth/line', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }) });
+        const r = await fetch('/api/auth/line', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: liff.getIDToken() }) });
         const j = await r.json();
+        if (r.status === 401 && relogin()) return;
         if (!r.ok) throw new Error(j.error || '登入失敗');
+        try { sessionStorage.removeItem('xmas-liff-retry'); } catch { }
         window.location.replace(j.next);
       } catch (e) {
         setFailed(true); setMsg(e instanceof Error ? e.message : '登入失敗');

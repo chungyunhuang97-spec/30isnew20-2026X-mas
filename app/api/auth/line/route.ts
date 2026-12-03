@@ -15,7 +15,10 @@ export async function POST(req: Request) {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ id_token: idToken, client_id: LINE_CHANNEL_ID }),
   });
-  if (!res.ok) return bad('LINE 驗證失敗，請重新登入', 401);
+  if (!res.ok) {
+    console.error('LINE verify failed', res.status, await res.text().catch(() => ''));
+    return bad('LINE 驗證失敗，請重新登入', 401);
+  }
   const v = await res.json() as { sub: string; name?: string; picture?: string };
   const found = await rest<Participant[]>(`xmas_participants?line_user_id=eq.${enc(v.sub)}&select=*`);
   if (found[0]) {
