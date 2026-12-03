@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { CLIP_SECONDS } from '@/lib/config';
 import { timeline, type Line } from '@/lib/lyrics';
 import SongSheet from './SongSheet';
+import { FilmGL, parseCube } from '@/lib/filmgl';
 
 type Phase = 'off' | 'starting' | 'ready' | 'count' | 'rec' | 'review' | 'uploading' | 'done' | 'fallback';
 type Props = { lineNo: number; line: Line; practice: boolean; note: string | null; hasExisting: boolean; dateLabel: string };
@@ -31,12 +32,16 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   const streamRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<AudioContext | null>(null);
   const rafRef = useRef(0);
+  const glRef = useRef<FilmGL | null | undefined>(undefined);
+  const [look, setLook] = useState(true);
+  const lookRef = useRef(true);
+  useEffect(() => { lookRef.current = look; }, [look]);
   const tl = useMemo(() => timeline(line, CLIP_SECONDS), [line]);
 
   useEffect(() => () => { stopCamera(); cancelAnimationFrame(rafRef.current); audioRef.current?.close().catch(() => { }); }, []);
   useEffect(() => () => { if (clip) URL.revokeObjectURL(clip.url); }, [clip]);
 
-  function stopCamera() { streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; }
+  function stopCamera() { cancelAnimationFrame(rafRef.current); streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; }
 
   function supported() {
     return typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined'
@@ -61,6 +66,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       const v = videoRef.current!;
       v.srcObject = s; v.muted = true;
       await v.play();
+      startPreview();
       setPhase('ready');
     } catch {
       setErr('打不開相機或麥克風。請允許權限，或改用系統相機錄。');
@@ -77,8 +83,27 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
     o.connect(g).connect(ac.destination); o.start(at); o.stop(at + dur + .02);
   }
 
+  function ensureGL() {
+    const c = canvasRef.current; if (!c) return null;
+    if (glRef.current === undefined) {
+      c.width = W; c.height = H;
+      glRef.current = FilmGL.create(c);
+      // 有自訂 LUT 檔就換上，沒有就用內建暖色底片調
+      if (glRef.current) fetch('/luts/film.cube').then(r => r.ok ? r.text() : Promise.reject()).then(t => glRef.current?.setLut(parseCube(t))).catch(() => { });
+    }
+    return glRef.current;
+  }
+
+  function startPreview() {
+    cancelAnimationFrame(rafRef.current);
+    const loop = () => { draw(); rafRef.current = requestAnimationFrame(loop); };
+    loop();
+  }
+
   function draw() {
     const v = videoRef.current, c = canvasRef.current; if (!v || !c) return;
+    const gl = ensureGL();
+    if (gl) { gl.smooth = lookRef.current ? .55 : 0; gl.lutAmount = lookRef.current ? 1 : 0; gl.render(v, true); return; }
     const x = c.getContext('2d')!;
     const vw = v.videoWidth || W, vh = v.videoHeight || H;
     const scale = Math.max(W / vw, H / vh), dw = vw * scale, dh = vh * scale;
@@ -97,9 +122,8 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
     [2, 1].forEach((n, i) => setTimeout(() => setCount(n), (i + 1) * BEAT * 1000));
 
     const c = canvasRef.current!;
-    c.width = W; c.height = H;
-    const loop = () => { draw(); rafRef.current = requestAnimationFrame(loop); };
-    loop();
+    if (!glRef.current) { c.width = W; c.height = H; }
+    startPreview();
 
     setTimeout(() => {
       const vs = c.captureStream(30);
@@ -111,7 +135,6 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       const chunks: Blob[] = [];
       rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       rec.onstop = () => {
-        cancelAnimationFrame(rafRef.current);
         vs.getTracks().forEach(t => t.stop());
         const type = (rec.mimeType || mime || 'video/mp4').split(';')[0];
         const blob = new Blob(chunks, { type });
@@ -179,7 +202,8 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
 
       <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#000', overflow: 'hidden', borderRadius: 4 }}>
         <video ref={videoRef} playsInline muted autoPlay
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)', display: live ? 'block' : 'none' }} />
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)', opacity: 0, pointerEvents: 'none' }} />
+        <canvas ref={canvasRef} aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: live ? 'block' : 'none' }} />
         {phase === 'review' || phase === 'uploading' ? (
           clip && <video key={clip.url} src={clip.url} playsInline autoPlay loop controls={false}
             onClick={e => { const v = e.currentTarget; v.currentTime = 0; v.muted = false; v.play(); }}
@@ -213,7 +237,6 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
         )}
         {phase === 'rec' && <span className="cap" style={{ position: 'absolute', right: 12, bottom: 12, color: 'var(--candle)' }}>Rec</span>}
       </div>
-      <canvas ref={canvasRef} aria-hidden style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none', left: 0, top: 0 }} />
       <input ref={fileRef} type="file" accept="video/*" capture="user" onChange={onFile} style={{ display: 'none' }} />
 
       <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -221,7 +244,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
 
         {(phase === 'off' || phase === 'starting') && <>
           <button className="btn solid" onClick={startCamera} disabled={phase === 'starting'}>開啟相機</button>
-          <p className="faint" style={{ fontSize: 12, margin: 0 }}>按下錄影後先 3、2、1 倒數，接著錄 3 秒。歌詞會像 KTV 一樣跟著旋律亮起。</p>
+          <p className="faint" style={{ fontSize: 12, margin: 0 }}>戴耳機對拍最準。按下錄影後先 3、2、1 倒數，接著錄 3 秒。歌詞會像 KTV 一樣跟著旋律亮起。</p>
         </>}
 
         {phase === 'ready' && <>
@@ -230,7 +253,9 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
             <button onClick={() => setGuide(!guide)} style={{ all: 'unset', cursor: 'pointer', color: 'var(--t2)' }}>
               引導旋律 <span className={guide ? 'candle' : 'faint'}>{guide ? '開' : '關'}</span>
             </button>
-            <span className="faint">戴耳機對拍最準</span>
+            <button onClick={() => setLook(!look)} style={{ all: 'unset', cursor: 'pointer', color: 'var(--t2)' }}>
+              濾鏡 <span className={look ? 'candle' : 'faint'}>{look ? '開' : '關'}</span>
+            </button>
           </div>
         </>}
 

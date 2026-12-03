@@ -21,8 +21,7 @@ export default function TreeHero({ tree, style, showTicks = false }: { tree: Tre
       <style>{`.tree-canvas{position:absolute!important;inset:0}.tree-canvas canvas{display:block;width:100%!important;height:100%!important;cursor:grab}`}</style>
       {showTicks && (
         <div className="wrap" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, pointerEvents: 'none' }}>
-          <div className="ticks">{Array.from({ length: t.total }, (_, i) => <i key={i} className={i < t.lit ? 'on' : ''} />)}</div>
-          <div className="cap" style={{ marginTop: 8 }}>{t.lit} / {t.total} lit{t.star ? ' · Star on' : ''}</div>
+          <div className="cap">{t.lit} / {t.total} lit{t.star ? ' · Star on' : ''}</div>
         </div>
       )}
     </div>

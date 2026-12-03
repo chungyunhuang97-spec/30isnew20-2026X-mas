@@ -4,10 +4,10 @@ export default function GiftCard({ kws, line, owner = "主人不公開", no }: {
   return (
     <div style={{ position: 'relative', padding: '18px 6px 22px' }}>
       {/* 卡片後面的光，讓毛玻璃有東西可以透 */}
-      <div aria-hidden style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}>
-        <div style={{ position: 'absolute', width: '58%', aspectRatio: '1', left: '-6%', top: '2%', borderRadius: '50%', background: 'radial-gradient(circle,#8a2b33 0%,rgba(138,43,51,0) 68%)', opacity: .9 }} />
-        <div style={{ position: 'absolute', width: '46%', aspectRatio: '1', right: '-4%', bottom: '-6%', borderRadius: '50%', background: 'radial-gradient(circle,rgba(242,201,138,.55) 0%,rgba(242,201,138,0) 66%)' }} />
-        <div style={{ position: 'absolute', width: '30%', aspectRatio: '1', right: '22%', top: '-4%', borderRadius: '50%', background: 'radial-gradient(circle,rgba(251,239,223,.22) 0%,rgba(251,239,223,0) 70%)' }} />
+      <div aria-hidden style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+        <div className="gc-glow" style={{ width: '62%', aspectRatio: '1', left: '2%', top: '8%', background: 'radial-gradient(circle,rgba(150,46,56,.95) 0%,rgba(150,46,56,.35) 45%,rgba(150,46,56,0) 72%)', animation: 'drift1 26s ease-in-out infinite alternate' }} />
+        <div className="gc-glow" style={{ width: '52%', aspectRatio: '1', right: '4%', bottom: '2%', background: 'radial-gradient(circle,rgba(242,201,138,.6) 0%,rgba(242,201,138,.2) 45%,rgba(242,201,138,0) 72%)', animation: 'drift2 31s ease-in-out infinite alternate' }} />
+        <div className="gc-glow" style={{ width: '40%', aspectRatio: '1', right: '26%', top: '4%', background: 'radial-gradient(circle,rgba(251,239,223,.26) 0%,rgba(251,239,223,.08) 45%,rgba(251,239,223,0) 72%)', animation: 'drift3 23s ease-in-out infinite alternate' }} />
       </div>
       <div style={{
         position: 'relative', aspectRatio: '1.586 / 1', borderRadius: 16, padding: '18px 20px',
