@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import Recorder from './Recorder';
 import { rest, enc } from '@/lib/db';
 import { LINES } from '@/lib/lyrics';
@@ -8,7 +9,8 @@ import { me, getSettings, today, type Clip } from '@/lib/state';
 export const dynamic = 'force-dynamic';
 
 export default async function RecordPage() {
-  const p = (await me())!;
+  const p = await me();
+  if (!p) redirect('/');
   const s = await getSettings();
   const t = today(s);
   // 不在錄影日：用第一句當練習，不上傳

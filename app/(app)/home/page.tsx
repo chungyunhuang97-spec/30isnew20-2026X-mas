@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import TreeHero from '@/components/TreeHero';
 import LogoutLink from '@/components/LogoutLink';
+import ChorusCalendar from '@/components/ChorusCalendar';
 import { rest, enc } from '@/lib/db';
 import { SCHEDULE } from '@/lib/config';
 import { LINES } from '@/lib/lyrics';
@@ -41,14 +42,16 @@ export default async function Home() {
 
       <div className="wrap" style={{ paddingTop: 22 }}>
         <h1 className="disp" style={{ fontSize: 34, margin: 0 }}>Light <span className="it brick">the tree</span></h1>
-        <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>每交一段 3 秒影片，樹上就多亮一顆燈。全部亮起之後，12/25 錄完最後一句，星星才會亮。</p>
+        <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>12/19 起每天唱一句、錄 3 秒。每交一段，樹上就多亮一顆燈；12/25 全員錄完最後一句，星星才會亮。</p>
 
-        <div style={{ marginTop: 22, paddingTop: 16, borderTop: '1px solid var(--hair)' }}>
+        <ChorusCalendar days={SCHEDULE.map(d => ({ date: d.date, md: fmtMD(d.date), line: d.line, done: done.has(d.line) }))} today={t.date} />
+
+        <div style={{ marginTop: 18 }}>
           <span className="cap">{line ? `Line ${String(t.line).padStart(2, '0')} · ` : ''}{status}</span>
           {line && <div style={{ fontFamily: 'var(--en)', fontSize: 19, letterSpacing: '-.005em', marginTop: 6 }}>{line.text}</div>}
         </div>
 
-        <div style={{ marginTop: 20 }}>
+        <div style={{ marginTop: 18 }}>
           {t.canRecord
             ? <Link className={`btn ${done.has(t.line!) ? 'line' : 'solid'}`} href="/record">{done.has(t.line!) ? '重錄今天這句' : '錄今天的 3 秒'}</Link>
             : <Link className="btn line" href="/record">先試錄看看</Link>}
@@ -64,22 +67,6 @@ export default async function Home() {
             <div className="faint" style={{ fontSize: 12 }}>{locked ? '已鎖定，內容定案' : `四個關鍵字＋一句台詞，${fmtMD(s.card_lock_at.slice(0, 10))} 晚上 ${s.card_lock_at.slice(11, 16)} 鎖定`}</div>
           </Link>
         )}
-
-        <div style={{ marginTop: 34 }}>
-          <span className="cap">Schedule</span>
-          <div style={{ marginTop: 10 }}>
-            {SCHEDULE.map(d => {
-              const cur = d.date === t.date, mine = done.has(d.line);
-              return (
-                <div key={d.date} style={{ display: 'grid', gridTemplateColumns: '44px 1fr auto', gap: 10, padding: '9px 0', borderBottom: '1px solid var(--hair)', alignItems: 'baseline', opacity: d.date < t.date && !mine ? .5 : 1 }}>
-                  <span style={{ fontFamily: 'var(--en)', fontSize: 12, color: cur ? 'var(--candle)' : 'var(--t3)' }}>{fmtMD(d.date)}</span>
-                  <span style={{ fontFamily: 'var(--en)', fontSize: 13.5, letterSpacing: 0, color: cur ? 'var(--t1)' : 'var(--t2)' }}>{LINES[d.line - 1].text}</span>
-                  <span style={{ fontSize: 11, color: mine ? 'var(--candle)' : 'var(--t3)' }}>{d.line === 7 ? '全員' : mine ? '已交' : ''}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
 
         <div className="row" style={{ marginTop: 30, fontSize: 12 }}>
           <span className="faint">{p.kind === 'guest' ? '特別來賓・' : ''}{p.name}</span>

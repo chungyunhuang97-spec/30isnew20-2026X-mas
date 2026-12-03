@@ -160,8 +160,11 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   });
 
   return (
-    <main className="wrap" style={{ paddingTop: 22 }}>
-      <div className="row"><span className="cap">Line {String(lineNo).padStart(2, '0')} · {practice ? 'Practice' : dateLabel}</span><span className="cap">3 sec · 4:3</span></div>
+    <main className="wrap" style={{ paddingTop: 16, paddingBottom: 'calc(32px + var(--safe-b))' }}>
+      <div className="row">
+        <Link href="/home" className="cap" style={{ color: 'var(--t2)', padding: '6px 0' }}>Back</Link>
+        <span className="cap">Line {String(lineNo).padStart(2, '0')} · {practice ? 'Practice' : dateLabel}</span>
+      </div>
       <h1 className="disp" style={{ fontSize: 34, margin: '16px 0 14px' }}>Sing <span className="it brick">along</span></h1>
       {note && <p className="muted" style={{ fontSize: 13, margin: '0 0 14px' }}>{note}</p>}
 

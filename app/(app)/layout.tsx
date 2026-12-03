@@ -8,7 +8,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const p = await me();
   if (!p) redirect('/');
   return (<>
-    <div className="page">{children}</div>
-    <TabBar guest={p.kind === 'guest'} />
+    <div className={p.kind === 'guest' ? '' : 'page'} style={p.kind === 'guest' ? { paddingBottom: 40 } : undefined}>{children}</div>
+    {p.kind === 'player' && <TabBar />}
   </>);
 }

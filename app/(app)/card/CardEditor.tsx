@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Sheet from '@/components/Sheet';
 
 type C = { kw1: string; kw2: string; kw3: string; kw4: string; line: string };
@@ -7,6 +8,7 @@ const EMPTY: C = { kw1: '', kw2: '', kw3: '', kw4: '', line: '' };
 const EX = { kws: ['週末早晨', '儀式感', '會上癮', '冬天限定'], line: '有了它，你會開始期待每天早上起床的時刻' };
 
 export default function CardEditor({ initial, updatedAt, locked, lockText }: { initial: C | null; updatedAt: string | null; locked: boolean; lockText: string }) {
+  const router = useRouter();
   const [c, setC] = useState<C>(initial || EMPTY);
   const [saved, setSaved] = useState<C>(initial || EMPTY);
   const [at, setAt] = useState(updatedAt);
@@ -27,6 +29,7 @@ export default function CardEditor({ initial, updatedAt, locked, lockText }: { i
     if (!r.ok) { setMsg(j.error || '儲存失敗'); return; }
     const next = { kw1: j.card.kw1, kw2: j.card.kw2, kw3: j.card.kw3, kw4: j.card.kw4, line: j.card.line };
     setC(next); setSaved(next); setAt(j.card.updated_at);
+    router.refresh();
     setMsg(complete ? '存好了' : '先存起來了，記得填完');
     setTimeout(() => setMsg(''), 2400);
   }
