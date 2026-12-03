@@ -29,7 +29,7 @@ export default function FaceSheet({ open, onClose, onSaved }: { open: boolean; o
     const tex = new THREE.CanvasTexture(pc); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     refresh.current = () => { tex.needsUpdate = true; };
 
-    const R = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const R = new THREE.WebGLRenderer({ antialias: true });
     R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.outputColorSpace = THREE.SRGBColorSpace;
     el.appendChild(R.domElement);
@@ -39,7 +39,9 @@ export default function FaceSheet({ open, onClose, onSaved }: { open: boolean; o
     scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
     const key = new THREE.DirectionalLight('#fff1e6', 1.4); key.position.set(-1.5, 2.2, 2); scene.add(key);
     const rim = new THREE.DirectionalLight('#ffb4a8', 1.1); rim.position.set(1.8, .6, -1.4); scene.add(rim);
-    const mat = figureMaterial(); mat.transmission = 0; mat.emissiveIntensity = .35;
+    const mat = figureMaterial();
+    // 果凍要透得到後面：做一張和面板同色、中間帶暖光的背景
+    { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!; const g = x.createRadialGradient(150, 96, 0, 128, 128, 180); g.addColorStop(0, '#6a2a2c'); g.addColorStop(.35, '#3a1218'); g.addColorStop(1, '#220a10'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); const bt = new THREE.CanvasTexture(c); bt.colorSpace = THREE.SRGBColorSpace; scene.background = bt; }
     const fig = buildFigure(mat, tex); scene.add(fig.g);
     const cam = new THREE.PerspectiveCamera(30, 1, .05, 10); cam.position.set(0, HEAD_Y - .02, 1.02); cam.lookAt(0, HEAD_Y - .03, 0);
     const resize = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
@@ -136,7 +138,7 @@ export default function FaceSheet({ open, onClose, onSaved }: { open: boolean; o
       <h2 className="disp" style={{ fontSize: 28, margin: '8px 0 4px' }}>Draw <span className="it brick">your face</span></h2>
       <p className="muted" style={{ fontSize: 13, margin: 0 }}>直接在小人的頭上畫五官。畫完它會降落在聖誕樹前，在那裡走來走去，大家都看得到。</p>
       <div style={{ display: 'grid', placeItems: 'center', margin: '14px 0 6px' }}>
-        <div ref={host} style={{ width: 'min(80vw,320px)', aspectRatio: '1' }} />
+        <div ref={host} style={{ width: 'min(80vw,320px)', aspectRatio: '1', borderRadius: 18, overflow: 'hidden' }} />
       </div>
       <div className="row" style={{ alignItems: 'center' }}>
         <div style={{ display: 'flex', gap: 18 }}><T id="pen" label="筆" /><T id="blush" label="腮紅" /></div>

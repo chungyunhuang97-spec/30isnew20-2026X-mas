@@ -262,7 +262,7 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
             f.hd += Math.atan2(Math.sin(want - f.hd), Math.cos(want - f.hd)) * Math.min(1, dt * 3);
             const sp = .3 * Math.min(1, d * 3);
             f.x += Math.sin(f.hd) * sp * dt; f.z += Math.cos(f.hd) * sp * dt; walking = true;
-            f.ph += dt * 11;
+            const st = Math.floor(f.ph / Math.PI); f.ph += dt * 11; if (Math.floor(f.ph / Math.PI) !== st) f.sqv -= 1.1;
           }
         }
         // 不走進底座、彼此不重疊
@@ -274,7 +274,7 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
           }
         }
         // 果凍擠壓：彈簧
-        f.sqv += (-f.sq * 120 - f.sqv * 9) * dt; f.sq += f.sqv * dt;
+        f.sqv += (-f.sq * 120 - f.sqv * 4.5) * dt; f.sq += f.sqv * dt;
         const s = Math.max(-.35, Math.min(.35, f.sq * .12));
         f.root.scale.set(1 - s * .5, 1 + s, 1 - s * .5);
         // 被抓著時依移動方向擺盪
@@ -292,7 +292,8 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
         f.armL.rotation.z += (-armUp - f.armL.rotation.z) * Math.min(1, dt * 10); f.armR.rotation.z += (armUp - f.armR.rotation.z) * Math.min(1, dt * 10);
         const sw = walking ? -Math.sin(f.ph) * .4 : 0;
         f.armL.rotation.x += (sw - f.armL.rotation.x) * Math.min(1, dt * 10); f.armR.rotation.x += (-sw - f.armR.rotation.x) * Math.min(1, dt * 10);
-        f.head.rotation.z = f.mode === 'idle' ? Math.sin(t * .7 + f.seed) * .08 : 0;
+        f.head.rotation.z = (f.mode === 'idle' ? Math.sin(t * .7 + f.seed) * .08 : 0) - f.tilt.y * .8;
+        f.head.scale.set(1 + s * .5, 1 - s * .6, 1 + s * .5);
         f.body.position.y = walking ? Math.abs(Math.sin(f.ph)) * .025 : f.mode === 'idle' ? Math.sin(t * 2 + f.seed) * .004 : 0;
         f.g.position.set(f.x, f.y, f.z); f.g.rotation.y = f.hd;
       }

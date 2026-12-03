@@ -1,19 +1,24 @@
 import * as THREE from 'three';
 
-/** 小人：大頭、圓身、短手短腳，珍珠果凍質感。臉畫在頭的表面（球面 UV，2:1 貼圖，正面在 u=.25） */
+/** 小人：大頭、圓身、短手短腳，果凍質感。臉畫在頭的表面（球面 UV，2:1 貼圖，正面在 u=.25） */
 export const HEAD_R = .21;
 export const HEAD_Y = .5;
 export const FACE_W = 1024, FACE_H = 512;
 
 export function figureMaterial() {
+  // 果凍：高透射、帶粉色的吸收、很亮的表面反光
   return new THREE.MeshPhysicalMaterial({
-    color: '#ffffff', roughness: .28, metalness: 0,
-    transmission: .18, thickness: .6, ior: 1.35, attenuationColor: new THREE.Color('#ffd2d4'), attenuationDistance: 1.4,
-    sheen: 1, sheenColor: new THREE.Color('#ffd7df'), sheenRoughness: .45,
-    clearcoat: .9, clearcoatRoughness: .22,
-    iridescence: .3, iridescenceIOR: 1.3,
-    emissive: new THREE.Color('#5a4446'), emissiveIntensity: .6,
+    color: '#fff6f6', roughness: .17, metalness: 0,
+    transmission: .85, thickness: .3, ior: 1.34, dispersion: .4,
+    attenuationColor: new THREE.Color('#ffd3d9'), attenuationDistance: .8,
+    clearcoat: 1, clearcoatRoughness: .04, specularIntensity: 1,
+    emissive: new THREE.Color('#ffc2c8'), emissiveIntensity: .12,
   });
+}
+
+/** 果凍裡面霧霧的芯，讓它看起來有厚度、會透光 */
+export function coreMaterial() {
+  return new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: new THREE.Color('#fff0ec'), emissiveIntensity: .4, roughness: .8 });
 }
 
 /** 臉的筆畫層：比頭大一點點的球，透明底，筆畫有亮面 */
@@ -38,12 +43,15 @@ function geos() {
   return shared;
 }
 
+let coreMat: THREE.Material | null = null;
 export function buildFigure(mat: THREE.Material, faceTex: THREE.Texture | null): FigureParts {
   const G = geos();
+  if (!coreMat) coreMat = coreMaterial();
   const g = new THREE.Group();          // 位置、朝向
   const root = new THREE.Group(); g.add(root); // 擠壓伸展、搖晃
   const body = new THREE.Group(); root.add(body);
   const torso = new THREE.Mesh(G.torso, mat); torso.scale.set(.118, .125, .102); torso.position.y = .215; body.add(torso);
+  const tc = new THREE.Mesh(G.torso, coreMat); tc.scale.set(.068, .072, .058); tc.position.y = .215; body.add(tc);
   const mkLimb = (x: number, y: number, geo: THREE.BufferGeometry, off: number) => {
     const pivot = new THREE.Group(); pivot.position.set(x, y, 0);
     const m = new THREE.Mesh(geo, mat); m.position.y = -off; pivot.add(m); body.add(pivot); return pivot;
@@ -52,6 +60,7 @@ export function buildFigure(mat: THREE.Material, faceTex: THREE.Texture | null):
   const armL = mkLimb(-.098, .275, G.limb, .055), armR = mkLimb(.098, .275, G.limb, .055);
   armL.rotation.z = -.95; armR.rotation.z = .95;
   const head = new THREE.Mesh(G.head, mat); head.position.y = HEAD_Y; body.add(head);
+  const hc = new THREE.Mesh(G.torso, coreMat); hc.scale.setScalar(HEAD_R * .4); head.add(hc);
   const face = new THREE.Mesh(G.face, faceMaterial(faceTex)); head.add(face);
   return { g, root, body, head, face, armL, armR, legL, legR };
 }
