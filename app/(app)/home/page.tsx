@@ -22,7 +22,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   const isLive = live.phase !== 'pre';
   if (isLive && p.kind === 'guest') redirect('/live');
   const [tree, clips] = await Promise.all([
-    treeState(s),
+    treeState(s, p.id),
     rest<Clip[]>(`xmas_clips?participant_id=eq.${enc(p.id)}&is_test=eq.${t.simulated}&select=line_no,storage_path&order=line_no.asc`),
   ]);
   const done = new Set(clips.map(c => c.line_no));
@@ -43,7 +43,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
         <span className="cap">Day {dayNo}{t.simulated ? ' · 模擬' : ''}{p.kind === 'guest' ? ` · ${p.name}` : ''}</span>
         <LogoutLink />
       </div>
-      <TreeHero tree={tree} celebrate={celebrate} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'} style={{ height: 'min(58dvh,520px)', minHeight: 330 }} />
+      <TreeHero tree={tree} celebrate={celebrate ? (t.line ?? 0) : 0} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'} style={{ height: 'min(58dvh,520px)', minHeight: 330 }} />
 
       <div className="wrap" style={{ paddingTop: 22 }}>
         {isLive && (
@@ -53,7 +53,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
           </Link>
         )}
         <h1 className="disp" style={{ fontSize: 34, margin: 0 }}>Light <span className="it brick">the tree</span></h1>
-        <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>12/19 起每天唱一句、錄 3 秒。每交一段，樹上就多亮一顆燈；12/25 全員錄完最後一句，星星才會亮。</p>
+        <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>12/19 起每天唱一句、錄 3 秒。每錄一天，你的樹就亮起一串燈，6 天全亮；12/25 大家一起錄完最後一句，星星才會亮。</p>
 
         <ChorusCalendar days={SCHEDULE.map(d => ({ date: d.date, md: fmtMD(d.date), line: d.line, done: done.has(d.line) }))} today={t.date} />
 

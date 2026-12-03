@@ -106,7 +106,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   function draw() {
     const v = videoRef.current, c = canvasRef.current; if (!v || !c) return;
     const gl = ensureGL();
-    if (gl) { gl.smooth = lookRef.current ? .9 : 0; gl.lutAmount = lookRef.current ? 1 : 0; gl.render(v, true); return; }
+    if (gl) { gl.smooth = lookRef.current ? .5 : 0; gl.lutAmount = lookRef.current ? 1 : 0; gl.film = lookRef.current ? 1 : 0; gl.render(v, true); return; }
     const x = c.getContext('2d')!;
     const vw = v.videoWidth || W, vh = v.videoHeight || H;
     const scale = Math.max(W / vw, H / vh), dw = vw * scale, dh = vh * scale;

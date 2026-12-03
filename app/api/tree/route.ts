@@ -1,5 +1,5 @@
 import { ok } from '@/lib/http';
-import { getSettings, treeState } from '@/lib/state';
+import { getSettings, treeState, me } from '@/lib/state';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export async function GET() { return ok(await treeState(await getSettings())); }
+export async function GET() { const p = await me(); return ok(await treeState(await getSettings(), p?.id)); }

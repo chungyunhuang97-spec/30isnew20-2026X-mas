@@ -67,15 +67,14 @@ export const me = cache(async function me(): Promise<Participant | null> {
   return p;
 });
 
-/** 聖誕樹狀態：每位交換者每天一段，共 人數 x 6 顆球 */
-export async function treeState(s: Settings) {
-  const [ps, clips] = await Promise.all([
-    players(),
-    rest<Pick<Clip, 'participant_id' | 'line_no' | 'is_test'>[]>('xmas_clips?select=participant_id,line_no,is_test&line_no=lte.6'),
-  ]);
-  const ids = new Set(ps.map(p => p.id));
+/** 聖誕樹狀態：6 段燈串對應 12/19–12/24，每段看「這個人」那天有沒有錄；沒登入時看那天有沒有人錄。星星 12/25 亮 */
+export async function treeState(s: Settings, viewerId?: string | null) {
   const useTest = !!s.sim_date;
-  const lit = clips.filter(c => ids.has(c.participant_id) && (useTest || !c.is_test)).length;
-  const total = Math.max(DAILY_LINES, ps.length * DAILY_LINES);
-  return { lit: Math.min(lit, total), total, star: s.star_lit, players: ps.length };
+  const q = viewerId
+    ? `xmas_clips?select=line_no&participant_id=eq.${enc(viewerId)}&is_test=eq.${useTest}&line_no=lte.${DAILY_LINES}`
+    : `xmas_clips?select=line_no&is_test=eq.${useTest}&line_no=lte.${DAILY_LINES}`;
+  const clips = await rest<Pick<Clip, 'line_no'>[]>(q);
+  const have = new Set(clips.map(c => c.line_no));
+  const days = Array.from({ length: DAILY_LINES }, (_, i) => have.has(i + 1));
+  return { lit: days.filter(Boolean).length, total: DAILY_LINES, star: s.star_lit, days, players: 0 };
 }

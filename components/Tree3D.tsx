@@ -10,12 +10,12 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
 const GLASS_O = 1;
 
-type Props = { total: number; lit: number; star: boolean; className?: string; finaleKey?: string };
+type Props = { total: number; mask: boolean[]; star: boolean; className?: string; finaleKey?: string };
 
 /** 玻璃聖誕樹：可 360 度拖曳旋轉；每段影片點亮一顆燈；全亮時播一次全亮動畫；星星只有 star=true 才亮 */
-export default function Tree3D({ total, lit, star, className, finaleKey = 'xmas-finale-v2' }: Props) {
+export default function Tree3D({ total, mask, star, className, finaleKey = 'xmas-finale-v3' }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const api = useRef<{ setLit: (n: number, star: boolean) => void } | null>(null);
+  const api = useRef<{ setLit: (m: boolean[], star: boolean) => void } | null>(null);
 
   useEffect(() => {
     const el = box.current!;
@@ -119,16 +119,16 @@ export default function Tree3D({ total, lit, star, className, finaleKey = 'xmas-
     { const x = cv.getContext('2d')!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,236,205,.9)'); g.addColorStop(.3, 'rgba(242,201,138,.25)'); g.addColorStop(1, 'rgba(242,201,138,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
     const halo = new THREE.CanvasTexture(cv);
     const TOTAL = Math.max(1, total);
-    // 每一段影片點亮一小串（3 顆米粒燈），看起來像參考圖那樣密
-    const PER = 3, bulbR = .013, haloS = TOTAL > 24 ? .09 : .12;
+    // 每一天＝螺旋上的一段燈串（由下往上），錄了那天整段亮起
+    const PER = 16, bulbR = .014, haloS = .1;
     type Bulb = { m: THREE.MeshStandardMaterial; h: THREE.Sprite; lit: boolean; k: number; pop: number; at: number };
     const bulbs: Bulb[] = [];
-    const bead = new THREE.SphereGeometry(bulbR, 12, 8);
-    const span = .9 / (TOTAL * PER);
+    const bead = new THREE.SphereGeometry(bulbR, 10, 6);
+    const seg = .92 / TOTAL;
     for (let i = 0; i < TOTAL; i++) {
-      const at = .05 + (i + .5) * (.9 / TOTAL);
+      const at = .04 + (i + .5) * seg;
       const m = new THREE.MeshStandardMaterial({ color: '#7a6040', metalness: .6, roughness: .35, emissive: '#FFD9A0', emissiveIntensity: 0 });
-      for (let j = 0; j < PER; j++) { const b = new THREE.Mesh(bead, m); b.position.copy(curve.getPoint(Math.min(.999, at + (j - 1) * span))); G.add(b); }
+      for (let j = 0; j < PER; j++) { const b = new THREE.Mesh(bead, m); b.position.copy(curve.getPoint(Math.min(.999, .04 + i * seg + (j + .5) * seg / PER))); G.add(b); }
       const p = curve.getPoint(at);
       const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
       h.scale.setScalar(haloS); h.position.copy(p); h.visible = false; G.add(h);
@@ -158,7 +158,7 @@ export default function Tree3D({ total, lit, star, className, finaleKey = 'xmas-
     const inner = new THREE.PointLight('#F2C98A', 0, 3, 2); inner.position.set(0, 1.5, 0); scene.add(inner);
 
     // 飄雪：粒子池 N，平常顯示 BASE 顆；晃動手機會暫時增加
-    const N = 900, BASE = 300, pos = new Float32Array(N * 3), spd = new Float32Array(N);
+    const N = 1800, BASE = 300, pos = new Float32Array(N * 3), spd = new Float32Array(N);
     for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - .5) * 9; pos[i * 3 + 1] = Math.random() * 6 - .5; pos[i * 3 + 2] = (Math.random() - .5) * 6; spd[i] = .14 + Math.random() * .22; }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); sg.setDrawRange(0, BASE);
     const flake = document.createElement('canvas'); flake.width = flake.height = 32;
@@ -168,10 +168,12 @@ export default function Tree3D({ total, lit, star, className, finaleKey = 'xmas-
     const onMotion = (e: DeviceMotionEvent) => {
       const a = e.accelerationIncludingGravity; if (!a) return;
       const m = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
-      if (lastAcc >= 0) { const d = Math.abs(m - lastAcc); if (d > 2.2) shake = Math.min(1, shake + d / 28); }
+      if (lastAcc >= 0) { const d = Math.abs(m - lastAcc); if (d > 1.2) shake = Math.min(1, shake + d / 14); }
       lastAcc = m;
     };
     window.addEventListener('devicemotion', onMotion);
+    const anyTap = () => askMotion();
+    document.addEventListener('touchend', anyTap, { once: true }); document.addEventListener('click', anyTap, { once: true });
     const askMotion = () => {
       if (motionAsked) return; motionAsked = true;
       const DME = (window as unknown as { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent;
@@ -192,9 +194,10 @@ export default function Tree3D({ total, lit, star, className, finaleKey = 'xmas-
 
     function startFinale() { bulbs.forEach(b => { b.lit = true; b.k = 0; }); fin = 0; idle = 0; vy = 0; if (navigator.vibrate) try { navigator.vibrate([30, 60, 30]); } catch { } }
     let inited = false;
-    function setLit(n: number, st: boolean) {
+    function setLit(mask: boolean[], st: boolean) {
       starOn = st;
-      bulbs.forEach((b, i) => { const on = i < n; if (on && !b.lit && inited) b.pop = 1; b.lit = on; });
+      bulbs.forEach((b, i) => { const on = !!mask[i]; if (on && !b.lit && inited) b.pop = 1; b.lit = on; });
+      const n = mask.filter(Boolean).length;
       inited = true;
       if (n >= TOTAL && TOTAL > 1) {
         let seen = false; try { seen = localStorage.getItem(finaleKey) === '1'; } catch { }
@@ -205,10 +208,10 @@ export default function Tree3D({ total, lit, star, className, finaleKey = 'xmas-
 
     const dom = R.domElement;
     dom.style.touchAction = 'none';
-    const onDown = (e: PointerEvent) => { askMotion(); drag = true; lx = e.clientX; ly = e.clientY; idle = 0; dom.setPointerCapture(e.pointerId); };
+    const onDown = (e: PointerEvent) => { drag = true; lx = e.clientX; ly = e.clientY; idle = 0; dom.setPointerCapture(e.pointerId); };
     const onUp = () => { drag = false; };
     const onMove = (e: PointerEvent) => { if (!drag) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; vy = -dx * .0065; vp = dy * .004; yaw += vy; pitch = Math.max(-.12, Math.min(1.05, pitch + vp)); };
-    dom.addEventListener('pointerdown', onDown); dom.addEventListener('pointerup', onUp); dom.addEventListener('pointercancel', onUp); dom.addEventListener('pointermove', onMove);
+    dom.addEventListener('pointerdown', onDown); dom.addEventListener('touchend', askMotion); dom.addEventListener('pointerup', onUp); dom.addEventListener('pointercancel', onUp); dom.addEventListener('pointermove', onMove);
 
     function place() { cam.position.set(target.x + dist * Math.cos(pitch) * Math.sin(yaw), target.y + dist * Math.sin(pitch), target.z + dist * Math.cos(pitch) * Math.cos(yaw)); cam.lookAt(target); }
     const composer = new EffectComposer(R);
@@ -241,7 +244,7 @@ export default function Tree3D({ total, lit, star, className, finaleKey = 'xmas-
         if (b.pop) b.pop = Math.max(0, b.pop - dt * 1.6);
         const pop = b.pop ? Math.sin(b.pop * Math.PI) * .9 : 0;
         const f = 1 + .08 * Math.sin(t * 1.7 + i * 1.3);
-        b.m.emissiveIntensity = b.k * 7 * f + pop * 6; b.h.material.opacity = Math.min(1, b.k * .35 * f + pop * .4); b.h.scale.setScalar(haloS + pop * .35);
+        b.m.emissiveIntensity = b.k * 10 * f + pop * 8; b.h.material.opacity = Math.min(1, b.k * .35 * f + pop * .4); b.h.scale.setScalar(haloS + pop * .35);
       });
       const after = on ? Math.max(0, fin - 2.5) : 0, glowIn = Math.min(1, after / 1.2), glowOut = on && fin > 9 ? Math.max(0, 1 - (fin - 9) / 3) : 1, w = glowIn * glowOut;
       const all = bulbs.every(b => b.lit) && (!on || fin > 2.5);
@@ -253,9 +256,9 @@ export default function Tree3D({ total, lit, star, className, finaleKey = 'xmas-
       if (on && fin > 2.5 && fin < 12) { const a = dg.attributes.position; for (let i = 0; i < D; i++) { a.setY(i, a.getY(i) + dv[i] * dt); a.setX(i, a.getX(i) + Math.sin(t + i) * .0015); } a.needsUpdate = true; dust.material.opacity = Math.min(.8, (fin - 2.5) * .8) * Math.max(0, 1 - (fin - 9) / 3); }
       else if (!on || fin >= 12) { dust.material.opacity = 0; if (on && fin >= 12) { const a = dg.attributes.position; for (let i = 0; i < D; i++) a.setY(i, .25 + Math.random() * .4); a.needsUpdate = true; fin = -1; } }
       if (on && !drag && fin < 9) { yaw += dt * .35 * Math.min(1, fin); pitch += (.26 - pitch) * dt * .8; }
-      shake = Math.max(0, shake - dt * .25);
+      shake = Math.max(0, shake - dt * .18);
       const active = Math.round(BASE + (N - BASE) * shake); sg.setDrawRange(0, active);
-      const p = sg.attributes.position, fall = 1 + shake * 1.6;
+      const p = sg.attributes.position, fall = 1 + shake * 2.4;
       for (let i = 0; i < active; i++) { let y = p.getY(i) - dt * spd[i] * fall; if (y < -.5) { y = 5.5; p.setX(i, (Math.random() - .5) * 9); } p.setY(i, y); p.setX(i, p.getX(i) + Math.sin(t * .6 + i) * dt * .05); } p.needsUpdate = true;
       composer.render();
     }
@@ -264,7 +267,7 @@ export default function Tree3D({ total, lit, star, className, finaleKey = 'xmas-
     document.addEventListener('visibilitychange', vis);
 
     return () => {
-      document.removeEventListener('visibilitychange', vis); window.removeEventListener('devicemotion', onMotion);
+      document.removeEventListener('visibilitychange', vis); window.removeEventListener('devicemotion', onMotion); document.removeEventListener('touchend', anyTap); document.removeEventListener('click', anyTap);
       ro.disconnect(); R.setAnimationLoop(null);
       dom.removeEventListener('pointerdown', onDown); dom.removeEventListener('pointerup', onUp); dom.removeEventListener('pointercancel', onUp); dom.removeEventListener('pointermove', onMove);
       scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach(x => x.dispose()); else mat?.dispose?.(); });
@@ -272,7 +275,8 @@ export default function Tree3D({ total, lit, star, className, finaleKey = 'xmas-
     };
   }, [total, finaleKey]);
 
-  useEffect(() => { api.current?.setLit(lit, star); }, [lit, star, total]);
+  const key = mask.map(Number).join('');
+  useEffect(() => { api.current?.setLit(mask, star); }, [key, star, total]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div ref={box} className={className} style={{ position: 'relative', WebkitMaskImage: 'linear-gradient(180deg,transparent 0,#000 10%,#000 86%,transparent 100%)', maskImage: 'linear-gradient(180deg,transparent 0,#000 10%,#000 86%,transparent 100%)' }} />;
 }
