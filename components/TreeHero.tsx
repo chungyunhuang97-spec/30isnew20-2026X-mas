@@ -1,15 +1,35 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import FaceSheet from './FaceSheet';
+import type { Avatar } from './Tree3D';
 
 const Tree3D = dynamic(() => import('./Tree3D'), { ssr: false });
 export type TreeState = { lit: number; total: number; star: boolean; days: boolean[]; players: number };
 
 /** 包一層：定時更新點亮狀態。celebrate = 剛錄完的那一句（第幾天），先暗著再點亮 */
-export default function TreeHero({ tree, style, showTicks = false, celebrate = 0, right }: { tree: TreeState; style?: React.CSSProperties; showTicks?: boolean; celebrate?: number; right?: string }) {
+export default function TreeHero({ tree, style, showTicks = false, celebrate = 0, right, meId }: { tree: TreeState; style?: React.CSSProperties; showTicks?: boolean; celebrate?: number; right?: string; meId?: string }) {
   const [t, setT] = useState(tree);
   const [hold, setHold] = useState(celebrate > 0 && tree.days[celebrate - 1] ? celebrate : 0);
   const [note, setNote] = useState(false);
+  const [av, setAv] = useState<Avatar[] | undefined>(undefined);
+  const [drop, setDrop] = useState<string | null>(null);
+  const [face, setFace] = useState(false);
+  const loadAv = useCallback(async () => {
+    try { const r = await fetch('/api/avatars', { cache: 'no-store' }); if (r.ok) { const j: Avatar[] = await r.json(); setAv(j); return j; } } catch { }
+    return null;
+  }, []);
+  // 小人：每 8 秒看一次有沒有新人降落；第一次登入還沒畫臉的人，自動打開畫臉
+  useEffect(() => {
+    loadAv().then(list => {
+      if (!meId || !list || list.some(a => a.id === meId)) return;
+      let asked = false; try { asked = sessionStorage.getItem('xmas-face-asked') === '1'; sessionStorage.setItem('xmas-face-asked', '1'); } catch { }
+      if (!asked) setTimeout(() => setFace(true), celebrate ? 4800 : 1400);
+    });
+    const id = setInterval(() => { if (!document.hidden) loadAv(); }, 8000);
+    return () => clearInterval(id);
+  }, [loadAv, meId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mine = !!meId && !!av?.some(a => a.id === meId);
   useEffect(() => {
     if (!celebrate) return;
     window.history.replaceState(null, '', window.location.pathname);
@@ -28,7 +48,11 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
   const litNow = mask.filter(Boolean).length;
   return (
     <div style={{ position: 'relative', ...style, ...(celebrate ? { animation: 'heroIn .9s ease both' } : null) }}>
-      <Tree3D total={t.total} mask={mask} star={t.star} className="tree-canvas" />
+      <Tree3D total={t.total} mask={mask} star={t.star} avatars={av} dropId={drop} className="tree-canvas" />
+      {meId && av && (
+        <button onClick={() => setFace(true)} className="cap" style={{ all: 'unset', position: 'absolute', right: 'max(20px, calc((100% - 480px) / 2 + 20px))', top: 6, cursor: 'pointer', fontSize: 10, letterSpacing: '.2em', textTransform: 'uppercase', color: mine ? 'var(--t2)' : 'var(--candle)', zIndex: 2 }}>{mine ? 'Edit face' : 'Draw your face'}</button>
+      )}
+      {meId && <FaceSheet open={face} onClose={() => setFace(false)} onSaved={async () => { setFace(false); setDrop(null); await loadAv(); setDrop(meId); }} />}
       {note && <div className="cap" style={{ position: 'absolute', left: 0, right: 0, top: '8%', textAlign: 'center', color: 'var(--candle)', animation: 'noteIn 3.1s ease both', pointerEvents: 'none' }}>Day {String(celebrate).padStart(2, '0')} · lit</div>}
       <style>{`@keyframes heroIn{from{opacity:0}}@keyframes noteIn{0%{opacity:0;transform:translateY(6px)}15%,75%{opacity:1;transform:none}100%{opacity:0}}`}</style>
       <style>{`.tree-canvas{position:absolute!important;inset:0}.tree-canvas canvas{display:block;width:100%!important;height:100%!important;cursor:grab}`}</style>

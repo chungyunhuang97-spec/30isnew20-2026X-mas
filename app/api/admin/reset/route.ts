@@ -14,6 +14,7 @@ export async function POST(req: Request) {
   await removeObjects(clips.map(c => c.storage_path));
   await rest('xmas_clips?id=not.is.null', { method: 'DELETE' });
   await rest('xmas_cards?participant_id=not.is.null', { method: 'DELETE' });
+  await rest('xmas_avatars?participant_id=not.is.null', { method: 'DELETE' });
   await rest('xmas_participants?kind=eq.guest', { method: 'DELETE' });
   await rest('xmas_participants?kind=eq.player', { method: 'PATCH', body: { line_user_id: null, line_name: null, avatar_url: null, last_seen_at: null } });
   await setSetting('sim_date', null);

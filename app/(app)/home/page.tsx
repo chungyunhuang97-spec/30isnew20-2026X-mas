@@ -43,7 +43,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
         <span className="cap">Day {dayNo}{t.simulated ? ' · 模擬' : ''}{p.kind === 'guest' ? ` · ${p.name}` : ''}</span>
         <LogoutLink />
       </div>
-      <TreeHero tree={tree} celebrate={celebrate ? (t.line ?? 0) : 0} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'} style={{ height: 'min(58dvh,520px)', minHeight: 330 }} />
+      <TreeHero tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'} style={{ height: 'min(58dvh,520px)', minHeight: 330 }} />
 
       <div className="wrap" style={{ paddingTop: 22 }}>
         {isLive && (

@@ -10,12 +10,13 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
 const GLASS_O = 1;
 
-type Props = { total: number; mask: boolean[]; star: boolean; className?: string; finaleKey?: string };
+export type Avatar = { id: string; face: string; name: string };
+type Props = { total: number; mask: boolean[]; star: boolean; avatars?: Avatar[]; dropId?: string | null; className?: string; finaleKey?: string };
 
 /** 玻璃聖誕樹：可 360 度拖曳旋轉；每段影片點亮一顆燈；全亮時播一次全亮動畫；星星只有 star=true 才亮 */
-export default function Tree3D({ total, mask, star, className, finaleKey = 'xmas-finale-v3' }: Props) {
+export default function Tree3D({ total, mask, star, avatars, dropId = null, className, finaleKey = 'xmas-finale-v3' }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const api = useRef<{ setLit: (m: boolean[], star: boolean) => void } | null>(null);
+  const api = useRef<{ setLit: (m: boolean[], star: boolean) => void; setAvatars: (a: Avatar[], drop: string | null) => void } | null>(null);
 
   useEffect(() => {
     const el = box.current!;
@@ -157,6 +158,75 @@ export default function Tree3D({ total, mask, star, className, finaleKey = 'xmas
     const rimL = new THREE.DirectionalLight('#ff9c84', .7); rimL.position.set(3, 2, -4); scene.add(rimL);
     const inner = new THREE.PointLight('#F2C98A', 0, 3, 2); inner.position.set(0, 1.5, 0); scene.add(inner);
 
+    // 遠處失焦的暖色光斑：像酒吧深處的燈，只在樹的後方看得到
+    {
+      const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!;
+      const g = x.createRadialGradient(64, 64, 0, 64, 64, 62);
+      g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(.6, 'rgba(255,255,255,.36)'); g.addColorStop(.85, 'rgba(255,255,255,.16)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.beginPath(); x.arc(64, 64, 62, 0, Math.PI * 2); x.fill();
+      const tex = new THREE.CanvasTexture(c);
+      const tones = ['#ffb36b', '#ff9a5a', '#ffcf8f', '#e86a5a', '#ffd9a8'];
+      for (let i = 0; i < 34; i++) {
+        const a = Math.random() * Math.PI * 2, r = 15 + Math.random() * 6;
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: tones[i % tones.length], transparent: true, opacity: .03 + Math.random() * .07, depthWrite: false, blending: THREE.AdditiveBlending }));
+        const sz = 1.2 + Math.random() * 2.6; sp.scale.set(sz, sz, 1);
+        sp.position.set(Math.cos(a) * r, .2 + Math.random() * 6.5, Math.sin(a) * r); scene.add(sp);
+      }
+    }
+
+    // 小人：純白的小娃娃，臉是本人畫的，站在樹前
+    const AV = new THREE.Group(); G.add(AV);
+    const bodyPts = [[0, 0], [.13, 0], [.145, .03], [.135, .12], [.105, .24], [.075, .32], [.06, .35], [0, .36]].map(([x, y]) => new THREE.Vector2(x, y));
+    const bodyG = new THREE.LatheGeometry(bodyPts, 40);
+    const headG = new THREE.SphereGeometry(.15, 32, 20);
+    const porcelain = new THREE.MeshPhysicalMaterial({ color: '#f5f0eb', roughness: .5, clearcoat: .35, clearcoatRoughness: .4, sheen: .5, sheenColor: new THREE.Color('#fff2ea') });
+    const faceG = new THREE.PlaneGeometry(.27, .27);
+    type Fig = { g: THREE.Group; head: THREE.Mesh; face: THREE.Mesh; tex: THREE.Texture; y: number; v: number; slot: number; done: boolean };
+    const figs = new Map<string, Fig>();
+    let avInit = false;
+    const slotPos = (i: number) => {
+      const ring = i < 14 ? 0 : 1, k = ring ? i - 14 : i;
+      const side = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2);
+      const a = .4 + side * (ring ? .3 : .38) + (ring ? .15 : 0), r = ring ? 2.75 : 2.15;
+      return new THREE.Vector3(Math.sin(a) * r, 0, Math.cos(a) * r);
+    };
+    const loader = new THREE.TextureLoader();
+    function setAvatars(list: Avatar[], drop: string | null) {
+      const ids = new Set(list.map(a => a.id));
+      for (const [id, f] of figs) if (!ids.has(id)) { AV.remove(f.g); f.tex.dispose(); (f.face.material as THREE.Material).dispose(); figs.delete(id); }
+      list.forEach((a, i) => {
+        let f = figs.get(a.id);
+        const tex = loader.load(a.face); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+        if (f) { const old = f.tex; (f.face.material as THREE.MeshBasicMaterial).map = tex; f.tex = tex; old.dispose(); if (a.id === drop) { f.y = 4.6; f.v = 0; f.done = false; } return; }
+        const g = new THREE.Group(); g.scale.setScalar(1.45);
+        const body = new THREE.Mesh(bodyG, porcelain); g.add(body);
+        const head = new THREE.Mesh(headG, porcelain); head.position.y = .47; g.add(head);
+        const face = new THREE.Mesh(faceG, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+        AV.add(face);
+        const p = slotPos(i); g.position.copy(p); g.rotation.y = Math.atan2(p.x, p.z);
+        const falling = avInit || a.id === drop;
+        f = { g, head, face, tex, y: falling ? 4.6 + Math.random() * .6 : 0, v: 0, slot: i, done: !falling };
+        g.position.y = f.y; AV.add(g); figs.set(a.id, f);
+      });
+      avInit = true;
+    }
+    const tmpV = new THREE.Vector3(), tmpC = new THREE.Vector3(), tmpD = new THREE.Vector3();
+    function stepAvatars(dt: number, t: number) {
+      for (const f of figs.values()) {
+        if (!f.done) {
+          f.v -= 9.8 * dt * .55; f.y += f.v * dt;
+          if (f.y <= 0) { f.y = 0; if (Math.abs(f.v) > .6) f.v = -f.v * .32; else { f.v = 0; f.done = true; } }
+          f.g.rotation.z = f.done ? 0 : Math.sin(t * 6 + f.slot) * .08;
+        }
+        f.g.position.y = f.y + (f.done ? Math.max(0, Math.sin(t * 2.2 + f.slot * 1.7)) * .006 : 0);
+        f.head.getWorldPosition(tmpV);
+        tmpC.copy(cam.position).sub(tmpV).normalize();
+        f.face.position.copy(tmpV).addScaledVector(tmpC, .15 * 1.45 + .004); f.face.scale.setScalar(1.45);
+        f.face.lookAt(cam.position);
+        f.g.getWorldDirection(tmpD); f.face.visible = tmpD.dot(tmpC) > -.15;
+      }
+    }
+
     // 飄雪：粒子池 N，平常顯示 BASE 顆；晃動手機會暫時增加
     const N = 1800, BASE = 300, pos = new Float32Array(N * 3), spd = new Float32Array(N);
     for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - .5) * 9; pos[i * 3 + 1] = Math.random() * 6 - .5; pos[i * 3 + 2] = (Math.random() - .5) * 6; spd[i] = .14 + Math.random() * .22; }
@@ -204,7 +274,7 @@ export default function Tree3D({ total, mask, star, className, finaleKey = 'xmas
         if (!seen) { try { localStorage.setItem(finaleKey, '1'); } catch { } setTimeout(startFinale, 600); }
       }
     }
-    api.current = { setLit };
+    api.current = { setLit, setAvatars };
 
     const dom = R.domElement;
     dom.style.touchAction = 'none';
@@ -260,6 +330,7 @@ export default function Tree3D({ total, mask, star, className, finaleKey = 'xmas
       const active = Math.round(BASE + (N - BASE) * shake); sg.setDrawRange(0, active);
       const p = sg.attributes.position, fall = 1 + shake * 2.4;
       for (let i = 0; i < active; i++) { let y = p.getY(i) - dt * spd[i] * fall; if (y < -.5) { y = 5.5; p.setX(i, (Math.random() - .5) * 9); } p.setY(i, y); p.setX(i, p.getX(i) + Math.sin(t * .6 + i) * dt * .05); } p.needsUpdate = true;
+      stepAvatars(dt, t);
       composer.render();
     }
     R.setAnimationLoop(frame);
@@ -276,6 +347,8 @@ export default function Tree3D({ total, mask, star, className, finaleKey = 'xmas
   }, [total, finaleKey]);
 
   const key = mask.map(Number).join('');
+  const akey = avatars ? avatars.map(a => a.id + a.face.length + a.face.slice(-24)).join('|') : '';
+  useEffect(() => { if (avatars) api.current?.setAvatars(avatars, dropId); }, [akey, dropId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { api.current?.setLit(mask, star); }, [key, star, total]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div ref={box} className={className} style={{ position: 'relative', WebkitMaskImage: 'linear-gradient(180deg,transparent 0,#000 10%,#000 86%,transparent 100%)', maskImage: 'linear-gradient(180deg,transparent 0,#000 10%,#000 86%,transparent 100%)' }} />;
