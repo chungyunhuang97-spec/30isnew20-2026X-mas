@@ -1,6 +1,6 @@
 export const SUPABASE_URL = process.env.SUPABASE_URL || 'https://ydrhbolrhuwywdetfqzt.supabase.co';
 export const LINE_CHANNEL_ID = process.env.LINE_CHANNEL_ID || '2012944772';
-export const LIFF_ID = process.env.NEXT_PUBLIC_LIFF_ID || '';
+export const LIFF_ID = process.env.NEXT_PUBLIC_LIFF_ID || '2012944772-fcKDjkFX';
 export const BUCKET = 'xmas-clips';
 export const TZ = 'Asia/Taipei';
 
