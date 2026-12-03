@@ -219,6 +219,7 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
   else if (!me?.fee && me?.fee !== 0) block = '你沒有入座';
   else if (lot.isMine) block = '這是你準備的禮物';
   else if (me?.gift) block = `你已得標 Lot ${pad(me.gift.no)}`;
+  else if (top?.mine) block = '你目前出價最高';
   else if (fee < minBid) block = '片酬不夠這一件';
 
   const canPeek = kind === 'player' && me?.prop === 'peek' && !me.propUsed && !me.gift && !lot.isMine && lot.state === 'open' && left > 5000;
@@ -319,7 +320,7 @@ function Hammer({ r }: { r: NonNullable<LiveState['lastResult']> }) {
       <span className="cap" style={{ color: r.sold ? 'var(--candle)' : 'var(--t3)' }}>{r.sold ? 'Sold' : 'Passed'}</span>
       {r.sold ? (
         <div className="row" style={{ alignItems: 'baseline' }}>
-          <span className="disp" style={{ fontSize: 34 }}>{r.winnerIsMe ? <>You <span className="it brick">got it</span></> : r.winner}</span>
+          <span className={r.winnerIsMe ? 'disp' : 'zhname'} style={{ fontSize: r.winnerIsMe ? 34 : 28 }}>{r.winnerIsMe ? <>You <span className="it brick">got it</span></> : r.winner}</span>
           <span className="thin" style={{ fontSize: 34 }}>{wan(r.price)}<span style={{ fontSize: 14, marginLeft: 4 }}>萬</span></span>
         </div>
       ) : <div className="disp" style={{ fontSize: 34 }}>流標<span className="muted" style={{ fontSize: 13, fontFamily: 'var(--zh)', fontWeight: 300, marginLeft: 10, letterSpacing: '.04em' }}>最後會分給還沒有禮物的人</span></div>}
@@ -414,7 +415,7 @@ function Endgame({ s, kind, act, now }: P & { act: Act; now: () => number }) {
 
       <Sheet open={!!target} onClose={() => setPick(null)} label="確認換物">
         <span className="cap">Swap card</span>
-        <h2 className="disp" style={{ fontSize: 28, margin: '8px 0 6px' }}>Swap with <span className="it brick">{target?.name}?</span></h2>
+        <h2 className="disp" style={{ fontSize: 28, margin: '8px 0 6px' }}>Swap <span className="it brick">with</span> <span className="zhname">{target?.name}</span></h2>
         <p className="muted" style={{ fontSize: 13, margin: 0 }}>你的禮物會換成 Lot {pad(target?.giftNo)}。對方要按同意才算數，對方拒絕的話，時間內可以再選別人。</p>
         <div style={{ display: 'flex', gap: 10, marginTop: 22 }}>
           <button className="btn line" onClick={() => setPick(null)}>再想想</button>
@@ -437,10 +438,10 @@ function Unwrap({ s }: { s: LiveState }) {
             <span className="cap">Lot {pad(u.no)}</span>
             <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{[...u.card.kws, u.kw4].filter(Boolean).map(k => `#${k}`).join('  ')}</div>
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: 14, marginTop: 10 }}>
-              <span style={{ fontSize: 13, color: 'var(--t3)' }}>Gift by</span><span className="disp" style={{ fontSize: 22 }}>{u.from}</span>
+              <span style={{ fontSize: 13, color: 'var(--t3)' }}>Gift by</span><span className="zhname" style={{ fontSize: 20 }}>{u.from}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: 14 }}>
-              <span style={{ fontSize: 13, color: 'var(--t3)' }}>Taken by</span><span className="disp" style={{ fontSize: 22 }}>{u.to}</span>
+              <span style={{ fontSize: 13, color: 'var(--t3)' }}>Taken by</span><span className="zhname" style={{ fontSize: 20 }}>{u.to}</span>
               {u.price ? <span className="faint" style={{ fontSize: 12 }}>{wan(u.price)} 萬</span> : null}
             </div>
           </div>

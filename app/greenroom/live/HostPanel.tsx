@@ -151,12 +151,12 @@ function Stage({ s, now }: { s: LiveState; now: () => number }) {
           <div>
             {lot.state === 'closed' && s.lastResult ? (<>
               <span className="cap" style={{ color: s.lastResult.sold ? 'var(--candle)' : 'var(--t3)' }}>{s.lastResult.sold ? 'Sold' : 'Passed'}</span>
-              <div className="disp" style={{ fontSize: 'clamp(40px,6vw,72px)', marginTop: 4 }}>{s.lastResult.sold ? s.lastResult.winner : '流標'}</div>
+              <div className="zhname" style={{ fontSize: 'clamp(36px,5vw,60px)', marginTop: 4 }}>{s.lastResult.sold ? s.lastResult.winner : '流標'}</div>
               {s.lastResult.sold && <div className="thin" style={{ fontSize: 'clamp(40px,6vw,72px)' }}>{wan(s.lastResult.price)}<span style={{ fontSize: 20, marginLeft: 6 }}>萬</span></div>}
             </>) : (<>
               <span className="cap">Current bid</span>
               <div className="thin" style={{ fontSize: 'clamp(56px,8vw,104px)' }}>{top ? wan(top.amount) : '—'}</div>
-              <div className="disp" style={{ fontSize: 'clamp(24px,3vw,36px)' }}>{top?.name || '等待出價'}</div>
+              <div className="zhname" style={{ fontSize: 'clamp(22px,2.6vw,32px)' }}>{top?.name || '等待出價'}</div>
               <div style={{ marginTop: 14 }}>
                 {lot.bids.slice(1, 6).map((b, i) => (
                   <div key={i} className="row" style={{ padding: '6px 0', borderTop: '1px solid var(--hair)', color: 'var(--t3)', fontSize: 14 }}><span>{b.name}</span><span style={{ fontFamily: 'var(--en)' }}>{wan(b.amount)}</span></div>

@@ -64,3 +64,4 @@ input,textarea,select{font:inherit;color:var(--t1)}
 .skel{height:14px;background:var(--hair);border-radius:2px;animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.4}}
 .page{padding-bottom:calc(96px + var(--safe-b))}
+.zhname{font-family:var(--zh)!important;font-weight:300!important;letter-spacing:.06em!important}
