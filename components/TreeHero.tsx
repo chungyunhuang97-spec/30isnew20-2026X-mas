@@ -45,7 +45,7 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
     return () => clearInterval(id);
   }, []);
   // 滿版：往上滑時樹縮小、角落文字淡出，內容蓋上來
-  const inner = useRef<HTMLDivElement>(null), chrome = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null), chrome = useRef<HTMLDivElement>(null), zoom = useRef(0);
   useEffect(() => {
     if (!full) return;
     let raf = 0;
@@ -53,7 +53,7 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const p = Math.min(1, Math.max(0, window.scrollY / (window.innerHeight * .55)));
-        if (inner.current) inner.current.style.transform = `scale(${1 - .42 * p})`;
+        zoom.current = p;
         if (chrome.current) chrome.current.style.opacity = String(Math.max(0, 1 - p * 1.6));
       });
     };
@@ -62,11 +62,11 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
   }, [full]);
   const mask = t.days.map((d, i) => d && i + 1 !== hold);
   const litNow = mask.filter(Boolean).length;
-  const myFace = meId ? av?.find(a => a.id === meId)?.face : undefined;
+  const myAv = meId ? av?.find(a => a.id === meId) : undefined, myFace = myAv?.face;
   return (<>
     <div style={{ position: full ? 'sticky' : 'relative', top: 0, zIndex: 0, ...style, ...(celebrate ? { animation: 'heroIn .9s ease both' } : null) }}>
-      <div ref={inner} style={{ position: 'absolute', inset: 0, transformOrigin: '50% 10%', willChange: full ? 'transform' : undefined }}>
-        <Tree3D total={t.total} mask={mask} star={t.star} avatars={av} dropId={drop} className="tree-canvas" />
+      <div ref={inner} style={{ position: 'absolute', inset: 0, }}>
+        <Tree3D total={t.total} mask={mask} star={t.star} avatars={av} dropId={drop} zoomRef={zoom} className="tree-canvas" />
         {note && <div className="cap" style={{ position: 'absolute', left: 0, right: 0, top: '8%', textAlign: 'center', color: 'var(--candle)', animation: 'noteIn 3.1s ease both', pointerEvents: 'none' }}>Day {String(celebrate).padStart(2, '0')} · lit</div>}
       </div>
       <div ref={chrome}>
@@ -82,6 +82,6 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
       <style>{`@keyframes heroIn{from{opacity:0}}@keyframes noteIn{0%{opacity:0;transform:translateY(6px)}15%,75%{opacity:1;transform:none}100%{opacity:0}}`}</style>
       <style>{`.tree-canvas{position:absolute!important;inset:0}.tree-canvas canvas{display:block;width:100%!important;height:100%!important;cursor:grab}`}</style>
     </div>
-    {meId && <FaceSheet open={face} initial={myFace} onClose={() => setFace(false)} onSaved={async () => { setFace(false); setDrop(null); await loadAv(); setDrop(meId); }} />}
+    {meId && <FaceSheet open={face} initial={myFace} initialAcc={myAv?.acc || ''} onClose={() => setFace(false)} onSaved={async () => { setFace(false); setDrop(null); await loadAv(); setDrop(meId); }} />}
   </>);
 }

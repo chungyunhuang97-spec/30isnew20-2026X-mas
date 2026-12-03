@@ -7,15 +7,15 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { buildFigure, figureMaterial, loadFaceTexture, type FigureParts } from '@/lib/figure';
+import { buildFigure, figureMaterial, loadFaceTexture, setAccessory, type FigureParts } from '@/lib/figure';
 
 const GLASS_O = 1;
 
-export type Avatar = { id: string; face: string; name: string };
-type Props = { total: number; mask: boolean[]; star: boolean; avatars?: Avatar[]; dropId?: string | null; className?: string; finaleKey?: string };
+export type Avatar = { id: string; face: string; name: string; acc?: string };
+type Props = { total: number; mask: boolean[]; star: boolean; avatars?: Avatar[]; dropId?: string | null; className?: string; finaleKey?: string; zoomRef?: { current: number } };
 
 /** 玻璃聖誕樹：可 360 度拖曳旋轉；每段影片點亮一顆燈；全亮時播一次全亮動畫；星星只有 star=true 才亮 */
-export default function Tree3D({ total, mask, star, avatars, dropId = null, className, finaleKey = 'xmas-finale-v3' }: Props) {
+export default function Tree3D({ total, mask, star, avatars, dropId = null, className, finaleKey = 'xmas-finale-v3', zoomRef }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const api = useRef<{ setLit: (m: boolean[], star: boolean) => void; setAvatars: (a: Avatar[], drop: string | null) => void } | null>(null);
 
@@ -180,7 +180,7 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
     const figMat = figureMaterial();
     const FS = 1.25, LIFT = .85;
     type Mode = 'drop' | 'walk' | 'idle' | 'held' | 'fall';
-    type Fig = FigureParts & { id: string; name: string; tex: THREE.Texture; x: number; z: number; y: number; vy: number; hd: number; tx: number; tz: number; mode: Mode; wait: number; ph: number; sq: number; sqv: number; tilt: THREE.Vector2; lastX: number; lastZ: number; seed: number };
+    type Fig = FigureParts & { id: string; name: string; acc: string; tex: THREE.Texture; x: number; z: number; y: number; vy: number; hd: number; tx: number; tz: number; mode: Mode; wait: number; ph: number; sq: number; sqv: number; tilt: THREE.Vector2; lastX: number; lastZ: number; seed: number };
     const figs = new Map<string, Fig>();
     let avInit = false;
     const RMIN = 2.0, RMAX = 3.05;
@@ -193,7 +193,7 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
         const tex = loadFaceTexture(a.face);
         if (f) {
           const old = f.tex; (f.face.material as THREE.MeshPhysicalMaterial).map = tex; (f.face.material as THREE.Material).needsUpdate = true; f.tex = tex; old.dispose();
-          f.name = a.name;
+          f.name = a.name; if ((a.acc || '') !== f.acc) { f.acc = a.acc || ''; setAccessory(f, f.acc); }
           if (a.id === drop) { f.mode = 'drop'; f.y = 4.6; f.vy = 0; }
           return;
         }
@@ -201,8 +201,8 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
         parts.g.scale.setScalar(FS);
         const ang = yaw + (Math.random() - .5) * 1.8, r = RMIN + .1 + Math.random() * .8;
         const falling = avInit || a.id === drop;
-        f = { ...parts, id: a.id, name: a.name, tex, x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: falling ? 4.4 + Math.random() * .8 : 0, vy: 0, hd: ang + (Math.random() - .5), tx: 0, tz: 0, mode: falling ? 'drop' : 'idle', wait: Math.random() * 3, ph: Math.random() * 6, sq: 0, sqv: 0, tilt: new THREE.Vector2(), lastX: 0, lastZ: 0, seed: Math.random() * 10 };
-        f.g.userData.fig = a.id;
+        f = { ...parts, id: a.id, name: a.name, acc: a.acc || '', tex, x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: falling ? 4.4 + Math.random() * .8 : 0, vy: 0, hd: ang + (Math.random() - .5), tx: 0, tz: 0, mode: falling ? 'drop' : 'idle', wait: Math.random() * 3, ph: Math.random() * 6, sq: 0, sqv: 0, tilt: new THREE.Vector2(), lastX: 0, lastZ: 0, seed: Math.random() * 10 };
+        f.g.userData.fig = a.id; if (f.acc) setAccessory(f, f.acc);
         AV.add(f.g); figs.set(a.id, f);
       });
       avInit = true;
@@ -366,7 +366,14 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
     const onMove = (e: PointerEvent) => { if (held) { moveHeld(e); return; } if (!drag) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; vy = -dx * .0065; vp = dy * .004; yaw += vy; pitch = Math.max(-.12, Math.min(1.05, pitch + vp)); };
     dom.addEventListener('pointerdown', onDown); dom.addEventListener('touchend', askMotion); dom.addEventListener('pointerup', onUp); dom.addEventListener('pointercancel', onUp); dom.addEventListener('pointermove', onMove);
 
-    function place() { cam.position.set(target.x + dist * Math.cos(pitch) * Math.sin(yaw), target.y + dist * Math.sin(pitch), target.z + dist * Math.cos(pitch) * Math.cos(yaw)); cam.lookAt(target); }
+    // zoom 0→1：鏡頭往後拉、樹往畫面上方移（首頁往上滑時用），畫布本身不縮放所以不會有切邊
+    let zp = 0; const look = new THREE.Vector3();
+    function place() {
+      zp += ((zoomRef?.current ?? 0) - zp) * .18;
+      const d = dist * (1 + zp), off = zp * .56 * d * Math.tan(cam.fov * Math.PI / 360);
+      look.set(target.x, target.y - off, target.z);
+      cam.position.set(look.x + d * Math.cos(pitch) * Math.sin(yaw), look.y + d * Math.sin(pitch), look.z + d * Math.cos(pitch) * Math.cos(yaw)); cam.lookAt(look);
+    }
     const composer = new EffectComposer(R);
     composer.addPass(new RenderPass(scene, cam));
     // 夾住過亮或壞掉的像素，避免泛光出現方塊
@@ -431,7 +438,7 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
   }, [total, finaleKey]);
 
   const key = mask.map(Number).join('');
-  const akey = avatars ? avatars.map(a => a.id + a.face.length + a.face.slice(-24)).join('|') : '';
+  const akey = avatars ? avatars.map(a => a.id + a.face.length + a.face.slice(-24) + (a.acc || '')).join('|') : '';
   useEffect(() => { if (avatars) api.current?.setAvatars(avatars, dropId); }, [akey, dropId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { api.current?.setLit(mask, star); }, [key, star, total]); // eslint-disable-line react-hooks/exhaustive-deps
 

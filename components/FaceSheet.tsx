@@ -3,19 +3,20 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import Sheet from './Sheet';
-import { buildFigure, figureMaterial, HEAD_Y, FACE_W, FACE_H } from '@/lib/figure';
+import { buildFigure, figureMaterial, setAccessory, ACCESSORIES, HEAD_Y, FACE_W, FACE_H, type FigureParts } from '@/lib/figure';
 
 type Tool = 'pen' | 'blush' | 'erase';
-const INKS = [{ c: '#1b1214', n: '墨黑' }, { c: '#7a4632', n: '可可' }, { c: '#c43c4c', n: '莓紅' }];
+const INKS = [{ c: '#1b1214', n: '墨黑' }, { c: '#fbf4ee', n: '白' }, { c: '#8a6018', n: '深金' }];
 
 /** 直接在小人的 3D 頭上畫五官：筆畫貼著球面，按下去頭會像果凍一樣凹一下再彈回來 */
-export default function FaceSheet({ open, onClose, onSaved, initial }: { open: boolean; onClose: () => void; onSaved: () => void; initial?: string }) {
+export default function FaceSheet({ open, onClose, onSaved, initial, initialAcc = '' }: { open: boolean; onClose: () => void; onSaved: () => void; initial?: string; initialAcc?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const paint = useRef<HTMLCanvasElement | null>(null);
   const hist = useRef<ImageData[]>([]);
   const toolRef = useRef<Tool>('pen');
   const inkRef = useRef(INKS[0].c);
   const guideRef = useRef<THREE.Mesh | null>(null);
+  const figRef = useRef<FigureParts | null>(null);
   const refresh = useRef<() => void>(() => { });
   const [tool, setTool] = useState<Tool>('pen');
   const [busy, setBusy] = useState(false);
@@ -23,12 +24,13 @@ export default function FaceSheet({ open, onClose, onSaved, initial }: { open: b
   const [empty, setEmpty] = useState(true);
   const [ink, setInk] = useState(INKS[0].c);
   const [touched, setTouched] = useState(false);
+  const [acc, setAcc] = useState(initialAcc);
   toolRef.current = tool; inkRef.current = ink;
 
   useEffect(() => {
     if (!open) return;
     const el = host.current; if (!el) return;
-    setErr(''); setEmpty(!initial); setTouched(!!initial); hist.current = [];
+    setErr(''); setAcc(initialAcc); setEmpty(!initial); setTouched(!!initial); hist.current = [];
     const pc = document.createElement('canvas'); pc.width = FACE_W; pc.height = FACE_H; paint.current = pc;
     const px = pc.getContext('2d', { willReadFrequently: true })!;
     const tex = new THREE.CanvasTexture(pc); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
@@ -58,6 +60,7 @@ export default function FaceSheet({ open, onClose, onSaved, initial }: { open: b
     // 果凍要透得到後面：做一張和面板同色、中間帶暖光的背景
     { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!; const g = x.createRadialGradient(150, 96, 0, 128, 128, 180); g.addColorStop(0, '#b0686a'); g.addColorStop(.3, '#6a2a30'); g.addColorStop(.7, '#2e0e15'); g.addColorStop(1, '#220a10'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); const bt = new THREE.CanvasTexture(c); bt.colorSpace = THREE.SRGBColorSpace; scene.background = bt; }
     const fig = buildFigure(mat, tex); scene.add(fig.g);
+    figRef.current = fig; setAccessory(fig, initialAcc);
     fig.g.traverse(o => { if (o.name === 'core') o.visible = false; }); // 近看時芯會被放大，畫臉時先藏起來
     // 提示：淡淡的虛線標出眼睛和嘴巴的位置，畫第一筆就消失
     {
@@ -70,7 +73,7 @@ export default function FaceSheet({ open, onClose, onSaved, initial }: { open: b
       const gm = new THREE.Mesh(new THREE.SphereGeometry(.21 * 1.004, 48, 32), new THREE.MeshBasicMaterial({ map: gt, transparent: true, depthWrite: false }));
       gm.visible = !initial; fig.head.add(gm); guideRef.current = gm;
     }
-    const cam = new THREE.PerspectiveCamera(30, 1, .05, 10); cam.position.set(0, HEAD_Y - .02, 1.02); cam.lookAt(0, HEAD_Y - .03, 0);
+    const cam = new THREE.PerspectiveCamera(30, 1, .05, 10); cam.position.set(0, HEAD_Y + .04, 1.22); cam.lookAt(0, HEAD_Y + .02, 0);
     const resize = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
     const ro = new ResizeObserver(resize); ro.observe(el); resize();
 
@@ -134,6 +137,7 @@ export default function FaceSheet({ open, onClose, onSaved, initial }: { open: b
       tex.dispose(); mat.dispose(); (fig.face.material as THREE.Material).dispose(); pmrem.dispose(); R.dispose(); dom.remove();
     };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (figRef.current) setAccessory(figRef.current, acc); }, [acc]);
 
   const blank = (pc: HTMLCanvasElement) => { const d = pc.getContext('2d')!.getImageData(0, 0, FACE_W, FACE_H).data; for (let i = 3; i < d.length; i += 16) if (d[i] > 8) return false; return true; };
   const undo = () => {
@@ -151,39 +155,46 @@ export default function FaceSheet({ open, onClose, onSaved, initial }: { open: b
     const out = document.createElement('canvas'); out.width = FACE_W / 2; out.height = FACE_H / 2;
     out.getContext('2d')!.drawImage(pc, 0, 0, out.width, out.height);
     const face = out.toDataURL('image/png');
-    const r = await fetch('/api/avatar', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ face }) });
+    const r = await fetch('/api/avatar', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ face, acc }) });
     setBusy(false);
     if (!r.ok) { const j = await r.json().catch(() => ({})); setErr(j.error || '存不起來，再試一次'); return; }
     onSaved();
   }
 
-  const pill = (on: boolean): React.CSSProperties => ({ all: 'unset', cursor: 'pointer', fontSize: 12, letterSpacing: '.06em', padding: '7px 14px', borderRadius: 999, border: `1px solid ${on ? 'var(--candle)' : 'var(--hair)'}`, color: on ? 'var(--candle)' : 'var(--t2)', transition: 'all .15s' });
+  const pill = (on: boolean): React.CSSProperties => ({ all: 'unset', cursor: 'pointer', flex: 'none', fontSize: 12, letterSpacing: '.04em', padding: '6px 11px', borderRadius: 999, border: `1px solid ${on ? 'var(--candle)' : 'var(--hair)'}`, color: on ? 'var(--candle)' : 'var(--t2)', transition: 'all .15s' });
+  const icon = (label: string, onClick: () => void, path: React.ReactNode) => (
+    <button aria-label={label} title={label} onClick={onClick} style={{ all: 'unset', cursor: 'pointer', flex: 'none', width: 30, height: 30, borderRadius: '50%', border: '1px solid var(--hair)', display: 'grid', placeItems: 'center', color: 'var(--t2)' }}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{path}</svg>
+    </button>
+  );
   const T = ({ id, label }: { id: Tool; label: string }) => <button onClick={() => setTool(id)} style={pill(tool === id)}>{label}</button>;
 
   return (
     <Sheet open={open} onClose={onClose} label="畫你的臉">
       <span className="cap">Your little you</span>
       <h2 className="disp" style={{ fontSize: 28, margin: '8px 0 4px' }}>Draw <span className="it brick">your face</span></h2>
-      <p className="muted" style={{ fontSize: 13, margin: 0 }}>用手指直接在頭上畫眼睛和嘴巴。畫完它會降落在聖誕樹前走來走去，大家都看得到。</p>
+      <p className="muted" style={{ fontSize: 13, margin: 0 }}>選一個聖誕配件，再用手指在頭上畫眼睛和嘴巴。畫完它會降落在聖誕樹前走來走去，大家都看得到。</p>
       <div style={{ display: 'grid', placeItems: 'center', margin: '14px 0 12px' }}>
         <div style={{ position: 'relative', width: 'min(82vw,330px)', aspectRatio: '1', borderRadius: 18, overflow: 'hidden' }}>
           <div ref={host} style={{ position: 'absolute', inset: 0 }} />
           <div className="cap" style={{ position: 'absolute', left: 0, right: 0, bottom: 12, textAlign: 'center', pointerEvents: 'none', color: 'rgba(251,239,223,.7)', opacity: touched ? 0 : 1, transition: 'opacity .4s' }}>照著虛線畫，或自由發揮</div>
         </div>
       </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <T id="pen" label="筆" /><T id="blush" label="腮紅" /><T id="erase" label="橡皮擦" />
-        <span style={{ flex: 1 }} />
-        {tool === 'pen' && INKS.map(k => (
-          <button key={k.c} aria-label={k.n} onClick={() => setInk(k.c)} style={{ all: 'unset', cursor: 'pointer', width: 22, height: 22, borderRadius: '50%', background: k.c, boxShadow: ink === k.c ? '0 0 0 2px #1a0a0d, 0 0 0 3px var(--candle)' : '0 0 0 1px var(--hair)' }} />
-        ))}
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', overflowX: 'auto', scrollbarWidth: 'none', paddingBottom: 2 }}>
+        {ACCESSORIES.map(a => <button key={a.id || 'none'} onClick={() => setAcc(a.id)} style={pill(acc === a.id)}>{a.name}</button>)}
       </div>
-      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-        <button onClick={undo} style={pill(false)}>復原</button>
-        <button onClick={clear} style={pill(false)}>全部清除</button>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 10, flexWrap: 'nowrap' }}>
+        <T id="pen" label="筆" /><T id="blush" label="腮紅" /><T id="erase" label="橡皮擦" />
+        <span style={{ width: 4, flex: 'none' }} />
+        {INKS.map(k => (
+          <button key={k.c} aria-label={k.n} onClick={() => { setInk(k.c); setTool('pen'); }} style={{ all: 'unset', cursor: 'pointer', flex: 'none', width: 20, height: 20, borderRadius: '50%', background: k.c, boxShadow: tool === 'pen' && ink === k.c ? '0 0 0 2px #1a0a0d, 0 0 0 3px var(--candle)' : '0 0 0 1px rgba(251,239,223,.25)' }} />
+        ))}
+        <span style={{ flex: 1, minWidth: 4 }} />
+        {icon('復原', undo, <><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></>)}
+        {icon('全部清除', clear, <><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 13h10l1-13" /><path d="M9 7V4h6v3" /></>)}
       </div>
       {err && <p className="err" style={{ margin: '10px 0 0' }}>{err}</p>}
-      <button className="btn solid" style={{ marginTop: 18 }} disabled={busy || empty} onClick={save}>{busy ? '降落中' : '好了，放我下去'}</button>
+      <button className="btn solid" style={{ marginTop: 18 }} disabled={busy || (empty && !acc)} onClick={save}>{busy ? '降落中' : '好了，放我下去'}</button>
     </Sheet>
   );
 }
