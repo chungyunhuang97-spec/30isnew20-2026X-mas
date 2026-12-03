@@ -323,7 +323,7 @@ function Hammer({ r }: { r: NonNullable<LiveState['lastResult']> }) {
           <span className={r.winnerIsMe ? 'disp' : 'zhname'} style={{ fontSize: r.winnerIsMe ? 34 : 28 }}>{r.winnerIsMe ? <>You <span className="it brick">got it</span></> : r.winner}</span>
           <span className="thin" style={{ fontSize: 34 }}>{wan(r.price)}<span style={{ fontSize: 14, marginLeft: 4 }}>萬</span></span>
         </div>
-      ) : <div className="disp" style={{ fontSize: 34 }}>流標<span className="muted" style={{ fontSize: 13, fontFamily: 'var(--zh)', fontWeight: 300, marginLeft: 10, letterSpacing: '.04em' }}>最後會分給還沒有禮物的人</span></div>}
+      ) : <div className="zhname" style={{ fontSize: 30 }}>流標<span className="muted" style={{ fontSize: 13, fontFamily: 'var(--zh)', fontWeight: 300, marginLeft: 10, letterSpacing: '.04em' }}>最後會分給還沒有禮物的人</span></div>}
       <p className="faint" style={{ fontSize: 12, margin: '8px 0 0' }}>還沒得標的人片酬各加 100 萬，等主辦開下一件。</p>
     </div>
   );
