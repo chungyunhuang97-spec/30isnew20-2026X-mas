@@ -40,7 +40,7 @@ export default function LiffPage() {
       <p style={{ fontSize: 18, margin: 0 }}>{msg}{failed ? '' : '…'}</p>
       {failed && <>
         <Link className="btn line" href="/claim">手動選名字</Link>
-        <a className="btn ghost" href="/liff">再試一次</a>
+        <a className="btn ghost" href="/liff" onClick={() => { try { sessionStorage.removeItem('xmas-liff-retry'); } catch { } }}>再試一次</a>
       </>}
     </main>
   );
