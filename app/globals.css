@@ -56,8 +56,11 @@ input,textarea,select{font:inherit;color:var(--t1)}
 /* bottom tab bar */
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;padding:0 0 var(--safe-b);background:linear-gradient(180deg,rgba(11,7,8,0),rgba(11,7,8,.88) 35%);}
 .tabs nav{max-width:480px;margin:0 auto;display:flex;justify-content:space-around;height:64px;align-items:center;border-top:1px solid var(--hair);background:rgba(20,8,10,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;letter-spacing:.24em;color:var(--t3);padding:8px 18px}
-.tabs a b{font-family:var(--en);font-weight:500;font-size:9px;letter-spacing:.3em;text-transform:uppercase}
+.tabs a{flex:1;display:flex;align-items:center;justify-content:center;height:100%;color:var(--t3);-webkit-tap-highlight-color:transparent;transition:color .15s}
+.tabs a b{font-family:var(--en);font-weight:500;font-size:11px;letter-spacing:.32em;text-transform:uppercase;padding:6px 0;border-bottom:1px solid transparent}
+.tabs a:active b{opacity:.6}
 .tabs a[aria-current=page]{color:var(--t1)}
-.tabs a[aria-current=page] b{color:var(--candle)}
+.tabs a[aria-current=page] b{color:var(--candle);border-bottom-color:var(--candle)}
+.skel{height:14px;background:var(--hair);border-radius:2px;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.4}}
 .page{padding-bottom:calc(96px + var(--safe-b))}

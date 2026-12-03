@@ -111,6 +111,11 @@ export default function AdminDashboard() {
         </select>
       </div>
 
+      <div style={rowStyle}>
+        <div style={{ flex: 1 }}><div>清空測試資料</div><div className="faint" style={{ fontSize: 11 }}>給朋友網址前按一次。刪掉所有影片、小卡、來賓，解除 LINE 綁定，只留下名單。無法復原。</div></div>
+        <button className="btn small line" onClick={() => { const v = prompt('輸入「清空」確認'); if (v === '清空') post('/api/admin/reset', { confirm: v }, '已清空'); }}>清空</button>
+      </div>
+
       <H en="Chorus" zh="倒數合唱影片" />
       <div className="row" style={{ marginBottom: 8 }}>
         <span className="faint" style={{ fontSize: 12 }}>共 {d.clips.filter(c => !c.is_test).length} 段，測試 {d.clips.filter(c => c.is_test).length} 段</span>

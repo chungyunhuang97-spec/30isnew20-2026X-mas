@@ -12,8 +12,8 @@ export default function TabBar({ guest }: { guest: boolean }) {
   return (
     <div className="tabs"><nav>
       {items.map(i => (
-        <Link key={i.href} href={i.href} aria-current={path === i.href ? 'page' : undefined}>
-          <b>{i.en}</b><span>{i.zh}</span>
+        <Link key={i.href} href={i.href} prefetch aria-current={path === i.href ? 'page' : undefined}>
+          <b>{i.en}</b>
         </Link>
       ))}
     </nav></div>

@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { rest, enc } from './db';
 import { DAILY_LINES, SCHEDULE, EVENT_DATE } from './config';
 import { taipeiDate, lineForDate, daysBetween } from './time';
@@ -14,7 +15,7 @@ export type Settings = {
   card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean;
 };
 
-export async function getSettings(): Promise<Settings> {
+export const getSettings = cache(async function getSettings(): Promise<Settings> {
   const rows = await rest<{ key: string; value: unknown }[]>('xmas_settings?select=key,value');
   const m = Object.fromEntries(rows.map(r => [r.key, r.value]));
   return {
@@ -24,7 +25,7 @@ export async function getSettings(): Promise<Settings> {
     sim_date: (m.sim_date as string | null) ?? null,
     star_lit: !!m.star_lit,
   };
-}
+});
 export async function setSetting(key: keyof Settings, value: unknown) {
   await rest(`xmas_settings?on_conflict=key`, {
     method: 'POST', body: { key, value, updated_at: new Date().toISOString() },
@@ -57,13 +58,14 @@ export async function players(): Promise<Participant[]> {
 }
 
 /** 目前登入者（交換者或來賓）。沒登入回 null */
-export async function me(): Promise<Participant | null> {
+export const me = cache(async function me(): Promise<Participant | null> {
   const s = await getSession();
   if (!s || s.role === 'admin') return null;
   const p = await getParticipant(s.pid);
-  if (p) rest(`xmas_participants?id=eq.${enc(p.id)}`, { method: 'PATCH', body: { last_seen_at: new Date().toISOString() } }).catch(() => {});
+  if (p && (!p.last_seen_at || Date.now() - Date.parse(p.last_seen_at) > 5 * 60_000))
+    rest(`xmas_participants?id=eq.${enc(p.id)}`, { method: 'PATCH', body: { last_seen_at: new Date().toISOString() } }).catch(() => {});
   return p;
-}
+});
 
 /** 聖誕樹狀態：每位交換者每天一段，共 人數 x 6 顆球 */
 export async function treeState(s: Settings) {
