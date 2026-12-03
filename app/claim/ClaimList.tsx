@@ -1,12 +1,19 @@
 'use client';
 import { useState } from 'react';
 
-export default function ClaimList({ list }: { list: { id: string; name: string; disabled: boolean; bound: boolean }[] }) {
+export default function ClaimList({ list, guest = false }: { list: { id: string; name: string; disabled: boolean; bound: boolean }[]; guest?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState('');
   async function pick(id: string) {
     setBusy(id); setErr('');
     const r = await fetch('/api/auth/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ participantId: id }) });
+    const j = await r.json();
+    if (!r.ok) { setErr(j.error || '失敗了'); setBusy(null); return; }
+    window.location.replace(j.next);
+  }
+  async function asGuest() {
+    setBusy('guest'); setErr('');
+    const r = await fetch('/api/auth/line-guest', { method: 'POST' });
     const j = await r.json();
     if (!r.ok) { setErr(j.error || '失敗了'); setBusy(null); return; }
     window.location.replace(j.next);
@@ -22,6 +29,12 @@ export default function ClaimList({ list }: { list: { id: string; name: string; 
         </button>
       ))}
     </div>
+    {guest && (
+      <div style={{ marginTop: 28 }}>
+        <p className="faint" style={{ fontSize: 12, margin: '0 0 10px' }}>名單上沒有你？你是來看熱鬧、一起錄合唱的特別來賓。</p>
+        <button className="btn line" disabled={!!busy} onClick={asGuest}>{busy === 'guest' ? '進場中' : '我是來賓'}</button>
+      </div>
+    )}
     {err && <p className="err">{err}</p>}
   </>);
 }

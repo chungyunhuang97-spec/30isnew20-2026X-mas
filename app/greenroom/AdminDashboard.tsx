@@ -30,7 +30,7 @@ export default function AdminDashboard() {
     if (r.status === 401) { window.location.reload(); return; }
     setD(await r.json());
   }, []);
-  useEffect(() => { load(); QRCode.toDataURL(`${window.location.origin}/guest`, { margin: 1, width: 480, color: { dark: '#0B0708', light: '#FBEFDF' } }).then(setQr); }, [load]);
+  useEffect(() => { load(); QRCode.toDataURL(`${window.location.origin}/`, { margin: 1, width: 480, color: { dark: '#0B0708', light: '#FBEFDF' } }).then(setQr); }, [load]);
 
   async function post(url: string, body: object, ok?: string) {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -159,7 +159,7 @@ export default function AdminDashboard() {
       <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         {qr && <img src={qr} alt="來賓入場 QR" width={180} height={180} style={{ borderRadius: 4 }} />}
         <div style={{ flex: 1, minWidth: 200 }}>
-          <p className="faint" style={{ fontSize: 12, margin: '0 0 8px' }}>來賓掃這個 QR、輸入暱稱即可進場。</p>
+          <p className="faint" style={{ fontSize: 12, margin: '0 0 8px' }}>來賓掃這個 QR 用 LINE 登入，第一次按「我是來賓」。有人選錯身分就按刪除，他重新登入就能再選一次。</p>
           {guests.map(g => (
             <div key={g.id} style={{ ...rowStyle, padding: '8px 0' }}>
               <span style={{ flex: 1 }}>{g.name}</span><span className="faint" style={{ fontSize: 11 }}>{fmt(g.last_seen_at)}</span>

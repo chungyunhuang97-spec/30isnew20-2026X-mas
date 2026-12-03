@@ -19,10 +19,10 @@ export default async function Claim() {
       <h1 className="disp" style={{ fontSize: 40, margin: '14px 0 6px' }}>Who <span className="it brick">are you</span></h1>
       <p className="muted" style={{ fontSize: 13, margin: '0 0 28px' }}>
         {pending
-          ? `${pending.name ? pending.name + '，' : ''}第一次登入，選你在名單上的名字，之後就會自動帶入。`
+          ? `${pending.name ? pending.name + '，' : ''}第一次登入，交換者請選你在名單上的名字，其他朋友按最下面的「我是來賓」。之後就會自動帶入。`
           : 'LINE 登不進去的時候用這裡。已經綁好 LINE 的名字要主辦打開手動登入才能選。'}
       </p>
-      <ClaimList list={list} />
+      <ClaimList list={list} guest={!!pending} />
       {!list.length && <p className="faint">主辦還沒建立名單。</p>}
     </main>
   );
