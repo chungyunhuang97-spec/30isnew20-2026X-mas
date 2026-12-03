@@ -17,22 +17,32 @@ vec3 lookup(vec3 c){
 }
 void main(){
   vec3 c=texture2D(src,uv).rgb;
-  // 邊緣保留的輕度磨皮：周圍顏色接近的才平均，輪廓與眼睛不糊
-  vec3 sum=c;float wsum=1.;
+  // 膚色遮罩：偏暖、中等亮度
+  float Y=dot(c,vec3(.299,.587,.114));
+  float skin=smoothstep(.08,.3,c.r-c.b*.6)*smoothstep(.1,.3,Y)*(1.-smoothstep(.85,1.,Y));
+  // 兩層：近的一圈保邊，遠的一圈把痘疤、泛紅這種小色塊抹平
+  vec3 sum=c;float wsum=1.;vec3 wide=vec3(0.);float wn=0.;
   for(int i=0;i<12;i++){
     float a=float(i)*0.5235988;
-    for(int k=1;k<=3;k++){
-      vec2 o=vec2(cos(a+float(k)*.26),sin(a+float(k)*.26))*texel*float(k)*2.6;
+    for(int k=1;k<=4;k++){
+      vec2 o=vec2(cos(a+float(k)*.26),sin(a+float(k)*.26))*texel*float(k)*3.4;
       vec3 s=texture2D(src,uv+o).rgb;
       float d=distance(s,c);
-      float w=exp(-d*d*55.)*(k==1?1.:k==2?.75:.5);
+      float w=exp(-d*d*28.)*(1.15-float(k)*.18);
       sum+=s*w;wsum+=w;
+      if(k>=3){wide+=s;wn+=1.;}
     }
   }
   vec3 sm=sum/wsum;
-  // 只在中高亮度、偏暖的區域（膚色）磨得多一點
-  float skin=smoothstep(.15,.45,c.r-c.b*.6)*smoothstep(.12,.35,dot(c,vec3(.299,.587,.114)));
-  c=mix(c,sm,smoothAmt*(.3+.7*skin));
+  wide/=wn;
+  // 痘疤：比周圍暗、比周圍紅的小點，往周圍平均拉
+  float Yw=dot(wide,vec3(.299,.587,.114));
+  float spot=clamp((Yw-Y)*7.,0.,1.)+clamp(((c.r-c.g)-(wide.r-wide.g))*6.,0.,1.);
+  vec3 cleaned=mix(sm,wide,clamp(spot,0.,1.)*.85);
+  // 只在膚色上做，保留一點原本的紋理，不會變塑膠臉
+  vec3 outc=mix(c,cleaned,smoothAmt*skin);
+  outc+= (c-sm)*.18*skin*smoothAmt;
+  c=outc;
   c=mix(c,lookup(c),lutAmt);
   gl_FragColor=vec4(c,1.);
 }`;

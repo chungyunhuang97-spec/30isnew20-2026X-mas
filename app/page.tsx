@@ -10,9 +10,8 @@ export default async function Landing() {
   const tree = await treeState(await getSettings());
   return (
     <main style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column' }}>
-      <div className="wrap row" style={{ paddingTop: 22, fontSize: 12 }}>
-        <Link href="/claim" className="faint">LINE 登不進去？手動選名字</Link>
-        <Link href="/guest" className="faint">特別來賓</Link>
+      <div className="wrap row" style={{ paddingTop: 22 }}>
+        <span className="cap">2026 Xmas Premiere</span>
       </div>
       <TreeHero tree={tree} style={{ flex: 1, minHeight: 340 }} />
       <div className="wrap" style={{ paddingBottom: 'calc(28px + var(--safe-b))' }}>
@@ -21,6 +20,10 @@ export default async function Landing() {
         </h1>
         <p className="muted" style={{ fontSize: 13, margin: '12px 0 26px' }}>聖誕首映夜・活動前一週，每天唱一句，一起把樹點亮。</p>
         <a className="btn solid" href="/liff">用 LINE 登入</a>
+        <Link className="btn line" href="/guest" style={{ marginTop: 12 }}>我是特別來賓</Link>
+        <div style={{ textAlign: 'center', marginTop: 16, fontSize: 12 }}>
+          <Link href="/claim" className="faint" style={{ borderBottom: '1px solid var(--hair)', paddingBottom: 2 }}>LINE 登不進去？手動選名字</Link>
+        </div>
       </div>
     </main>
   );

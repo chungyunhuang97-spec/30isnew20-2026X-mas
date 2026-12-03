@@ -2,13 +2,14 @@ import Link from 'next/link';
 import TreeHero from '@/components/TreeHero';
 import LogoutLink from '@/components/LogoutLink';
 import ChorusCalendar from '@/components/ChorusCalendar';
-import { rest, enc } from '@/lib/db';
+import { rest, enc, signedUrls } from '@/lib/db';
+import MyClips from '@/components/MyClips';
 import { SCHEDULE } from '@/lib/config';
 import { LINES } from '@/lib/lyrics';
 import { fmtMD } from '@/lib/time';
 import { redirect } from 'next/navigation';
 import { getLive } from '@/lib/live';
-import { me, getSettings, treeState, today, cardLocked, type Clip, type Card } from '@/lib/state';
+import { me, getSettings, treeState, today, type Clip } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,15 +21,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   const live = await getLive();
   const isLive = live.phase !== 'pre';
   if (isLive && p.kind === 'guest') redirect('/live');
-  const [tree, clips, cards] = await Promise.all([
+  const [tree, clips] = await Promise.all([
     treeState(s),
-    rest<Clip[]>(`xmas_clips?participant_id=eq.${enc(p.id)}&is_test=eq.${t.simulated}&select=line_no`),
-    p.kind === 'player' ? rest<Card[]>(`xmas_cards?participant_id=eq.${enc(p.id)}&select=*`) : Promise.resolve([] as Card[]),
+    rest<Clip[]>(`xmas_clips?participant_id=eq.${enc(p.id)}&is_test=eq.${t.simulated}&select=line_no,storage_path&order=line_no.asc`),
   ]);
   const done = new Set(clips.map(c => c.line_no));
-  const card = cards[0];
-  const cardFilled = !!card && !!(card.kw1 && card.kw2 && card.kw3 && card.kw4 && card.line);
-  const locked = cardLocked(s);
+  const urls = await signedUrls(clips.map(c => c.storage_path));
+  const mine = clips.filter(c => urls[c.storage_path]).map(c => ({ line_no: c.line_no, url: urls[c.storage_path], md: fmtMD(SCHEDULE[c.line_no - 1].date) }));
   const dayNo = t.date.slice(8);
   const line = t.line ? LINES[t.line - 1] : null;
 
@@ -40,11 +39,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
 
   return (
     <main>
-      <div className="wrap row" style={{ paddingTop: 22 }}>
-        <span className="cap">Day {dayNo}{t.simulated ? ' · 模擬' : ''}</span>
-        <span className="cap">{t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'}</span>
+      <div className="wrap row" style={{ paddingTop: 22, alignItems: 'center' }}>
+        <span className="cap">Day {dayNo}{t.simulated ? ' · 模擬' : ''}{p.kind === 'guest' ? ` · ${p.name}` : ''}</span>
+        <LogoutLink />
       </div>
-      <TreeHero tree={tree} celebrate={celebrate} showTicks style={{ height: 'min(58dvh,520px)', minHeight: 330 }} />
+      <TreeHero tree={tree} celebrate={celebrate} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'} style={{ height: 'min(58dvh,520px)', minHeight: 330 }} />
 
       <div className="wrap" style={{ paddingTop: 22 }}>
         {isLive && (
@@ -67,23 +66,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
           {t.canRecord
             ? <Link className={`btn ${done.has(t.line!) ? 'line' : 'solid'}`} href="/record">{done.has(t.line!) ? '重錄今天這句' : '錄今天的 3 秒'}</Link>
             : <Link className="btn line" href="/record">先試錄看看</Link>}
+          {mine.length > 0 && <div style={{ marginTop: 10 }}><MyClips clips={mine} /></div>}
         </div>
 
-        {p.kind === 'player' && (
-          <Link href="/card" style={{ display: 'block', marginTop: 34, padding: '16px 0', borderTop: '1px solid var(--hair)', borderBottom: '1px solid var(--hair)' }}>
-            <div className="row">
-              <span className="cap">Gift card</span>
-              <span className={cardFilled ? 'candle' : 'muted'} style={{ fontSize: 12 }}>{cardFilled ? '已填好' : card ? '還沒填完' : '還沒填'}</span>
-            </div>
-            <div style={{ fontSize: 15, marginTop: 4 }}>禮物小卡</div>
-            <div className="faint" style={{ fontSize: 12 }}>{locked ? '已鎖定，內容定案' : `四個關鍵字＋一句台詞，${fmtMD(s.card_lock_at.slice(0, 10))} 晚上 ${s.card_lock_at.slice(11, 16)} 鎖定`}</div>
-          </Link>
-        )}
 
-        <div className="row" style={{ marginTop: 30, fontSize: 12 }}>
-          <span className="faint">{p.kind === 'guest' ? '特別來賓・' : ''}{p.name}</span>
-          <LogoutLink />
-        </div>
       </div>
     </main>
   );

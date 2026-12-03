@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { CLIP_SECONDS } from '@/lib/config';
 import { timeline, type Line } from '@/lib/lyrics';
 import SongSheet from './SongSheet';
@@ -21,6 +22,8 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   const [clip, setClip] = useState<{ url: string; blob: Blob; mime: string } | null>(null);
   const [submittedBefore, setSubmittedBefore] = useState(hasExisting);
   const [song, setSong] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const router = useRouter();
   useEffect(() => {
     let seen = false; try { seen = localStorage.getItem('xmas-song-heard') === '1'; localStorage.setItem('xmas-song-heard', '1'); } catch { }
     if (!seen || new URLSearchParams(window.location.search).has('song')) setSong(true);
@@ -175,8 +178,8 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       const r2 = await fetch('/api/clips/commit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lineNo, path: j1.path, mime: j1.contentType }) });
       const j2 = await r2.json(); if (!r2.ok) throw new Error(j2.error);
       stopCamera(); setSubmittedBefore(true); setPhase('done');
-      // 交出去就直接回樹，看自己那顆燈亮起來
-      window.location.href = '/home?lit=1';
+      // 交出去就直接回樹，看自己那顆燈亮起來（淡出後用前端導頁，樹不用重新下載）
+      if (!practice) { setLeaving(true); setTimeout(() => router.push('/home?lit=1'), 650); }
     } catch (e) {
       setErr(e instanceof Error && e.message ? e.message : '上傳失敗'); setPhase('review');
     }
@@ -202,7 +205,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       </div>
       {note && <p className="muted" style={{ fontSize: 13, margin: '0 0 14px' }}>{note}</p>}
 
-      <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#000', overflow: 'hidden', borderRadius: 4 }}>
+      <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#000', overflow: 'hidden', borderRadius: 16 }}>
         <video ref={videoRef} playsInline muted autoPlay
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)', opacity: 0, pointerEvents: 'none' }} />
         <canvas ref={canvasRef} aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: live ? 'block' : 'none' }} />
@@ -282,6 +285,12 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
           {!practice && <button className="btn ghost" onClick={() => { setClip(null); startCamera(); }}>不滿意，再錄一次</button>}
         </>}
       </div>
+      {leaving && (
+        <div aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 95, background: 'var(--black)', display: 'grid', placeItems: 'center', animation: 'leaveIn .6s ease both' }}>
+          <span className="cap" style={{ color: 'var(--candle)' }}>Lighting your bulb</span>
+          <style>{`@keyframes leaveIn{from{opacity:0}}`}</style>
+        </div>
+      )}
       <SongSheet open={song} onClose={() => setSong(false)} todayLine={practice ? null : lineNo} />
     </main>
   );
