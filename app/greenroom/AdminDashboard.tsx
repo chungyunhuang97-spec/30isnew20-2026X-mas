@@ -57,6 +57,8 @@ export default function AdminDashboard() {
         今天 {d.today.date}{d.today.simulated ? '（模擬）' : ''}・{d.today.line ? `第 ${d.today.line} 句` : '非錄影日'}・樹 {d.tree.lit} / {d.tree.total}・小卡{d.locked ? '已鎖定' : '開放中'}
       </p>
 
+      <a href="/greenroom/live" className="btn solid" style={{ marginTop: 22 }}>當天控制台 Live</a>
+
       <H en="Cast" zh="交換者名單" />
       <p className="faint" style={{ fontSize: 12, margin: '0 0 8px' }}>先建好名字，朋友第一次 LINE 登入時會選自己的名字綁定。</p>
       {players.map((p, i) => {

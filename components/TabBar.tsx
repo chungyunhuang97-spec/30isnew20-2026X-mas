@@ -7,6 +7,7 @@ export default function TabBar() {
   const items = [
     { href: '/home', zh: '聖誕樹', en: 'Tree' },
     { href: '/card', zh: '小卡', en: 'Card' },
+    { href: '/live', zh: '現場', en: 'Live' },
   ];
   return (
     <div className="tabs"><nav>

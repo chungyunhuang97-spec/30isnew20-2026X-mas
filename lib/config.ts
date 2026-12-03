@@ -17,3 +17,6 @@ export const SCHEDULE: { date: string; line: number }[] = [
 export const DAILY_LINES = 6;
 export const EVENT_DATE = '2026-12-25';
 export const CLIP_SECONDS = 3;
+
+/** Supabase publishable key：只用來收即時推播，本來就是公開的 */
+export const SUPABASE_PUBLISHABLE = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_Q1FPnXZSw3U9YCojNEginw_5RHvwjul';

@@ -6,6 +6,8 @@ import { rest, enc } from '@/lib/db';
 import { SCHEDULE } from '@/lib/config';
 import { LINES } from '@/lib/lyrics';
 import { fmtMD } from '@/lib/time';
+import { redirect } from 'next/navigation';
+import { getLive } from '@/lib/live';
 import { me, getSettings, treeState, today, cardLocked, type Clip, type Card } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
@@ -14,6 +16,9 @@ export default async function Home() {
   const p = (await me())!;
   const s = await getSettings();
   const t = today(s);
+  const live = await getLive();
+  const isLive = live.phase !== 'pre';
+  if (isLive && p.kind === 'guest') redirect('/live');
   const [tree, clips, cards] = await Promise.all([
     treeState(s),
     rest<Clip[]>(`xmas_clips?participant_id=eq.${enc(p.id)}&is_test=eq.${t.simulated}&select=line_no`),
@@ -41,6 +46,12 @@ export default async function Home() {
       <TreeHero tree={tree} showTicks style={{ height: 'min(58dvh,520px)', minHeight: 330 }} />
 
       <div className="wrap" style={{ paddingTop: 22 }}>
+        {isLive && (
+          <Link href="/live" className="row" style={{ padding: '14px 0', marginBottom: 22, borderTop: '1px solid var(--candle)', borderBottom: '1px solid var(--hair)', alignItems: 'center' }}>
+            <span><span className="cap" style={{ color: 'var(--candle)' }}>Live now</span><span style={{ display: 'block', fontSize: 15 }}>首映夜進行中，回到現場</span></span>
+            <span className="cap">Go</span>
+          </Link>
+        )}
         <h1 className="disp" style={{ fontSize: 34, margin: 0 }}>Light <span className="it brick">the tree</span></h1>
         <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>12/19 起每天唱一句、錄 3 秒。每交一段，樹上就多亮一顆燈；12/25 全員錄完最後一句，星星才會亮。</p>
 

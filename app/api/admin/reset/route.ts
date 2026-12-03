@@ -2,6 +2,7 @@ import { rest, removeObjects } from '@/lib/db';
 import { ok, bad, body } from '@/lib/http';
 import { isAdmin } from '@/lib/session';
 import { setSetting, type Clip } from '@/lib/state';
+import { resetLive } from '@/lib/live';
 export const runtime = 'nodejs';
 
 /** 正式開放前清空測試資料：刪掉所有影片、小卡、來賓，解除 LINE 綁定，只保留交換者名單 */
@@ -17,5 +18,6 @@ export async function POST(req: Request) {
   await rest('xmas_participants?kind=eq.player', { method: 'PATCH', body: { line_user_id: null, line_name: null, avatar_url: null, last_seen_at: null } });
   await setSetting('sim_date', null);
   await setSetting('star_lit', false);
+  await resetLive();
   return ok({ removedClips: clips.length });
 }
