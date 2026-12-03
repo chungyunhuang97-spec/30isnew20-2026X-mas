@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { buildFigure, figureMaterial, loadFaceTexture, type FigureParts } from '@/lib/figure';
 
 const GLASS_O = 1;
 
@@ -174,56 +175,126 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
       }
     }
 
-    // 小人：純白的小娃娃，臉是本人畫的，站在樹前
+    // 小人：大頭珍珠果凍小人，臉是本人畫的。會在樹前走來走去，按住可以抓起來
     const AV = new THREE.Group(); G.add(AV);
-    const bodyPts = [[0, 0], [.13, 0], [.145, .03], [.135, .12], [.105, .24], [.075, .32], [.06, .35], [0, .36]].map(([x, y]) => new THREE.Vector2(x, y));
-    const bodyG = new THREE.LatheGeometry(bodyPts, 40);
-    const headG = new THREE.SphereGeometry(.15, 32, 20);
-    const porcelain = new THREE.MeshPhysicalMaterial({ color: '#f5f0eb', roughness: .5, clearcoat: .35, clearcoatRoughness: .4, sheen: .5, sheenColor: new THREE.Color('#fff2ea') });
-    const faceG = new THREE.PlaneGeometry(.27, .27);
-    type Fig = { g: THREE.Group; head: THREE.Mesh; face: THREE.Mesh; tex: THREE.Texture; y: number; v: number; slot: number; done: boolean };
+    const figMat = figureMaterial();
+    const FS = 1.25, LIFT = .85;
+    type Mode = 'drop' | 'walk' | 'idle' | 'held' | 'fall';
+    type Fig = FigureParts & { id: string; tex: THREE.Texture; x: number; z: number; y: number; vy: number; hd: number; tx: number; tz: number; mode: Mode; wait: number; ph: number; sq: number; sqv: number; tilt: THREE.Vector2; lastX: number; lastZ: number; seed: number };
     const figs = new Map<string, Fig>();
     let avInit = false;
-    const slotPos = (i: number) => {
-      const ring = i < 14 ? 0 : 1, k = ring ? i - 14 : i;
-      const side = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2);
-      const a = .4 + side * (ring ? .3 : .38) + (ring ? .15 : 0), r = ring ? 2.75 : 2.15;
-      return new THREE.Vector3(Math.sin(a) * r, 0, Math.cos(a) * r);
-    };
-    const loader = new THREE.TextureLoader();
+    const RMIN = 2.0, RMAX = 3.05;
+    const pickTarget = (f: Fig) => { const a = yaw + (Math.random() - .5) * 2.6, r = RMIN + .05 + Math.random() * (RMAX - RMIN - .1); f.tx = Math.sin(a) * r; f.tz = Math.cos(a) * r; };
     function setAvatars(list: Avatar[], drop: string | null) {
       const ids = new Set(list.map(a => a.id));
       for (const [id, f] of figs) if (!ids.has(id)) { AV.remove(f.g); f.tex.dispose(); (f.face.material as THREE.Material).dispose(); figs.delete(id); }
-      list.forEach((a, i) => {
+      list.forEach(a => {
         let f = figs.get(a.id);
-        const tex = loader.load(a.face); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-        if (f) { const old = f.tex; (f.face.material as THREE.MeshBasicMaterial).map = tex; f.tex = tex; old.dispose(); if (a.id === drop) { f.y = 4.6; f.v = 0; f.done = false; } return; }
-        const g = new THREE.Group(); g.scale.setScalar(1.45);
-        const body = new THREE.Mesh(bodyG, porcelain); g.add(body);
-        const head = new THREE.Mesh(headG, porcelain); head.position.y = .47; g.add(head);
-        const face = new THREE.Mesh(faceG, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
-        AV.add(face);
-        const p = slotPos(i); g.position.copy(p); g.rotation.y = Math.atan2(p.x, p.z);
+        const tex = loadFaceTexture(a.face);
+        if (f) {
+          const old = f.tex; (f.face.material as THREE.MeshPhysicalMaterial).map = tex; (f.face.material as THREE.Material).needsUpdate = true; f.tex = tex; old.dispose();
+          if (a.id === drop) { f.mode = 'drop'; f.y = 4.6; f.vy = 0; }
+          return;
+        }
+        const parts = buildFigure(figMat, tex);
+        parts.g.scale.setScalar(FS);
+        const ang = yaw + (Math.random() - .5) * 1.8, r = RMIN + .1 + Math.random() * .8;
         const falling = avInit || a.id === drop;
-        f = { g, head, face, tex, y: falling ? 4.6 + Math.random() * .6 : 0, v: 0, slot: i, done: !falling };
-        g.position.y = f.y; AV.add(g); figs.set(a.id, f);
+        f = { ...parts, id: a.id, tex, x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: falling ? 4.4 + Math.random() * .8 : 0, vy: 0, hd: ang + (Math.random() - .5), tx: 0, tz: 0, mode: falling ? 'drop' : 'idle', wait: Math.random() * 3, ph: Math.random() * 6, sq: 0, sqv: 0, tilt: new THREE.Vector2(), lastX: 0, lastZ: 0, seed: Math.random() * 10 };
+        f.g.userData.fig = a.id;
+        AV.add(f.g); figs.set(a.id, f);
       });
       avInit = true;
     }
-    const tmpV = new THREE.Vector3(), tmpC = new THREE.Vector3(), tmpD = new THREE.Vector3();
+    // 抓小人
+    let held: Fig | null = null;
+    const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+    const holdAt = new THREE.Vector3();
+    const toNdc = (e: PointerEvent) => { const r = dom.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, cam); };
+    function tryGrab(e: PointerEvent) {
+      if (!figs.size) return false;
+      toNdc(e);
+      const hits = ray.intersectObject(AV, true);
+      if (!hits.length) return false;
+      let o: THREE.Object3D | null = hits[0].object; while (o && !o.userData.fig) o = o.parent;
+      const f = o ? figs.get(o.userData.fig) : null; if (!f) return false;
+      held = f; f.mode = 'held'; f.sqv += 3.5; holdAt.set(f.x, 0, f.z); moveHeld(e);
+      if (navigator.vibrate) try { navigator.vibrate(12); } catch { }
+      return true;
+    }
+    function moveHeld(e: PointerEvent) {
+      toNdc(e);
+      // 用抬高後的平面算手指位置，讓小人吊在手指下方
+      ground.constant = -LIFT * .6;
+      if (ray.ray.intersectPlane(ground, hit)) {
+        const r = Math.hypot(hit.x, hit.z), cl = Math.max(RMIN, Math.min(4.2, r));
+        holdAt.set(hit.x / (r || 1) * cl, 0, hit.z / (r || 1) * cl);
+      }
+    }
+    function release() { if (!held) return; held.mode = 'fall'; held.vy = 0; held = null; }
+
+    const tmpV = new THREE.Vector3();
     function stepAvatars(dt: number, t: number) {
-      for (const f of figs.values()) {
-        if (!f.done) {
-          f.v -= 9.8 * dt * .55; f.y += f.v * dt;
-          if (f.y <= 0) { f.y = 0; if (Math.abs(f.v) > .6) f.v = -f.v * .32; else { f.v = 0; f.done = true; } }
-          f.g.rotation.z = f.done ? 0 : Math.sin(t * 6 + f.slot) * .08;
+      const list = [...figs.values()];
+      for (const f of list) {
+        f.lastX = f.x; f.lastZ = f.z;
+        let walking = false;
+        if (f.mode === 'drop' || f.mode === 'fall') {
+          f.vy -= 9.8 * dt * .6; f.y += f.vy * dt;
+          if (f.y <= 0) {
+            f.y = 0;
+            if (Math.abs(f.vy) > .9) { f.sqv -= Math.min(6, Math.abs(f.vy) * 1.6); f.vy = -f.vy * .3; }
+            else { f.vy = 0; f.mode = 'idle'; f.wait = 1 + Math.random() * 2; }
+          }
+        } else if (f.mode === 'held') {
+          f.x += (holdAt.x - f.x) * Math.min(1, dt * 14); f.z += (holdAt.z - f.z) * Math.min(1, dt * 14);
+          f.y += (LIFT - f.y) * Math.min(1, dt * 12);
+          tmpV.copy(cam.position).sub(f.g.position); const want = Math.atan2(tmpV.x, tmpV.z);
+          f.hd += Math.atan2(Math.sin(want - f.hd), Math.cos(want - f.hd)) * Math.min(1, dt * 6);
+        } else if (f.mode === 'idle') {
+          f.wait -= dt;
+          if (f.wait <= 0) { pickTarget(f); f.mode = 'walk'; }
+        } else if (f.mode === 'walk') {
+          const dx = f.tx - f.x, dz = f.tz - f.z, d = Math.hypot(dx, dz);
+          if (d < .08) { f.mode = 'idle'; f.wait = 1.5 + Math.random() * 4; }
+          else {
+            const want = Math.atan2(dx, dz);
+            f.hd += Math.atan2(Math.sin(want - f.hd), Math.cos(want - f.hd)) * Math.min(1, dt * 3);
+            const sp = .3 * Math.min(1, d * 3);
+            f.x += Math.sin(f.hd) * sp * dt; f.z += Math.cos(f.hd) * sp * dt; walking = true;
+            f.ph += dt * 11;
+          }
         }
-        f.g.position.y = f.y + (f.done ? Math.max(0, Math.sin(t * 2.2 + f.slot * 1.7)) * .006 : 0);
-        f.head.getWorldPosition(tmpV);
-        tmpC.copy(cam.position).sub(tmpV).normalize();
-        f.face.position.copy(tmpV).addScaledVector(tmpC, .15 * 1.45 + .004); f.face.scale.setScalar(1.45);
-        f.face.lookAt(cam.position);
-        f.g.getWorldDirection(tmpD); f.face.visible = tmpD.dot(tmpC) > -.15;
+        // 不走進底座、彼此不重疊
+        if (f.mode !== 'held' && f.y < .3) {
+          const r = Math.hypot(f.x, f.z); if (r < RMIN) { f.x *= RMIN / r; f.z *= RMIN / r; }
+          for (const o of list) if (o !== f && o.mode !== 'held') {
+            const dx = f.x - o.x, dz = f.z - o.z, d = Math.hypot(dx, dz);
+            if (d > 0 && d < .5) { const k = (.5 - d) * .5; f.x += dx / d * k; f.z += dz / d * k; }
+          }
+        }
+        // 果凍擠壓：彈簧
+        f.sqv += (-f.sq * 120 - f.sqv * 9) * dt; f.sq += f.sqv * dt;
+        const s = Math.max(-.35, Math.min(.35, f.sq * .12));
+        f.root.scale.set(1 - s * .5, 1 + s, 1 - s * .5);
+        // 被抓著時依移動方向擺盪
+        const vx = (f.x - f.lastX) / Math.max(dt, 1e-3), vz = (f.z - f.lastZ) / Math.max(dt, 1e-3);
+        const cs = Math.cos(f.hd), sn = Math.sin(f.hd);
+        const lateral = vx * cs - vz * sn, forward = vx * sn + vz * cs;
+        const tgtZ = f.mode === 'held' ? -lateral * .12 : 0, tgtX = f.mode === 'held' ? forward * .1 : 0;
+        f.tilt.x += (tgtX - f.tilt.x) * Math.min(1, dt * 8); f.tilt.y += (tgtZ - f.tilt.y) * Math.min(1, dt * 8);
+        f.root.rotation.set(f.tilt.x, 0, f.tilt.y + (walking ? Math.sin(f.ph) * .07 : 0));
+        // 手腳
+        const air = f.mode === 'held' || ((f.mode === 'drop' || f.mode === 'fall') && f.y > .05);
+        const lk = walking ? Math.sin(f.ph) * .55 : air ? Math.sin(t * 9 + f.seed) * .45 : 0;
+        f.legL.rotation.x += (lk - f.legL.rotation.x) * Math.min(1, dt * 14); f.legR.rotation.x += (-lk - f.legR.rotation.x) * Math.min(1, dt * 14);
+        const armUp = air ? 2.1 + Math.sin(t * 7 + f.seed) * .25 : .95;
+        f.armL.rotation.z += (-armUp - f.armL.rotation.z) * Math.min(1, dt * 10); f.armR.rotation.z += (armUp - f.armR.rotation.z) * Math.min(1, dt * 10);
+        const sw = walking ? -Math.sin(f.ph) * .4 : 0;
+        f.armL.rotation.x += (sw - f.armL.rotation.x) * Math.min(1, dt * 10); f.armR.rotation.x += (-sw - f.armR.rotation.x) * Math.min(1, dt * 10);
+        f.head.rotation.z = f.mode === 'idle' ? Math.sin(t * .7 + f.seed) * .08 : 0;
+        f.body.position.y = walking ? Math.abs(Math.sin(f.ph)) * .025 : f.mode === 'idle' ? Math.sin(t * 2 + f.seed) * .004 : 0;
+        f.g.position.set(f.x, f.y, f.z); f.g.rotation.y = f.hd;
       }
     }
 
@@ -278,9 +349,9 @@ export default function Tree3D({ total, mask, star, avatars, dropId = null, clas
 
     const dom = R.domElement;
     dom.style.touchAction = 'none';
-    const onDown = (e: PointerEvent) => { drag = true; lx = e.clientX; ly = e.clientY; idle = 0; dom.setPointerCapture(e.pointerId); };
-    const onUp = () => { drag = false; };
-    const onMove = (e: PointerEvent) => { if (!drag) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; vy = -dx * .0065; vp = dy * .004; yaw += vy; pitch = Math.max(-.12, Math.min(1.05, pitch + vp)); };
+    const onDown = (e: PointerEvent) => { if (tryGrab(e)) { dom.setPointerCapture(e.pointerId); return; } drag = true; lx = e.clientX; ly = e.clientY; idle = 0; dom.setPointerCapture(e.pointerId); };
+    const onUp = () => { drag = false; release(); };
+    const onMove = (e: PointerEvent) => { if (held) { moveHeld(e); return; } if (!drag) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; vy = -dx * .0065; vp = dy * .004; yaw += vy; pitch = Math.max(-.12, Math.min(1.05, pitch + vp)); };
     dom.addEventListener('pointerdown', onDown); dom.addEventListener('touchend', askMotion); dom.addEventListener('pointerup', onUp); dom.addEventListener('pointercancel', onUp); dom.addEventListener('pointermove', onMove);
 
     function place() { cam.position.set(target.x + dist * Math.cos(pitch) * Math.sin(yaw), target.y + dist * Math.sin(pitch), target.z + dist * Math.cos(pitch) * Math.cos(yaw)); cam.lookAt(target); }

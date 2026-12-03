@@ -1,57 +1,124 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import Sheet from './Sheet';
+import { buildFigure, figureMaterial, HEAD_Y, FACE_W, FACE_H } from '@/lib/figure';
 
-const S = 512;
+type Tool = 'pen' | 'blush';
 
-/** 在純白小人的臉上用手指畫五官。存成透明背景的 PNG（只有筆畫） */
+/** 直接在小人的 3D 頭上畫五官：筆畫貼著球面，按下去頭會像果凍一樣凹一下再彈回來 */
 export default function FaceSheet({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
-  const cv = useRef<HTMLCanvasElement>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const paint = useRef<HTMLCanvasElement | null>(null);
   const hist = useRef<ImageData[]>([]);
-  const drawing = useRef(false);
-  const last = useRef<[number, number] | null>(null);
-  const [tool, setTool] = useState<'pen' | 'blush'>('pen');
+  const toolRef = useRef<Tool>('pen');
+  const refresh = useRef<() => void>(() => { });
+  const [tool, setTool] = useState<Tool>('pen');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [empty, setEmpty] = useState(true);
+  toolRef.current = tool;
 
   useEffect(() => {
     if (!open) return;
-    const c = cv.current; if (!c) return;
-    c.getContext('2d')!.clearRect(0, 0, S, S); hist.current = []; setEmpty(true); setErr('');
+    const el = host.current; if (!el) return;
+    setErr(''); setEmpty(true); hist.current = [];
+    const pc = document.createElement('canvas'); pc.width = FACE_W; pc.height = FACE_H; paint.current = pc;
+    const px = pc.getContext('2d', { willReadFrequently: true })!;
+    const tex = new THREE.CanvasTexture(pc); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    refresh.current = () => { tex.needsUpdate = true; };
+
+    const R = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.outputColorSpace = THREE.SRGBColorSpace;
+    el.appendChild(R.domElement);
+    const dom = R.domElement; dom.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;cursor:crosshair';
+    const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(R);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
+    const key = new THREE.DirectionalLight('#fff1e6', 1.4); key.position.set(-1.5, 2.2, 2); scene.add(key);
+    const rim = new THREE.DirectionalLight('#ffb4a8', 1.1); rim.position.set(1.8, .6, -1.4); scene.add(rim);
+    const mat = figureMaterial(); mat.transmission = 0; mat.emissiveIntensity = .35;
+    const fig = buildFigure(mat, tex); scene.add(fig.g);
+    const cam = new THREE.PerspectiveCamera(30, 1, .05, 10); cam.position.set(0, HEAD_Y - .02, 1.02); cam.lookAt(0, HEAD_Y - .03, 0);
+    const resize = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+    const ro = new ResizeObserver(resize); ro.observe(el); resize();
+
+    // 果凍：w 是被壓下去的量，彈簧回彈
+    let w = 0, wv = 0, press = 0, tiltX = 0, tiltY = 0, tgX = 0, tgY = 0;
+    const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+    let drawing = false, last: [number, number] | null = null;
+    const uvAt = (e: PointerEvent): [number, number] | null => {
+      const r = dom.getBoundingClientRect();
+      ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, cam);
+      const h = ray.intersectObject(fig.head, false)[0];
+      tgX = -ndc.y * .12; tgY = ndc.x * .16;
+      return h?.uv ? [h.uv.x * FACE_W, (1 - h.uv.y) * FACE_H] : null;
+    };
+    const dab = (a: [number, number], b: [number, number]) => {
+      if (toolRef.current === 'pen') {
+        px.globalCompositeOperation = 'source-over'; px.strokeStyle = '#1b1214'; px.lineWidth = 10; px.lineCap = 'round'; px.lineJoin = 'round';
+        px.beginPath(); px.moveTo(...a); px.lineTo(...b); px.stroke();
+      } else {
+        const g = px.createRadialGradient(b[0], b[1], 0, b[0], b[1], 28);
+        g.addColorStop(0, 'rgba(240,120,130,.15)'); g.addColorStop(1, 'rgba(240,120,130,0)');
+        px.fillStyle = g; px.beginPath(); px.arc(b[0], b[1], 28, 0, Math.PI * 2); px.fill();
+      }
+      tex.needsUpdate = true;
+    };
+    const down = (e: PointerEvent) => {
+      e.preventDefault(); dom.setPointerCapture(e.pointerId);
+      const p = uvAt(e); press = 1; wv += 2.2;
+      if (!p) return;
+      hist.current.push(px.getImageData(0, 0, FACE_W, FACE_H)); if (hist.current.length > 15) hist.current.shift();
+      drawing = true; last = p; dab(p, [p[0] + .01, p[1]]); setEmpty(false);
+    };
+    const move = (e: PointerEvent) => {
+      if (!drawing) return;
+      const p = uvAt(e); if (!p) { last = null; return; }
+      if (last && Math.abs(p[0] - last[0]) < FACE_W / 3) { dab(last, p); wv += Math.hypot(p[0] - last[0], p[1] - last[1]) * .01; }
+      last = p;
+    };
+    const up = () => { drawing = false; last = null; press = 0; tgX = 0; tgY = 0; };
+    dom.addEventListener('pointerdown', down); dom.addEventListener('pointermove', move);
+    dom.addEventListener('pointerup', up); dom.addEventListener('pointercancel', up);
+
+    const clk = new THREE.Clock(); let raf = 0;
+    const frame = () => {
+      const dt = Math.min(clk.getDelta(), .05), t = clk.elapsedTime;
+      wv += ((press * .55 - w) * 160 - wv * 7.5) * dt; w += wv * dt;
+      const k = Math.max(-.6, Math.min(1, w));
+      fig.head.scale.set(1 + k * .035, 1 + k * .028, 1 - k * .07);
+      tiltX += (tgX - tiltX) * Math.min(1, dt * 6); tiltY += (tgY - tiltY) * Math.min(1, dt * 6);
+      fig.head.rotation.set(tiltX * (press ? .35 : 1), tiltY * (press ? .35 : 1) + Math.sin(t * .6) * .04, Math.sin(t * .8) * .02);
+      fig.g.position.y = Math.sin(t * 1.4) * .006;
+      R.render(scene, cam); raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf); ro.disconnect();
+      dom.removeEventListener('pointerdown', down); dom.removeEventListener('pointermove', move);
+      dom.removeEventListener('pointerup', up); dom.removeEventListener('pointercancel', up);
+      tex.dispose(); mat.dispose(); (fig.face.material as THREE.Material).dispose(); pmrem.dispose(); R.dispose(); dom.remove();
+    };
   }, [open]);
 
-  const pos = (e: React.PointerEvent): [number, number] => {
-    const r = cv.current!.getBoundingClientRect();
-    return [(e.clientX - r.left) / r.width * S, (e.clientY - r.top) / r.height * S];
+  const undo = () => {
+    const pc = paint.current; const h = hist.current.pop(); if (!pc || !h) return;
+    pc.getContext('2d')!.putImageData(h, 0, 0); refresh.current(); if (!hist.current.length) setEmpty(true);
   };
-  const stroke = (a: [number, number], b: [number, number]) => {
-    const x = cv.current!.getContext('2d')!;
-    if (tool === 'pen') {
-      x.globalCompositeOperation = 'source-over'; x.strokeStyle = '#1b1214'; x.lineWidth = 11; x.lineCap = 'round'; x.lineJoin = 'round';
-      x.beginPath(); x.moveTo(...a); x.lineTo(...b); x.stroke();
-    } else {
-      x.globalCompositeOperation = 'source-over';
-      const g = x.createRadialGradient(b[0], b[1], 0, b[0], b[1], 34);
-      g.addColorStop(0, 'rgba(232,120,128,.16)'); g.addColorStop(1, 'rgba(232,120,128,0)');
-      x.fillStyle = g; x.beginPath(); x.arc(b[0], b[1], 34, 0, Math.PI * 2); x.fill();
-    }
+  const clear = () => {
+    const pc = paint.current; if (!pc) return; const x = pc.getContext('2d')!;
+    hist.current.push(x.getImageData(0, 0, FACE_W, FACE_H)); x.clearRect(0, 0, FACE_W, FACE_H); refresh.current(); setEmpty(true);
   };
-  const down = (e: React.PointerEvent) => {
-    e.preventDefault(); (e.target as Element).setPointerCapture(e.pointerId);
-    const x = cv.current!.getContext('2d')!;
-    hist.current.push(x.getImageData(0, 0, S, S)); if (hist.current.length > 30) hist.current.shift();
-    drawing.current = true; const p = pos(e); last.current = p; stroke(p, [p[0] + .01, p[1]]); setEmpty(false);
-  };
-  const move = (e: React.PointerEvent) => { if (!drawing.current || !last.current) return; const p = pos(e); stroke(last.current, p); last.current = p; };
-  const up = () => { drawing.current = false; last.current = null; };
-  const undo = () => { const h = hist.current.pop(); if (h) cv.current!.getContext('2d')!.putImageData(h, 0, 0); if (!hist.current.length) setEmpty(true); };
-  const clear = () => { const x = cv.current!.getContext('2d')!; hist.current.push(x.getImageData(0, 0, S, S)); x.clearRect(0, 0, S, S); setEmpty(true); };
 
   async function save() {
+    const pc = paint.current; if (!pc) return;
     setBusy(true); setErr('');
-    const out = document.createElement('canvas'); out.width = out.height = 256;
-    out.getContext('2d')!.drawImage(cv.current!, 0, 0, 256, 256);
+    const out = document.createElement('canvas'); out.width = FACE_W / 2; out.height = FACE_H / 2;
+    out.getContext('2d')!.drawImage(pc, 0, 0, out.width, out.height);
     const face = out.toDataURL('image/png');
     const r = await fetch('/api/avatar', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ face }) });
     setBusy(false);
@@ -59,7 +126,7 @@ export default function FaceSheet({ open, onClose, onSaved }: { open: boolean; o
     onSaved();
   }
 
-  const T = ({ id, label }: { id: 'pen' | 'blush'; label: string }) => (
+  const T = ({ id, label }: { id: Tool; label: string }) => (
     <button onClick={() => setTool(id)} style={{ all: 'unset', cursor: 'pointer', fontSize: 12, color: tool === id ? 'var(--candle)' : 'var(--t2)', borderBottom: `1px solid ${tool === id ? 'var(--candle)' : 'transparent'}`, paddingBottom: 2 }}>{label}</button>
   );
 
@@ -67,12 +134,9 @@ export default function FaceSheet({ open, onClose, onSaved }: { open: boolean; o
     <Sheet open={open} onClose={onClose} label="畫你的臉">
       <span className="cap">Your little you</span>
       <h2 className="disp" style={{ fontSize: 28, margin: '8px 0 4px' }}>Draw <span className="it brick">your face</span></h2>
-      <p className="muted" style={{ fontSize: 13, margin: 0 }}>用手指在白色的臉上畫五官。畫完你的小人會降落在聖誕樹前，大家都看得到。</p>
-      <div style={{ display: 'grid', placeItems: 'center', margin: '20px 0 10px' }}>
-        <div style={{ position: 'relative', width: 'min(72vw,280px)', aspectRatio: '1', borderRadius: '50%', background: 'radial-gradient(circle at 38% 32%,#ffffff 0%,#f6f1ec 55%,#e4dbd3 100%)', boxShadow: '0 20px 40px -18px rgba(0,0,0,.8), inset 0 -10px 24px rgba(120,90,80,.12)' }}>
-          <canvas ref={cv} width={S} height={S} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', borderRadius: '50%', touchAction: 'none', cursor: 'crosshair' }} />
-        </div>
+      <p className="muted" style={{ fontSize: 13, margin: 0 }}>直接在小人的頭上畫五官。畫完它會降落在聖誕樹前，在那裡走來走去，大家都看得到。</p>
+      <div style={{ display: 'grid', placeItems: 'center', margin: '14px 0 6px' }}>
+        <div ref={host} style={{ width: 'min(80vw,320px)', aspectRatio: '1' }} />
       </div>
       <div className="row" style={{ alignItems: 'center' }}>
         <div style={{ display: 'flex', gap: 18 }}><T id="pen" label="筆" /><T id="blush" label="腮紅" /></div>
