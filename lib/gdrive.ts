@@ -10,6 +10,9 @@ const KEY = 'google_drive';
 export const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 type Conn = { refresh_token: string; folder_id: string; test_folder_id?: string; email?: string };
 
+/** 固定的授權回呼網址，要和 Google 用戶端設定的一字不差 */
+export const REDIRECT = process.env.GOOGLE_REDIRECT_URI || 'https://30-is-the-new-20.vercel.app/api/admin/google/callback';
+
 export const configured = () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
 export async function getConn(): Promise<Conn | null> {

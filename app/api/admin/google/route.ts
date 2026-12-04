@@ -4,18 +4,18 @@ import { cookies } from 'next/headers';
 import { rest, enc } from '@/lib/db';
 import { ok, bad, body } from '@/lib/http';
 import { isAdmin } from '@/lib/session';
-import { authUrl, configured, getConn, saveConn, syncClip } from '@/lib/gdrive';
+import { authUrl, REDIRECT, configured, getConn, saveConn, syncClip } from '@/lib/gdrive';
 import type { Clip } from '@/lib/state';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 /** GET：跳去 Google 授權頁 */
-export async function GET(req: Request) {
+export async function GET() {
   if (!(await isAdmin())) return bad('未登入', 401);
   if (!configured()) return bad('還沒設定 Google 金鑰');
   const state = randomBytes(16).toString('hex');
   (await cookies()).set('xg', state, { httpOnly: true, secure: true, sameSite: 'lax', maxAge: 600, path: '/' });
-  return NextResponse.redirect(authUrl(`${new URL(req.url).origin}/api/admin/google/callback`, state));
+  return NextResponse.redirect(authUrl(REDIRECT, state));
 }
 
 /** POST {action}: status 狀態、sync 補傳還沒上雲端的、disconnect 中斷連結 */
