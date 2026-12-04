@@ -27,8 +27,11 @@ export default function CardEditor({ initial, updatedAt, locked, lockText }: { i
     const j = await r.json();
     setBusy(false);
     if (!r.ok) { setMsg(j.error || '儲存失敗'); return; }
+    const wasDone = !!(saved.kw1 && saved.kw2 && saved.kw3 && saved.kw4 && saved.line);
     const next = { kw1: j.card.kw1, kw2: j.card.kw2, kw3: j.card.kw3, kw4: j.card.kw4, line: j.card.line };
     setC(next); setSaved(next); setAt(j.card.updated_at);
+    // 第一次填完：回到樹，看自己的禮物從天上掉下來
+    if (complete && !wasDone) { setMsg('填好了，禮物放到樹下'); setTimeout(() => router.push('/home?gift=1'), 900); return; }
     router.refresh();
     setMsg(complete ? '存好了' : '先存起來了，記得填完');
     setTimeout(() => setMsg(''), 2400);

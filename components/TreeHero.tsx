@@ -8,7 +8,7 @@ const Tree3D = dynamic(() => import('./Tree3D'), { ssr: false });
 export type TreeState = { lit: number; total: number; star: boolean; days: boolean[]; players: number };
 
 /** 包一層：定時更新點亮狀態。celebrate = 剛錄完的那一句（第幾天），先暗著再點亮 */
-export default function TreeHero({ tree, style, showTicks = false, celebrate = 0, right, meId, full = false }: { tree: TreeState; style?: React.CSSProperties; showTicks?: boolean; celebrate?: number; right?: string; meId?: string; full?: boolean }) {
+export default function TreeHero({ tree, style, showTicks = false, celebrate = 0, right, meId, full = false, giftFor = null }: { giftFor?: string | null; tree: TreeState; style?: React.CSSProperties; showTicks?: boolean; celebrate?: number; right?: string; meId?: string; full?: boolean }) {
   const [t, setT] = useState(tree);
   const [hold, setHold] = useState(celebrate > 0 && tree.days[celebrate - 1] ? celebrate : 0);
   const [note, setNote] = useState(false);
@@ -16,9 +16,16 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
   const [gifts, setGifts] = useState<string[] | undefined>(undefined);
   const [drop, setDrop] = useState<string | null>(null);
   const [face, setFace] = useState(false);
+  const [giftNote, setGiftNote] = useState(!!giftFor);
+  useEffect(() => {
+    if (!giftFor) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    const a = setTimeout(() => setGiftNote(false), 4200);
+    return () => clearTimeout(a);
+  }, [giftFor]);
   const loadAv = useCallback(async () => {
     fetch('/api/gifts', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(g => { if (Array.isArray(g)) setGifts(g); }).catch(() => { });
-    try { const r = await fetch('/api/avatars', { cache: 'no-store' }); if (r.ok) { const j: Avatar[] = await r.json(); setAv(j); return j; } } catch { }
+    try { const r = await fetch('/api/avatars', { cache: 'no-cache' }); if (r.ok) { const j: Avatar[] = await r.json(); setAv(j); return j; } } catch { }
     return null;
   }, []);
   // 小人：每 8 秒看一次有沒有新人降落；第一次登入還沒畫臉的人，自動打開畫臉
@@ -68,8 +75,9 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
   return (<>
     <div style={{ position: full ? 'sticky' : 'relative', top: 0, zIndex: 0, ...style, ...(celebrate ? { animation: 'heroIn .9s ease both' } : null) }}>
       <div ref={inner} style={{ position: 'absolute', inset: 0, }}>
-        <Tree3D total={t.total} mask={mask} star={t.star} avatars={av} gifts={gifts} dropId={drop} zoomRef={zoom} className="tree-canvas" />
+        <Tree3D total={t.total} mask={mask} star={t.star} avatars={av} gifts={gifts} dropId={drop} giftDrop={giftFor} zoomRef={zoom} className="tree-canvas" />
         {note && <div className="cap" style={{ position: 'absolute', left: 0, right: 0, top: '8%', textAlign: 'center', color: 'var(--candle)', animation: 'noteIn 3.1s ease both', pointerEvents: 'none' }}>Day {String(celebrate).padStart(2, '0')} · lit</div>}
+        {giftNote && <div className="cap" style={{ position: 'absolute', left: 0, right: 0, top: '8%', textAlign: 'center', color: 'var(--candle)', animation: 'noteIn 4.1s ease both', pointerEvents: 'none' }}>Your gift is under the tree</div>}
       </div>
       <div ref={chrome}>
         {meId && av && (

@@ -13,12 +13,11 @@ import { me, getSettings, treeState, today, type Clip } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ lit?: string }> }) {
-  const celebrate = (await searchParams).lit === '1';
+export default async function Home({ searchParams }: { searchParams: Promise<{ lit?: string; gift?: string }> }) {
+  const sp = await searchParams, celebrate = sp.lit === '1';
   const p = (await me())!;
-  const s = await getSettings();
+  const [s, live] = await Promise.all([getSettings(), getLive()]);
   const t = today(s);
-  const live = await getLive();
   const isLive = live.phase !== 'pre';
   if (isLive && p.kind === 'guest') redirect('/live');
   const [tree, clips] = await Promise.all([
@@ -43,7 +42,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
         <span className="cap">Day {dayNo}{t.simulated ? ' · 模擬' : ''}{p.kind === 'guest' ? ` · ${p.name}` : ''}</span>
         <LogoutLink />
       </div>
-      <TreeHero full tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'} style={{ height: p.kind === 'player' ? 'calc(100dvh - 64px - var(--safe-b) - 52px)' : 'calc(100dvh - 52px)', minHeight: 420 }} />
+      <TreeHero full giftFor={sp.gift === '1' && p.kind === 'player' ? p.id : null} tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'} style={{ height: p.kind === 'player' ? 'calc(100dvh - 64px - var(--safe-b) - 52px)' : 'calc(100dvh - 52px)', minHeight: 420 }} />
 
       <div style={{ position: 'relative', zIndex: 1, background: 'linear-gradient(180deg, rgba(16,8,10,0) 0, rgba(16,8,10,.94) 70px, rgba(22,8,12,.97) 60%, rgba(40,10,18,.98) 100%)' }}>
       <div className="wrap" style={{ paddingTop: 22 }}>

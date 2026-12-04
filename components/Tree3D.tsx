@@ -7,16 +7,18 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { buildFigure, figureMaterial, loadFaceTexture, setAccessory, type FigureParts } from '@/lib/figure';
+import { buildFigure, buildAccessory, figureMaterial, loadFaceTexture, setAccessory, ACCESSORIES, type FigureParts } from '@/lib/figure';
 
 const GLASS_O = 1;
 
 export type Avatar = { id: string; face: string; name: string; acc?: string };
-type Props = { total: number; mask: boolean[]; star: boolean; avatars?: Avatar[]; gifts?: string[]; dropId?: string | null; className?: string; finaleKey?: string; zoomRef?: { current: number } };
+type Props = { total: number; mask: boolean[]; star: boolean; avatars?: Avatar[]; gifts?: string[]; dropId?: string | null; giftDrop?: string | null; className?: string; finaleKey?: string; zoomRef?: { current: number } };
 
 /** 玻璃聖誕樹：可 360 度拖曳旋轉；每段影片點亮一顆燈；全亮時播一次全亮動畫；星星只有 star=true 才亮 */
-export default function Tree3D({ total, mask, star, avatars, gifts, dropId = null, className, finaleKey = 'xmas-finale-v3', zoomRef }: Props) {
+export default function Tree3D({ total, mask, star, avatars, gifts, dropId = null, giftDrop = null, className, finaleKey = 'xmas-finale-v3', zoomRef }: Props) {
   const box = useRef<HTMLDivElement>(null);
+  const giftDropRef = useRef<string | null>(giftDrop);
+  giftDropRef.current = giftDrop;
   const latest = useRef<{ avatars?: Avatar[]; gifts?: string[] }>({});
   const api = useRef<{ setLit: (m: boolean[], star: boolean) => void; setAvatars: (a: Avatar[], drop: string | null) => void; setGifts: (ids: string[]) => void } | null>(null);
 
@@ -211,14 +213,16 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
       return g;
     }
     function setGifts(ids: string[]) {
-      let seen: string[] = []; try { seen = JSON.parse(localStorage.getItem('xmas-gifts-seen') || '[]'); } catch { }
+      // 第一次來：已經在樹下的禮物直接擺好；之後才完成的小卡，禮物從天上掉下來
+      let seen: string[] = ids; try { const v = localStorage.getItem('xmas-gifts-seen'); if (v) seen = JSON.parse(v); } catch { }
+      if (giftDropRef.current) seen = seen.filter(x => x !== giftDropRef.current);
       const keep = new Set(ids);
       for (const [id, gf] of gifts) if (!keep.has(id)) { AV.remove(gf.g); gifts.delete(id); }
       ids.forEach((id, i) => {
         if (gifts.has(id)) return;
         const a = .4 + i * 2.39996, r = 2.12 + (i % 2) * .14;
-        const g = buildGift(id), drop = !seen.includes(id);
-        const gf: Gift = { id, g, x: Math.sin(a) * r, z: Math.cos(a) * r, y: drop ? 5 + Math.random() * 1.5 : 0, vy: 0, wob: 0, wobv: 0, sq: 0, sqv: 0 };
+        const g = buildGift(id), drop = !seen.includes(id), mineNow = id === giftDropRef.current;
+        const gf: Gift = { id, g, x: Math.sin(a) * r, z: Math.cos(a) * r, y: drop ? (mineNow ? 6.5 : 5 + Math.random() * 1.5) : 0, vy: 0, wob: 0, wobv: 0, sq: 0, sqv: 0 };
         g.position.set(gf.x, gf.y, gf.z); AV.add(g); gifts.set(id, gf);
       });
       try { localStorage.setItem('xmas-gifts-seen', JSON.stringify(ids)); } catch { }
@@ -537,14 +541,28 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
       for (let i = 0; i < active; i++) { let y = p.getY(i) - dt * spd[i] * fall; if (y < -.5) { y = 5.5; p.setX(i, (Math.random() - .5) * 9); } p.setY(i, y); p.setX(i, p.getX(i) + Math.sin(t * .6 + i) * dt * .05); } p.needsUpdate = true;
       stepAvatars(dt, t);
       composer.render();
+      if (warm && ++frames === 2) { scene.remove(warm); warm = null; dom.style.opacity = '1'; }
     }
-    R.setAnimationLoop(frame);
-    const vis = () => R.setAnimationLoop(document.hidden ? null : frame);
+    // 先把之後才會出現的小人、配件、禮物的材質一起編譯好，第一次出現時才不會卡；編譯完再淡入
+    let warm: THREE.Group | null = new THREE.Group(), frames = 0, alive = true;
+    {
+      const wc = document.createElement('canvas'); wc.width = wc.height = 2;
+      const wf = buildFigure(figMat, new THREE.CanvasTexture(wc)); warm.add(wf.g);
+      ACCESSORIES.forEach(a => { const x = buildAccessory(a.id); if (x.head) warm!.add(x.head); if (x.body) warm!.add(x.body); });
+      ['a', 'b', 'c', 'd'].forEach(id => warm!.add(buildGift(id)));
+      warm.position.set(0, .2, 1.5); warm.scale.setScalar(.01); scene.add(warm);
+    }
+    dom.style.opacity = '0'; dom.style.transition = 'opacity .7s ease';
+    let looping = false;
+    const start = () => { if (!alive || looping) return; looping = true; R.setAnimationLoop(document.hidden ? null : frame); };
+    R.compileAsync(scene, cam).then(start, start);
+    setTimeout(start, 2500);
+    const vis = () => { if (looping) R.setAnimationLoop(document.hidden ? null : frame); };
     document.addEventListener('visibilitychange', vis);
 
     return () => {
       document.removeEventListener('visibilitychange', vis); window.removeEventListener('devicemotion', onMotion); document.removeEventListener('touchend', anyTap); document.removeEventListener('click', anyTap);
-      ro.disconnect(); R.setAnimationLoop(null);
+      alive = false; ro.disconnect(); R.setAnimationLoop(null);
       dom.removeEventListener('pointerdown', onDown); dom.removeEventListener('pointerup', onUp); dom.removeEventListener('pointercancel', onUp); dom.removeEventListener('pointermove', onMove);
       scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach(x => x.dispose()); else mat?.dispose?.(); });
       pmrem.dispose(); composer.dispose(); mirror.dispose(); R.dispose(); dom.remove(); tag.remove(); dom.removeEventListener('touchstart', onTouch); api.current = null;
