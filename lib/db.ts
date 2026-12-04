@@ -61,3 +61,10 @@ export async function removeObjects(paths: string[]): Promise<void> {
     body: JSON.stringify({ prefixes: paths }), cache: 'no-store',
   });
 }
+
+/** 伺服器端直接讀 Storage 檔案（轉存雲端用） */
+export async function download(path: string): Promise<{ bytes: ArrayBuffer; type: string }> {
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, { headers: headers(), cache: 'no-store' });
+  if (!res.ok) throw new Error(`Storage ${res.status}`);
+  return { bytes: await res.arrayBuffer(), type: res.headers.get('content-type') || 'application/octet-stream' };
+}

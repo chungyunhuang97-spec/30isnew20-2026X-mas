@@ -1,4 +1,6 @@
+import { after } from 'next/server';
 import { signedUpload, signedUrls } from '@/lib/db';
+import { uploadFromStorage } from '@/lib/gdrive';
 import { ok, bad, body } from '@/lib/http';
 import { isAdmin } from '@/lib/session';
 import { getSettings, setSetting } from '@/lib/state';
@@ -19,6 +21,8 @@ export async function POST(req: Request) {
   if (b.path) {
     if (!/^film\/[\w-]+\.(mp4|webm)$/.test(b.path)) return bad('路徑不對');
     await setSetting('film_path', b.path);
+    const stamp = new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/[/:\s]/g, '');
+    after(() => uploadFromStorage(b.path!, `完整合唱 ${stamp}.${b.path!.split('.').pop()}`).catch(e => console.error('drive', e)));
     const u = await signedUrls([b.path], 3600 * 6);
     return ok({ url: u[b.path] || null });
   }

@@ -1,4 +1,6 @@
+import { after } from 'next/server';
 import { rest, enc, removeObjects } from '@/lib/db';
+import { syncClip, removeFile } from '@/lib/gdrive';
 import { ok, bad, body } from '@/lib/http';
 import { me, getSettings, today, type Clip } from '@/lib/state';
 
@@ -14,12 +16,19 @@ export async function POST(req: Request) {
   const prefix = `${t.simulated ? 'test/' : ''}${p.id}/${lineNo}-`;
   if (!path || !path.startsWith(prefix)) return bad('路徑不正確');
   const isTest = t.simulated;
-  const old = await rest<Clip[]>(`xmas_clips?participant_id=eq.${enc(p.id)}&line_no=eq.${lineNo}&is_test=eq.${isTest}&select=*`);
-  await rest('xmas_clips?on_conflict=participant_id,line_no,is_test', {
-    method: 'POST', prefer: 'resolution=merge-duplicates',
-    body: { participant_id: p.id, line_no: lineNo, storage_path: path, mime: mime || null, offset_ms: Math.max(0, Math.min(5000, Math.round(Number(offset) || 0))), is_test: isTest, created_at: new Date().toISOString() },
+  const old = await rest<(Clip & { drive_file_id: string | null })[]>(`xmas_clips?participant_id=eq.${enc(p.id)}&line_no=eq.${lineNo}&is_test=eq.${isTest}&select=*`);
+  const [row] = await rest<Clip[]>('xmas_clips?on_conflict=participant_id,line_no,is_test', {
+    method: 'POST', prefer: 'resolution=merge-duplicates,return=representation',
+    body: { participant_id: p.id, line_no: lineNo, storage_path: path, mime: mime || null, offset_ms: Math.max(0, Math.min(5000, Math.round(Number(offset) || 0))), is_test: isTest, created_at: new Date().toISOString(), drive_file_id: null },
   });
   const stale = old.map(o => o.storage_path).filter(x => x !== path);
   await removeObjects(stale);
+  // 交出去之後在背景自動存到 Google 雲端，重錄就把雲端舊的換掉
+  after(async () => {
+    try {
+      for (const o of old) if (o.drive_file_id) await removeFile(o.drive_file_id);
+      if (row) await syncClip(row, p.name);
+    } catch (e) { console.error('drive', e); }
+  });
   return ok({ ok: true, replaced: old.length > 0 });
 }

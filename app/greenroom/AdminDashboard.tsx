@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { SCHEDULE } from '@/lib/config';
 import { LINES } from '@/lib/lyrics';
 import FilmPlayer from '@/components/FilmPlayer';
+import DrivePanel from '@/components/DrivePanel';
 
 type P = { id: string; kind: 'player' | 'guest'; name: string; line_user_id: string | null; line_name: string | null; avatar_url: string | null; last_seen_at: string | null };
 type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4: string; line: string; updated_at: string };
@@ -118,6 +119,9 @@ export default function AdminDashboard() {
         <div style={{ flex: 1 }}><div>清空測試資料</div><div className="faint" style={{ fontSize: 11 }}>給朋友網址前按一次。刪掉所有影片、小卡、來賓，解除 LINE 綁定，只留下名單。無法復原。</div></div>
         <button className="btn small line" onClick={() => { const v = prompt('輸入「清空」確認'); if (v === '清空') post('/api/admin/reset', { confirm: v }, '已清空'); }}>清空</button>
       </div>
+
+      <H en="Drive" zh="Google 雲端" />
+      <DrivePanel />
 
       <H en="Film" zh="接起來的完整合唱" />
       <p className="muted" style={{ fontSize: 12, margin: '0 0 12px' }}>{d.settings.sim_date ? '模擬日期中，播放的是測試影片。' : '播放正式影片。'}自動剪輯：跳過每段開口前的空白、對齊拍子、拉平音量，每句依人數在獨唱、雙人、宮格之間切換。某句沒人交會借同一段歌詞的畫面，看不出缺誰。按「產生完整影片」會邊播邊錄成一支影片存起來，約 30 秒，過程中請停留在這頁。</p>
