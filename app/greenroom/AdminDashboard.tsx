@@ -109,9 +109,9 @@ export default function AdminDashboard() {
             {!sim && d.clips.some(c => c.is_test) && <button className={`btn small ${showTest ? 'solid' : 'line'}`} onClick={() => setShowTest(!showTest)}>{showTest ? '看測試' : '看正式'}</button>}
             {d.clips.some(c => c.is_test) && <button className="btn small line" onClick={() => confirm('清除所有測試影片？') && post('/api/admin/clip', { clearTest: true }, '已清除')}>清除測試</button>}
           </span>}>
-          <p className="faint" style={{ fontSize: 12, margin: '-4px 0 14px' }}>每一列是一個人，每一欄是一天，點格子放大播放。{useTest ? '目前顯示測試影片。' : ''}共 {live.length} 段。</p>
+          <p className="faint" style={{ fontSize: 12, margin: '-4px 0 14px' }}>每一列是一個人，每一欄是一天，第 7 句 12/25 現場全員一起錄。點格子放大播放。{useTest ? '目前顯示測試影片。' : ''}共 {live.length} 段。</p>
           <div style={{ overflowX: 'auto' }}>
-            <div className="mx" style={{ gridTemplateColumns: `minmax(64px,90px) repeat(6,minmax(84px,1fr))`, minWidth: 600 }}>
+            <div className="mx" style={{ gridTemplateColumns: `minmax(64px,90px) repeat(7,minmax(84px,1fr))`, minWidth: 680 }}>
               <span />
               {SCHEDULE.slice(0, 6).map(s => (
                 <div key={s.line} style={{ textAlign: 'center' }}>
@@ -119,6 +119,14 @@ export default function AdminDashboard() {
                   <div className="faint" style={{ fontSize: 10, marginTop: 4 }}>{live.filter(c => c.line_no === s.line).length}/{players.length}</div>
                 </div>
               ))}
+              <div style={{ textAlign: 'center' }}>
+                <div className="cap" style={{ color: d.today.line === 7 ? 'var(--candle)' : undefined }}>12/25</div>
+                <div className="faint" style={{ fontSize: 10, marginTop: 4 }}>現場</div>
+              </div>
+              {(() => { const fin = live.find(c => c.line_no === 7); return (
+                <button className={`cell${fin?.url ? ' has' : ''}`} disabled={!fin?.url} onClick={() => fin && setView(fin)} style={{ gridColumn: 8, gridRow: `2 / span ${Math.max(1, players.length)}`, aspectRatio: 'auto', height: '100%', display: 'grid', placeItems: 'center' }}>
+                  {fin?.url ? <video src={`${fin.url}#t=0.6`} muted playsInline preload="metadata" /> : <span className="faint" style={{ fontSize: 11, lineHeight: 1.8, padding: 8 }}>第 7 句<br />全員一支手機<br />現場一起錄</span>}
+                </button>); })()}
               {players.map(p => (<Fragment key={p.id}>
                 <div style={{ fontSize: 13, letterSpacing: '.08em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
                 {SCHEDULE.slice(0, 6).map(s => {

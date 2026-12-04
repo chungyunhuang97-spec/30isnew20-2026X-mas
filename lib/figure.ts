@@ -91,17 +91,47 @@ export const ACCESSORIES = [
 ] as const;
 
 let accMats: Record<string, THREE.Material> | null = null;
+let furTex: THREE.CanvasTexture | null = null;
+/** 細絨毛的凹凸貼圖：很多細短的毛點 */
+function fur() {
+  if (furTex) return furTex;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!;
+  x.fillStyle = '#808080'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 9000; i++) {
+    const v = 90 + Math.random() * 120 | 0, a = Math.random() * Math.PI * 2, l = 1 + Math.random() * 3;
+    const px = Math.random() * 256, py = Math.random() * 256;
+    x.strokeStyle = `rgba(${v},${v},${v},.55)`; x.lineWidth = .8;
+    x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke();
+  }
+  furTex = new THREE.CanvasTexture(c); furTex.wrapS = furTex.wrapT = THREE.RepeatWrapping; furTex.repeat.set(3, 3);
+  return furTex;
+}
+/** 絨毛霧面：全霧、強 sheen、邊緣一圈柔光（像參考圖的毛絨雲） */
+function fuzz(color: string, glow: string, rim = .55, bump = .012) {
+  const m = new THREE.MeshPhysicalMaterial({
+    color, roughness: 1, metalness: 0, sheen: 1, sheenRoughness: .9, sheenColor: new THREE.Color(glow),
+    bumpMap: fur(), bumpScale: bump, specularIntensity: .15,
+  });
+  const rc = new THREE.Color(glow);
+  m.onBeforeCompile = sh => {
+    sh.uniforms.rimColor = { value: rc }; sh.uniforms.rimK = { value: rim };
+    sh.fragmentShader = 'uniform vec3 rimColor;\nuniform float rimK;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
+      'float rimF = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.2);\noutgoingLight += rimColor * rimF * rimK;\n#include <opaque_fragment>');
+  };
+  m.customProgramCacheKey = () => 'fuzz';
+  return m;
+}
 function mats() {
   if (!accMats) accMats = {
-    velvet: new THREE.MeshPhysicalMaterial({ color: '#a8142a', roughness: .75, sheen: 1, sheenColor: new THREE.Color('#ff6a7a'), sheenRoughness: .5 }),
-    fluff: new THREE.MeshStandardMaterial({ color: '#fbf4ee', roughness: 1, emissive: new THREE.Color('#3a3230'), emissiveIntensity: .4 }),
-    antler: new THREE.MeshStandardMaterial({ color: '#9a6a3c', roughness: .55 }),
-    knit: new THREE.MeshPhysicalMaterial({ color: '#6e1224', roughness: .95, sheen: .8, sheenColor: new THREE.Color('#d0566a') }),
-    knit2: new THREE.MeshPhysicalMaterial({ color: '#f2e6d8', roughness: .95 }),
-    gold: new THREE.MeshPhysicalMaterial({ color: '#d8ae64', metalness: 1, roughness: .22, clearcoat: .6 }),
-    ribbon: new THREE.MeshStandardMaterial({ color: '#8c1022', roughness: .5 }),
-    leaf: new THREE.MeshPhysicalMaterial({ color: '#1f5a36', roughness: .35, clearcoat: .8 }),
-    berry: new THREE.MeshPhysicalMaterial({ color: '#c8122a', roughness: .2, clearcoat: 1 }),
+    velvet: fuzz('#b0182e', '#ff8a96', .45, .01),
+    fluff: fuzz('#fbf4ee', '#ffffff', .7, .02),
+    antler: fuzz('#a77447', '#e9c49a', .35, .008),
+    knit: fuzz('#7a1428', '#e26a7e', .45, .016),
+    knit2: fuzz('#f2e6d8', '#ffffff', .55, .016),
+    gold: new THREE.MeshPhysicalMaterial({ color: '#d8ae64', metalness: 1, roughness: .3, clearcoat: .4 }),
+    ribbon: fuzz('#9a1426', '#ff8a96', .4, .006),
+    leaf: fuzz('#2b6a42', '#8fd0a4', .4, .008),
+    berry: new THREE.MeshPhysicalMaterial({ color: '#c8122a', roughness: .35, clearcoat: .6, sheen: .5, sheenColor: new THREE.Color('#ff9aa6') }),
   };
   return accMats;
 }
@@ -114,8 +144,8 @@ export function buildAccessory(kind: string): { head?: THREE.Group; body?: THREE
     const g = new THREE.Group(); g.rotation.set(-.12, 0, .22);
     const pts: THREE.Vector2[] = []; for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector2(R * .86 * (1 - t) ** 1.15, t * .3)); }
     add(g, new THREE.LatheGeometry(pts, 32), M.velvet, 0, R * .62, 0);
-    add(g, new THREE.TorusGeometry(R * .86, .042, 14, 40), M.fluff, 0, R * .64, 0, Math.PI / 2);
-    add(g, new THREE.SphereGeometry(.048, 16, 12), M.fluff, 0, R * .62 + .3, 0);
+    add(g, new THREE.TorusGeometry(R * .86, .05, 20, 48), M.fluff, 0, R * .64, 0, Math.PI / 2);
+    add(g, new THREE.SphereGeometry(.058, 24, 18), M.fluff, 0, R * .62 + .3, 0);
     return { head: g };
   }
   if (kind === 'antler') {

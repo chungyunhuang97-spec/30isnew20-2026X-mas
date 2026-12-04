@@ -13,7 +13,7 @@ import { me, getSettings, treeState, today, type Clip } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ lit?: string; gift?: string }> }) {
+export default async function Home({ searchParams }: { searchParams: Promise<{ lit?: string; gift?: string; redo?: string }> }) {
   const sp = await searchParams, celebrate = sp.lit === '1';
   const p = (await me())!;
   const [s, live] = await Promise.all([getSettings(), getLive()]);
@@ -28,6 +28,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   const urls = await signedUrls(clips.map(c => c.storage_path));
   const mine = clips.filter(c => urls[c.storage_path]).map(c => ({ line_no: c.line_no, url: urls[c.storage_path], md: fmtMD(SCHEDULE[c.line_no - 1].date) }));
   const dayNo = t.date.slice(8);
+  const nextDay = t.line ? SCHEDULE[t.line] : null; // 明天那一句
+  const litHint = !t.line ? '' : t.line >= 6 ? '6 天的燈全亮了。12/25 晚上大家一起錄最後一句，點亮星星。' : `明天 ${fmtMD(nextDay!.date)} 記得回來唱第 ${nextDay!.line} 句。`;
   const line = t.line ? LINES[t.line - 1] : null;
 
   let status: string;
@@ -42,7 +44,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
         <span className="cap">Day {dayNo}{t.simulated ? ' · 模擬' : ''}{p.kind === 'guest' ? ` · ${p.name}` : ''}</span>
         <LogoutLink />
       </div>
-      <TreeHero full giftFor={sp.gift === '1' && p.kind === 'player' ? p.id : null} tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'} style={{ height: p.kind === 'player' ? 'calc(100dvh - 64px - var(--safe-b) - 52px)' : 'calc(100dvh - 52px)', minHeight: 420 }} />
+      <TreeHero full litHint={litHint} redo={sp.redo === '1'} giftFor={sp.gift === '1' && p.kind === 'player' ? p.id : null} tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'} style={{ height: p.kind === 'player' ? 'calc(100dvh - 64px - var(--safe-b) - 52px)' : 'calc(100dvh - 52px)', minHeight: 420 }} />
 
       <div style={{ position: 'relative', zIndex: 1, background: 'linear-gradient(180deg, rgba(16,8,10,0) 0, rgba(16,8,10,.94) 70px, rgba(22,8,12,.97) 60%, rgba(40,10,18,.98) 100%)' }}>
       <div className="wrap" style={{ paddingTop: 22 }}>

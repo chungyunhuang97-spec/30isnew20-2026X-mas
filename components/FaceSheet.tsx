@@ -170,12 +170,12 @@ export default function FaceSheet({ open, onClose, onSaved, initial, initialAcc 
   const T = ({ id, label }: { id: Tool; label: string }) => <button onClick={() => setTool(id)} style={pill(tool === id)}>{label}</button>;
 
   return (
-    <Sheet open={open} onClose={onClose} label="畫你的臉">
+    <Sheet center open={open} onClose={onClose} label="畫你的臉">
       <span className="cap">Your little you</span>
       <h2 className="disp" style={{ fontSize: 28, margin: '8px 0 4px' }}>Draw <span className="it brick">your face</span></h2>
       <p className="muted" style={{ fontSize: 13, margin: 0 }}>選一個聖誕配件，再用手指在頭上畫眼睛和嘴巴。畫完它會降落在聖誕樹前走來走去，大家都看得到。</p>
       <div style={{ display: 'grid', placeItems: 'center', margin: '14px 0 12px' }}>
-        <div style={{ position: 'relative', width: 'min(82vw,330px)', aspectRatio: '1', borderRadius: 18, overflow: 'hidden' }}>
+        <div style={{ position: 'relative', width: '100%', maxWidth: 396, aspectRatio: '1', borderRadius: 18, overflow: 'hidden' }}>
           <div ref={host} style={{ position: 'absolute', inset: 0 }} />
           <div className="cap" style={{ position: 'absolute', left: 0, right: 0, bottom: 12, textAlign: 'center', pointerEvents: 'none', color: 'rgba(251,239,223,.7)', opacity: touched ? 0 : 1, transition: 'opacity .4s' }}>照著虛線畫，或自由發揮</div>
         </div>
