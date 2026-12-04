@@ -1,0 +1,30 @@
+import { signedUpload, signedUrls } from '@/lib/db';
+import { ok, bad, body } from '@/lib/http';
+import { isAdmin } from '@/lib/session';
+import { getSettings, setSetting } from '@/lib/state';
+export const runtime = 'nodejs';
+
+/** 自動剪好的完整影片：GET 拿最新一支，POST {mime} 拿上傳網址，POST {path} 記成最新一支 */
+export async function GET() {
+  if (!(await isAdmin())) return bad('未登入', 401);
+  const s = await getSettings();
+  if (!s.film_path) return ok({ url: null });
+  const u = await signedUrls([s.film_path], 3600 * 6);
+  return ok({ url: u[s.film_path] || null, path: s.film_path });
+}
+
+export async function POST(req: Request) {
+  if (!(await isAdmin())) return bad('未登入', 401);
+  const b = await body<{ mime?: string; path?: string }>(req);
+  if (b.path) {
+    if (!/^film\/[\w-]+\.(mp4|webm)$/.test(b.path)) return bad('路徑不對');
+    await setSetting('film_path', b.path);
+    const u = await signedUrls([b.path], 3600 * 6);
+    return ok({ url: u[b.path] || null });
+  }
+  const base = (b.mime || '').split(';')[0];
+  const ext = base === 'video/mp4' ? 'mp4' : base === 'video/webm' ? 'webm' : null;
+  if (!ext) return bad('不支援的影片格式');
+  const path = `film/chorus-${Date.now()}.${ext}`;
+  return ok({ uploadUrl: await signedUpload(path), path, contentType: base });
+}

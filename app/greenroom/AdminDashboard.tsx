@@ -20,19 +20,6 @@ const H = ({ en, zh }: { en: string; zh: string }) => (
 const rowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--hair)' };
 const fmt = (s: string | null) => s ? new Date(s).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
 
-/** 一支一支下載（先抓成檔案再存，檔名寫好第幾句和名字） */
-async function downloadAll(files: { url: string; name: string }[]) {
-  for (const f of files) {
-    try {
-      const b = await (await fetch(f.url)).blob();
-      const u = URL.createObjectURL(b), a = document.createElement('a');
-      a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(u), 4000);
-      await new Promise(r => setTimeout(r, 400));
-    } catch { }
-  }
-}
-
 export default function AdminDashboard() {
   const [d, setD] = useState<Data | null>(null);
   const [name, setName] = useState('');
@@ -133,13 +120,12 @@ export default function AdminDashboard() {
       </div>
 
       <H en="Film" zh="接起來的完整合唱" />
-      <p className="muted" style={{ fontSize: 12, margin: '0 0 12px' }}>{d.settings.sim_date ? '模擬日期中，播放的是測試影片。' : '播放正式影片。'}每一句把所有人的畫面排成格子一起播。聲音會依每個人的第一拍對齊、拉平音量，底下墊輕鋼琴伴奏。12/25 會在全員錄完最後一句後自動播。</p>
-      <FilmPlayer clips={d.clips.filter(c => c.url && c.is_test === !!d.settings.sim_date).map(c => ({ line_no: c.line_no, url: c.url!, name: nameOf(c.participant_id), offset: c.offset_ms || 0 }))} />
+      <p className="muted" style={{ fontSize: 12, margin: '0 0 12px' }}>{d.settings.sim_date ? '模擬日期中，播放的是測試影片。' : '播放正式影片。'}自動剪輯：跳過每段開口前的空白、對齊拍子、拉平音量，每句依人數在獨唱、雙人、宮格之間切換。某句沒人交會借同一段歌詞的畫面，看不出缺誰。按「產生完整影片」會邊播邊錄成一支影片存起來，約 30 秒，過程中請停留在這頁。</p>
+      <FilmPlayer admin clips={d.clips.filter(c => c.url && c.is_test === !!d.settings.sim_date).map(c => ({ line_no: c.line_no, url: c.url!, name: nameOf(c.participant_id), offset: c.offset_ms || 0 }))} />
 
       <H en="Chorus" zh="倒數合唱影片" />
       <div className="row" style={{ marginBottom: 8 }}>
         <span className="faint" style={{ fontSize: 12 }}>共 {d.clips.filter(c => !c.is_test).length} 段，測試 {d.clips.filter(c => c.is_test).length} 段</span>
-        <button className="btn small line" onClick={() => downloadAll(d.clips.filter(c => c.url && c.is_test === !!d.settings.sim_date).map(c => ({ url: c.url!, name: `第${c.line_no}句-${nameOf(c.participant_id)}.${(c.mime || '').includes('webm') ? 'webm' : 'mp4'}` })))}>全部下載</button>
         {d.clips.some(c => c.is_test) && <button className="btn small line" onClick={() => confirm('清除所有測試影片？') && post('/api/admin/clip', { clearTest: true }, '已清除')}>清除測試影片</button>}
       </div>
       {SCHEDULE.slice(0, 6).map(s => {

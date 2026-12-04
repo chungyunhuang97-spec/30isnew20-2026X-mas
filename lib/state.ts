@@ -12,7 +12,7 @@ export type Participant = {
 export type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4: string; line: string; updated_at: string };
 export type Clip = { id: string; participant_id: string; line_no: number; storage_path: string; mime: string | null; is_test: boolean; created_at: string; offset_ms?: number };
 export type Settings = {
-  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean;
+  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null;
 };
 
 export const getSettings = cache(async function getSettings(): Promise<Settings> {
@@ -24,6 +24,7 @@ export const getSettings = cache(async function getSettings(): Promise<Settings>
     manual_login: !!m.manual_login,
     sim_date: (m.sim_date as string | null) ?? null,
     star_lit: !!m.star_lit,
+    film_path: (m.film_path as string | null) ?? null,
   };
 });
 export async function setSetting(key: keyof Settings, value: unknown) {
