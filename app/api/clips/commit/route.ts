@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 export async function POST(req: Request) {
   const p = await me();
   if (!p) return bad('請先登入', 401);
-  const { lineNo, path, mime } = await body<{ lineNo?: number; path?: string; mime?: string }>(req);
+  const { lineNo, path, mime, offset } = await body<{ lineNo?: number; path?: string; mime?: string; offset?: number }>(req);
   const s = await getSettings();
   const t = today(s);
   if (!t.canRecord || t.line !== lineNo) return bad('今天不是錄這一句的日子');
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   const old = await rest<Clip[]>(`xmas_clips?participant_id=eq.${enc(p.id)}&line_no=eq.${lineNo}&is_test=eq.${isTest}&select=*`);
   await rest('xmas_clips?on_conflict=participant_id,line_no,is_test', {
     method: 'POST', prefer: 'resolution=merge-duplicates',
-    body: { participant_id: p.id, line_no: lineNo, storage_path: path, mime: mime || null, is_test: isTest, created_at: new Date().toISOString() },
+    body: { participant_id: p.id, line_no: lineNo, storage_path: path, mime: mime || null, offset_ms: Math.max(0, Math.min(5000, Math.round(Number(offset) || 0))), is_test: isTest, created_at: new Date().toISOString() },
   });
   const stale = old.map(o => o.storage_path).filter(x => x !== path);
   await removeObjects(stale);

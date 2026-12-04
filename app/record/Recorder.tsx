@@ -19,7 +19,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   const [elapsed, setElapsed] = useState(-1);
   const [guide, setGuide] = useState(true);
   const [err, setErr] = useState('');
-  const [clip, setClip] = useState<{ url: string; blob: Blob; mime: string } | null>(null);
+  const [clip, setClip] = useState<{ url: string; blob: Blob; mime: string; offset: number } | null>(null);
   const [submittedBefore, setSubmittedBefore] = useState(hasExisting);
   const [song, setSong] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -128,40 +128,43 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
     if (!glRef.current) { c.width = W; c.height = H; }
     startPreview();
 
+    // 倒數一開始就開錄（手機開錄有 0.1 到 0.4 秒延遲），記下「第一拍」在檔案裡的位置，合唱時用來對齊
+    const songAt = performance.now() + 50 + 3 * BEAT * 1000;
+    const vs = c.captureStream(30);
+    const mixed = new MediaStream([...vs.getVideoTracks(), ...s.getAudioTracks()]);
+    const mime = MIMES.find(m => MediaRecorder.isTypeSupported(m)) || '';
+    let rec: MediaRecorder;
+    try { rec = new MediaRecorder(mixed, mime ? { mimeType: mime, videoBitsPerSecond: 2_500_000 } : undefined); }
+    catch { setErr('這支手機不支援網頁錄影，改用系統相機錄。'); setPhase('fallback'); cancelAnimationFrame(rafRef.current); return; }
+    const chunks: Blob[] = [];
+    let recAt = performance.now();
+    rec.onstart = () => { recAt = performance.now(); };
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      vs.getTracks().forEach(t => t.stop());
+      const type = (rec.mimeType || mime || 'video/mp4').split(';')[0];
+      const blob = new Blob(chunks, { type });
+      setClip({ url: URL.createObjectURL(blob), blob, mime: type, offset: Math.max(0, Math.round(songAt - recAt)) });
+      setPhase('review'); setElapsed(-1);
+    };
+    rec.start(250);
+    if (ac && guide) { const mt = t0 + 3 * BEAT; tl.forEach(n => tone(n.midi, mt + n.start, n.dur * .92)); }
     setTimeout(() => {
-      const vs = c.captureStream(30);
-      const mixed = new MediaStream([...vs.getVideoTracks(), ...s.getAudioTracks()]);
-      const mime = MIMES.find(m => MediaRecorder.isTypeSupported(m)) || '';
-      let rec: MediaRecorder;
-      try { rec = new MediaRecorder(mixed, mime ? { mimeType: mime, videoBitsPerSecond: 2_500_000 } : undefined); }
-      catch { setErr('這支手機不支援網頁錄影，改用系統相機錄。'); setPhase('fallback'); cancelAnimationFrame(rafRef.current); return; }
-      const chunks: Blob[] = [];
-      rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-      rec.onstop = () => {
-        vs.getTracks().forEach(t => t.stop());
-        const type = (rec.mimeType || mime || 'video/mp4').split(';')[0];
-        const blob = new Blob(chunks, { type });
-        setClip({ url: URL.createObjectURL(blob), blob, mime: type });
-        setPhase('review'); setElapsed(-1);
-      };
-      rec.start(250);
-      const start = performance.now();
-      if (ac && guide) { const mt = ac.currentTime + .02; tl.forEach(n => tone(n.midi, mt + n.start, n.dur * .92)); }
       setPhase('rec');
       const tick = () => {
-        const e = (performance.now() - start) / 1000;
-        setElapsed(e);
+        const e = (performance.now() - songAt) / 1000;
+        setElapsed(Math.max(0, e));
         if (e < CLIP_SECONDS) requestAnimationFrame(tick);
       };
       tick();
-      setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, CLIP_SECONDS * 1000 + 120);
-    }, 3 * BEAT * 1000);
+    }, Math.max(0, songAt - performance.now()));
+    setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, songAt - performance.now() + CLIP_SECONDS * 1000 + 150);
   }
 
   function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]; if (!f) return;
     const type = f.type || (f.name.toLowerCase().endsWith('.mov') ? 'video/quicktime' : 'video/mp4');
-    setClip({ url: URL.createObjectURL(f), blob: f, mime: type });
+    setClip({ url: URL.createObjectURL(f), blob: f, mime: type, offset: 0 });
     setPhase('review');
     e.target.value = '';
   }
@@ -175,7 +178,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       const j1 = await r1.json(); if (!r1.ok) throw new Error(j1.error);
       const up = await fetch(j1.uploadUrl, { method: 'PUT', headers: { 'Content-Type': j1.contentType, 'x-upsert': 'true' }, body: clip.blob });
       if (!up.ok) throw new Error('上傳失敗，網路不穩的話再試一次');
-      const r2 = await fetch('/api/clips/commit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lineNo, path: j1.path, mime: j1.contentType }) });
+      const r2 = await fetch('/api/clips/commit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lineNo, path: j1.path, mime: j1.contentType, offset: clip.offset }) });
       const j2 = await r2.json(); if (!r2.ok) throw new Error(j2.error);
       stopCamera(); setSubmittedBefore(true); setPhase('done');
       // 交出去就直接回樹，看自己那顆燈亮起來（淡出後用前端導頁，樹不用重新下載）
@@ -211,7 +214,9 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
         <canvas ref={canvasRef} aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: live ? 'block' : 'none' }} />
         {phase === 'review' || phase === 'uploading' ? (
           clip && <video key={clip.url} src={clip.url} playsInline autoPlay loop controls={false}
-            onClick={e => { const v = e.currentTarget; v.currentTime = 0; v.muted = false; v.play(); }}
+            onLoadedMetadata={e => { e.currentTarget.currentTime = clip.offset / 1000; }}
+            onTimeUpdate={e => { const v = e.currentTarget; if (clip.offset && v.currentTime > clip.offset / 1000 + CLIP_SECONDS) v.currentTime = clip.offset / 1000; }}
+            onClick={e => { const v = e.currentTarget; v.currentTime = clip.offset / 1000; v.muted = false; v.play(); }}
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
         ) : null}
         {!live && phase !== 'review' && phase !== 'uploading' && (
