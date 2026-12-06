@@ -165,7 +165,7 @@ export default function AdminDashboard() {
         </Tile>
 
         <Tile span={7} en="Film" zh="自動剪輯的完整合唱">
-          <p className="faint" style={{ fontSize: 12, margin: '-4px 0 12px' }}>跳過開口前的空白、對齊拍子、拉平音量，每句在獨唱、雙人、宮格之間切換；某句沒人交會借同段歌詞的畫面。「產生完整影片」約 30 秒，請停留在這頁。</p>
+          <p className="faint" style={{ fontSize: 12, margin: '-4px 0 12px' }}>純人聲、對齊拍子、拉平音量，每句在宮格與獨唱之間切換，獨唱輪流平均，裁切以臉為中心；某句沒人交會借同段歌詞的畫面與聲音。先選字體，再按「產生完整影片」，約 28 秒，剪好會自動存檔並同步雲端，請停留在這頁。</p>
           <FilmPlayer admin clips={live.filter(c => c.url).map(c => ({ line_no: c.line_no, url: c.url!, name: nameOf(c.participant_id), offset: c.offset_ms || 0 }))} />
         </Tile>
         <Tile span={5} en="Drive" zh="Google 雲端">

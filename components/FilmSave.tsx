@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import VideoPlayer from './VideoPlayer';
 
 /**
  * 完整合唱：播放＋存到相簿。
@@ -40,7 +41,7 @@ export default function FilmSave({ compact }: { compact?: boolean }) {
     <section style={{ margin: compact ? '0 0 22px' : '0 0 28px' }}>
       <span className="cap" style={{ color: 'var(--candle)' }}>The film</span>
       <h2 className="disp" style={{ fontSize: 28, margin: '4px 0 12px' }}>Merry <span className="it">X&rsquo;mas</span></h2>
-      <video src={url} controls playsInline preload="metadata" style={{ width: '100%', aspectRatio: '4 / 3', background: '#000', borderRadius: 4, display: 'block' }} />
+      <VideoPlayer src={url} />
       <button className="btn solid" style={{ marginTop: 14 }} onClick={save} disabled={!file}>{file ? '存到相簿' : '影片準備中'}</button>
       {msg && <p className="muted" style={{ fontSize: 12, margin: '8px 0 0', textAlign: 'center' }}>{msg}</p>}
     </section>
