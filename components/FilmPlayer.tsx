@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LINES, timeline } from '@/lib/lyrics';
 import { CLIP_SECONDS } from '@/lib/config';
+import VideoPlayer from './VideoPlayer';
 
 export type FilmClip = { line_no: number; url: string; name: string; offset?: number };
 
@@ -15,8 +16,18 @@ export type FilmClip = { line_no: number; url: string; name: string; offset?: nu
  * - 結尾：演員名單 → 全黑一秒 → Merry X'mas 與片名（片名只在結尾出現）
  */
 
-/** 標題與歌詞用的字體；要換字體只改這裡（記得在 app/layout.tsx 載入） */
-export const FILM_FONT = `'Bodoni Moda', 'Instrument Serif', serif`;
+/** 標題、歌詞、名單用的字體，主辦在後台 Film 區選 */
+export const FILM_FONTS = [
+  { id: 'bodoni', label: 'Bodoni', family: `'Bodoni Moda', 'Instrument Serif', serif`, style: 'italic', weight: 400, size: 1 },
+  { id: 'helvetica', label: 'Helvetica', family: `'Helvetica Neue', Helvetica, 'Inter Tight', Arial, sans-serif`, style: 'normal', weight: 300, size: .9 },
+  { id: 'limelight', label: 'Limelight', family: `'Limelight', serif`, style: 'normal', weight: 400, size: .82 },
+  { id: 'poiret', label: 'Poiret One', family: `'Poiret One', sans-serif`, style: 'normal', weight: 400, size: .95 },
+  { id: 'italiana', label: 'Italiana', family: `'Italiana', serif`, style: 'normal', weight: 400, size: .95 },
+] as const;
+type FilmFont = typeof FILM_FONTS[number];
+const fontOf = (id?: string | null): FilmFont => FILM_FONTS.find(f => f.id === id) || FILM_FONTS[0];
+const ff = (f: FilmFont, px: number) => `${f.style} ${f.weight} ${Math.round(px * f.size)}px ${f.family}`;
+const EXTRA_FONTS = 'https://fonts.googleapis.com/css2?family=Limelight&family=Poiret+One&family=Italiana&display=swap';
 const CANDLE = '#F2C98A', CREAM = '#fbefdf';
 
 const W = 1280, H = 960, LEAD = .3;
@@ -200,14 +211,24 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
   const [msg, setMsg] = useState('');
   const [film, setFilm] = useState<string | null>(null);
   const [lineNow, setLineNow] = useState(-1);
+  const [fontId, setFontId] = useState<string>(FILM_FONTS[0].id);
+  const fontRef = useRef<FilmFont>(FILM_FONTS[0]);
+  const [elapsed, setElapsed] = useState(0);
   const lastLine = useRef(-1);
+  const lastTick = useRef(-1);
 
   useEffect(() => {
-    if (admin) fetch('/api/admin/film').then(r => r.json()).then(j => j.url && setFilm(j.url)).catch(() => { });
+    if (!document.querySelector('link[data-film-fonts]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = EXTRA_FONTS; l.dataset.filmFonts = '1'; document.head.appendChild(l); }
+    if (admin) fetch('/api/admin/film').then(r => r.json()).then(j => { if (j.url) setFilm(j.url); if (j.font) pickFont(j.font, false); }).catch(() => { });
     return () => { stopFn.current?.(); ac.current?.close().catch(() => { }); };
   }, [admin]);
 
-  useEffect(() => { document.fonts?.load(`italic 400 80px ${FILM_FONT}`).finally(drawStill); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { document.fonts?.load(ff(fontRef.current, 80)).finally(drawStill); }, [fontId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function pickFont(id: string, save = true) {
+    const f = fontOf(id); fontRef.current = f; setFontId(f.id);
+    if (save && admin) fetch('/api/admin/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ font: f.id }) }).catch(() => { });
+  }
 
   function sans() { return getComputedStyle(document.documentElement).getPropertyValue('--en').trim() || 'system-ui'; }
   function spacing(x: CanvasRenderingContext2D, px: number) { if ('letterSpacing' in x) (x as unknown as { letterSpacing: string }).letterSpacing = `${px}px`; }
@@ -215,7 +236,7 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
   /** 結尾卡：Merry X'mas ＋ 片名（片名只在這裡出現） */
   function drawEnd(x: CanvasRenderingContext2D, a: number, glow: number) {
     x.save(); x.globalAlpha = a; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-    x.fillStyle = CREAM; x.font = `italic 400 132px ${FILM_FONT}`;
+    x.fillStyle = CREAM; x.font = ff(fontRef.current, 132);
     x.fillText("Merry X’mas", W / 2, H / 2 + 10);
     const f = sans();
     x.font = `300 26px ${f}`; spacing(x, 3);
@@ -237,7 +258,7 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
     const rows: string[][] = []; names.forEach((n, i) => { (rows[Math.floor(i / 3)] ||= []).push(n); });
     const top = H / 2 - (rows.length * 64) / 2;
     x.fillText('STARRING', W / 2, top - 30);
-    x.font = `italic 400 46px ${FILM_FONT}`; spacing(x, 1); x.fillStyle = CREAM;
+    x.font = ff(fontRef.current, 46); spacing(x, 1); x.fillStyle = CREAM;
     rows.forEach((r, i) => x.fillText(r.join('     '), W / 2, top + 40 + i * 64));
     x.restore();
   }
@@ -257,7 +278,7 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
     if (!ac.current) ac.current = new AC();
     const a = ac.current; await a.resume().catch(() => { });
     await Promise.all([
-      document.fonts?.load(`italic 400 80px ${FILM_FONT}`), document.fonts?.load(`400 40px ${FILM_FONT}`),
+      document.fonts?.load(ff(fontRef.current, 80)),
       document.fonts?.load(`italic 30px 'Instrument Serif'`), document.fonts?.load(`300 26px ${sans()}`),
     ].map(p => p?.catch(() => { })));
     const detP = getDetector();
@@ -381,6 +402,7 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
     const frame = () => {
       const t = Math.max(0, a.currentTime - T0);
       if (t >= TOTAL) return finish(true);
+      if (Math.floor(t * 4) !== Math.floor(lastTick.current * 4)) { lastTick.current = t; setElapsed(t); }
       const li = Math.min(LINES.length - 1, Math.floor(t / CLIP_SECONDS));
       plans.forEach((p, j) => {
         const lt = a.currentTime - T0 - lineAt(j);
@@ -400,7 +422,7 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
         else if (sh.kind === 'solo') { const s = p.srcs[sh.who[0]]; drawFocus(x, s.v, s.face, 0, 0, W, H, zoom); }
         else if (sh.kind === 'duo') sh.who.forEach((w, k) => drawFocus(x, p.srcs[w].v, p.srcs[w].face, k * (W / 2 + 2), 0, W / 2 - 2, H, zoom));
         else gridRects(sh.who.length).forEach((r, k) => { const s = p.srcs[sh.who[k]]; drawFocus(x, s.v, s.face, r[0], r[1], r[2], r[3], zoom); });
-        drawAnchors(x, li, sh.kind === 'solo' && p.srcs.length > 1 ? p.srcs[sh.who[0]].clip.name : '');
+        drawAnchors(x, li);
         drawLyric(x, li, lt, !p.srcs.length);
         vignette(x);
       } else if (t < SING + CAST) {
@@ -424,8 +446,8 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.34)'); x.fillStyle = vg; x.fillRect(0, 0, W, H);
   }
 
-  /** 固定錨點：左上日期與獨唱者名字，右上句數。字位整支不動 */
-  function drawAnchors(x: CanvasRenderingContext2D, li: number, name: string) {
+  /** 固定錨點：左上日期，右上句數。字位整支不動（不顯示名字，方便發 IG） */
+  function drawAnchors(x: CanvasRenderingContext2D, li: number) {
     const f = sans();
     x.save();
     const g = x.createLinearGradient(0, 0, 0, 150); g.addColorStop(0, 'rgba(11,7,8,.45)'); g.addColorStop(1, 'rgba(11,7,8,0)');
@@ -433,7 +455,6 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
     x.font = `400 17px ${f}`; spacing(x, 4); x.fillStyle = 'rgba(251,239,223,.72)'; x.textBaseline = 'alphabetic';
     x.textAlign = 'left'; x.fillText('( 2026.12.25 )*', 44, 62);
     x.textAlign = 'right'; x.fillText(`${String(li + 1).padStart(2, '0')} / ${String(LINES.length).padStart(2, '0')}`, W - 44, 62);
-    if (name) { x.textAlign = 'left'; x.font = `italic 400 34px ${FILM_FONT}`; spacing(x, .5); x.fillStyle = CREAM; x.fillText(name, 44, 108); }
     x.restore();
   }
 
@@ -441,12 +462,12 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
     const tl = timeline(LINES[li], CLIP_SECONDS), words = LINES[li].words;
     let cur = -1; tl.forEach(n => { if (lt >= n.start - .05) cur = n.word; });
     const size = card ? 76 : 50;
-    x.save(); x.font = `italic 400 ${size}px ${FILM_FONT}`; x.textBaseline = 'alphabetic';
+    x.save(); x.font = ff(fontRef.current, size); x.textBaseline = 'alphabetic';
     const y = card ? H / 2 + 24 : H * .83;
     if (!card) { const g = x.createLinearGradient(0, H * .6, 0, H); g.addColorStop(0, 'rgba(11,7,8,0)'); g.addColorStop(1, 'rgba(11,7,8,.7)'); x.fillStyle = g; x.fillRect(0, H * .6, W, H * .4); }
     const space = x.measureText(' ').width, ws = words.map(w => x.measureText(w).width);
     const total = ws.reduce((a, b) => a + b, 0) + space * (words.length - 1);
-    const scale = Math.min(1, (W - 160) / total); x.font = `italic 400 ${size * scale}px ${FILM_FONT}`;
+    const scale = Math.min(1, (W - 160) / total); x.font = ff(fontRef.current, size * scale);
     let px = W / 2 - total * scale / 2;
     words.forEach((w, i) => { x.fillStyle = i === cur ? CANDLE : i < cur ? CREAM : 'rgba(251,239,223,.4)'; x.fillText(w, px, y); px += (ws[i] + space) * scale; });
     x.restore();
@@ -467,21 +488,37 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
   }
 
   const busy = state !== 'idle';
+  const rendering = state === 'loading' || state === 'recording' || state === 'playing';
   return (
     <div>
-      <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#000', overflow: 'hidden', borderRadius: 4 }}>
+      {admin && (
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+          <span className="cap" style={{ marginRight: 4 }}>字體</span>
+          {FILM_FONTS.map(f => (
+            <button key={f.id} className={`btn small ${fontId === f.id ? 'solid' : 'line'}`} disabled={busy} onClick={() => pickFont(f.id)}
+              style={{ fontFamily: f.family, fontStyle: f.style, fontWeight: f.weight, textTransform: 'none', letterSpacing: 0 }}>{f.label}</button>
+          ))}
+        </div>
+      )}
+      {/* 有成片且不在剪輯中：直接放成片；剪輯中：顯示即時畫面 */}
+      <div style={{ display: film && !rendering ? 'block' : 'none' }}>{film && <VideoPlayer src={film} />}</div>
+      <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#000', overflow: 'hidden', borderRadius: 4, display: film && !rendering ? 'none' : 'block' }}>
         <canvas ref={canvas} width={W} height={H} style={{ width: '100%', height: '100%', display: 'block' }} />
         <div ref={holder} style={{ position: 'absolute', width: 2, height: 2, opacity: 0, pointerEvents: 'none', overflow: 'hidden' }} />
+        {rendering && (
+          <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, background: 'rgba(251,239,223,.15)' }}>
+            <i style={{ display: 'block', height: '100%', width: `${Math.min(100, elapsed / TOTAL * 100)}%`, background: 'var(--candle)' }} />
+          </div>
+        )}
       </div>
       <div className="row" style={{ marginTop: 12, alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        {busy && state !== 'uploading'
-          ? <button className="btn small line" onClick={() => stopFn.current?.()}>停止</button>
-          : <button className="btn small line" onClick={() => run(false)} disabled={busy}>預覽</button>}
-        {admin && <button className="btn small solid" onClick={() => run(true)} disabled={busy}>{state === 'recording' ? '剪輯中，請勿離開' : state === 'uploading' ? '存檔中' : '產生完整影片'}</button>}
-        <span className="cap">{state === 'loading' ? '準備素材與找臉中' : lineNow >= 0 ? `Line ${lineNow + 1} / 7` : `${clips.length} clips`}</span>
+        {admin && (state === 'recording' || state === 'loading'
+          ? <button className="btn small line" onClick={() => stopFn.current?.()}>取消</button>
+          : <button className="btn small solid" onClick={() => run(true)} disabled={busy}>{state === 'uploading' ? '存檔中' : film ? '重新產生' : '產生完整影片'}</button>)}
+        {!admin && <button className="btn small line" onClick={() => busy ? stopFn.current?.() : run(false)}>{busy ? '停止' : '播放'}</button>}
+        <span className="cap">{state === 'loading' ? '準備素材與找臉中' : rendering ? `剪輯中 ${Math.floor(elapsed)} / ${Math.round(TOTAL)} 秒` : `${clips.length} clips`}</span>
       </div>
       {msg && <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>{msg}</p>}
-      {admin && film && <p style={{ fontSize: 12, margin: '8px 0 0' }}><a href={film} target="_blank" rel="noreferrer" style={{ color: 'var(--t1, #fbefdf)', textDecoration: 'underline' }}>開啟最新一支完整影片</a></p>}
     </div>
   );
 }
