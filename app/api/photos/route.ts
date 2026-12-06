@@ -1,5 +1,5 @@
 import { ok, bad, body } from '@/lib/http';
-import { rest, signedUpload } from '@/lib/db';
+import { rest, signedUpload, removeObjects, enc } from '@/lib/db';
 import { me } from '@/lib/state';
 import { cameraState, ROLL } from '@/lib/camera';
 export const runtime = 'nodejs';
@@ -34,4 +34,17 @@ export async function POST(req: Request) {
     }
   }
   return bad('太快了，再按一次', 409);
+}
+
+/** 測試模式：重裝底片（只清自己的測試照片） */
+export async function DELETE() {
+  const p = await me();
+  if (!p || p.kind !== 'player') return bad('只有交換者有相機', 403);
+  const c = await cameraState(p);
+  if (!c.test) return bad('只有測試模式可以重裝底片', 403);
+  const q = `xmas_photos?participant_id=eq.${enc(p.id)}&is_test=eq.true`;
+  const rows = await rest<{ storage_path: string }[]>(`${q}&select=storage_path`);
+  await removeObjects(rows.map(r => r.storage_path));
+  await rest(q, { method: 'DELETE' });
+  return ok(await cameraState(p));
 }

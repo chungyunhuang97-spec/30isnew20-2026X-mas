@@ -21,7 +21,7 @@ export async function cameraState(p: Participant | null) {
   const eventDay = t.date >= EVENT_DATE;
   const test = !!s.sim_date;
   const base = { eventDay, test, roll: ROLL, phase: null as Phase | null, checkedIn: false, visible: false, canShoot: false, developed: false, used: 0, left: ROLL };
-  if (!p || p.kind !== 'player' || !eventDay) return base;
+  if (!p || p.kind !== 'player' || (!eventDay && !test)) return base;
   const [live, seat, shots] = await Promise.all([
     getLive(),
     rest<{ checked_in_at: string | null }[]>(`xmas_seats?participant_id=eq.${enc(p.id)}&select=checked_in_at`),
@@ -30,6 +30,8 @@ export async function cameraState(p: Participant | null) {
   const checkedIn = !!seat[0]?.checked_in_at;
   const used = shots.length;
   const open = SHOOT_PHASES.includes(live.phase);
+  // 測試模式（後台開了模擬日期）：不用報到、不看當晚流程，隨時能拍，拍完馬上看成像
+  if (test) return { ...base, phase: live.phase, checkedIn, used, left: Math.max(0, ROLL - used), visible: true, canShoot: used < ROLL, developed: false };
   return {
     ...base, phase: live.phase, checkedIn, used, left: Math.max(0, ROLL - used),
     visible: checkedIn && (open || live.phase === 'done'),
