@@ -7,6 +7,7 @@ import { useLive, useCountdown } from '@/components/useLive';
 import type { LiveState } from '@/lib/live';
 
 const FeeEnvelope3D = dynamic(() => import('@/components/FeeEnvelope3D'), { ssr: false });
+const kw = (k: string[]) => k.filter(Boolean).map(x => `#${x}`).join(' ') || '（沒填關鍵字）';
 const STEP = 50;
 const pad = (n: number | null | undefined) => (n ? String(n).padStart(2, '0') : '--');
 const wan = (n: number | null | undefined) => (n == null ? '--' : n.toLocaleString('en-US'));
@@ -120,7 +121,7 @@ function Roster({ s, mode }: { s: LiveState; mode: 'checkin' | 'gift' }) {
           <div key={r.id} className="row" style={{ padding: '11px 0', borderBottom: '1px solid var(--hair)', alignItems: 'center' }}>
             <span style={{ fontSize: 15, color: on ? 'var(--t1)' : 'var(--t3)' }}>{r.name}</span>
             <span className="cap" style={{ color: on ? 'var(--candle)' : 'var(--t3)' }}>
-              {mode === 'checkin' ? (on ? 'Here' : 'On the way') : (on ? `Lot ${pad(r.giftNo)}` : '—')}
+              {mode === 'checkin' ? (on ? 'Here' : 'On the way') : (on ? r.giftKws : '—')}
             </span>
           </div>
         );
@@ -213,7 +214,7 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
   if (kind === 'guest') block = 'guest';
   else if (!me?.fee && me?.fee !== 0) block = '你沒有入座';
   else if (lot.isMine) block = '這是你準備的禮物';
-  else if (me?.gift) block = `你已得標 Lot ${pad(me.gift.no)}`;
+  else if (me?.gift) block = `你已經標到 ${kw(me.gift.card.kws)} 的禮物`;
   else if (top?.mine) block = '你目前出價最高';
   else if (fee < minBid) block = '片酬不夠這一件';
 
@@ -229,8 +230,9 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
     <div className="wrap" style={{ paddingBottom: kind === 'player' ? 210 : 40 }}>
       <div className="row" style={{ marginTop: 22, alignItems: 'flex-end' }}>
         <div>
-          <span className="cap" style={{ color: lot.round > 1 ? 'var(--candle)' : undefined }}>{lot.round > 1 ? 'Lot · Second call' : 'Lot'}</span>
-          <div className="thin" style={{ fontSize: 64 }}>{pad(lot.no)}</div>
+          <span className="cap" style={{ color: lot.round > 1 ? 'var(--candle)' : undefined }}>{lot.round > 1 ? 'Second call' : 'Now bidding'}</span>
+          {lot.round > 1 ? <div className="it" style={{ fontSize: 58, color: 'var(--candle)', lineHeight: 1.1 }}>Encore</div>
+            : <div className="thin" style={{ fontSize: 64 }}>{pad(lot.no)}<span style={{ fontSize: 20, color: 'var(--t3)', marginLeft: 6 }}>/ {pad(s.totalLots)}</span></div>}
         </div>
         <div style={{ textAlign: 'right' }}>
           <span className="cap">{lot.state === 'open' ? (lot.extended ? `Extended ×${lot.extended}` : 'Closing in') : 'Closed'}</span>
@@ -243,7 +245,7 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
         <div style={{ position: 'absolute', inset: 0, background: urgent ? 'var(--candle)' : 'var(--t2)', transformOrigin: 'left', transform: `scaleX(${lot.state === 'open' ? Math.min(1, left / 30000) : 0})`, transition: 'transform .2s linear' }} />
       </div>
 
-      <div style={{ margin: '10px -6px 0' }}><GiftCard kws={lot.card.kws} line={lot.card.line} no={lot.no} /></div>
+      <div style={{ margin: '10px -6px 0' }}><GiftCard kws={lot.card.kws} line={lot.card.line} /></div>
 
       {me?.peek && (
         <div className="rise" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid var(--hair)' }}>
@@ -300,7 +302,7 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
         <span className="cap">Peek card</span>
         <h2 className="disp" style={{ fontSize: 28, margin: '8px 0 6px' }}>Use it <span className="it brick">now?</span></h2>
         <p style={{ fontSize: 15, margin: '0 0 6px' }}>使用偷看卡</p>
-        <p className="muted" style={{ fontSize: 13, margin: 0 }}>用了會看到 Lot {pad(lot.no)} 沒公開的第四個關鍵字，只有你看得到。整場只能用一次，這件結標後就看不到了。</p>
+        <p className="muted" style={{ fontSize: 13, margin: 0 }}>用了會看到 {kw(lot.card.kws)} 這份禮物沒公開的第四個關鍵字，只有你看得到。整場只能用一次，這件結標後就看不到了。</p>
         <div style={{ display: 'flex', gap: 10, marginTop: 22 }}>
           <button className="btn line" onClick={() => setPeekOpen(false)}>先不要</button>
           <button className="btn solid" onClick={async () => { setPeekOpen(false); await act('/api/live/peek'); }}>使用</button>
@@ -328,10 +330,9 @@ function Hammer({ r }: { r: NonNullable<LiveState['lastResult']> }) {
 function Results({ s }: { s: LiveState }) {
   return (
     <div style={{ marginTop: 34 }}>
-      <div className="row"><span className="cap">Lots so far</span><span className="cap">{s.pendingCount + (s.rerunCount || 0)} to go</span></div>
+      <div className="row"><span className="cap">Gifts so far</span><span className="cap">{s.pendingCount + (s.rerunCount || 0)} to go</span></div>
       {s.results.map(r => (
         <div key={r.no} className="row" style={{ padding: '10px 0', borderBottom: '1px solid var(--hair)', fontSize: 13 }}>
-          <span style={{ fontFamily: 'var(--en)', color: 'var(--t3)', width: 34 }}>{pad(r.no)}</span>
           <span className="muted" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.card.kws.filter(Boolean).map(k => `#${k}`).join(' ')}</span>
           <span>{r.status === 'sold' ? `${r.winner} · ${wan(r.price)}` : r.status === 'assigned' ? `${r.winner} · 補位` : r.round > 1 ? '再流標' : '流標，稍後再拍'}</span>
         </div>
@@ -346,7 +347,7 @@ function MyGift({ s }: { s: LiveState }) {
   return (
     <div style={{ marginTop: 18 }}>
       <div className="row"><span className="cap">Your gift</span><span className="cap">{g.price ? `${wan(g.price)} 萬` : '補位'}</span></div>
-      <div style={{ margin: '0 -6px' }}><GiftCard kws={g.card.kws} line={g.card.line} no={g.no} owner={g.from ? `來自 ${g.from}` : '主人不公開'} /></div>
+      <div style={{ margin: '0 -6px' }}><GiftCard kws={g.card.kws} line={g.card.line} owner={g.from ? `來自 ${g.from}` : '主人不公開'} /></div>
     </div>
   );
 }
@@ -417,7 +418,7 @@ function Endgame({ s, kind, act, now }: P & { act: Act; now: () => number }) {
             {e.targets.map(t => (
               <button key={t.id} onClick={() => setPick(t.id)} className="row"
                 style={{ width: '100%', padding: '14px 0', background: 'transparent', border: 0, borderBottom: '1px solid var(--hair)', textAlign: 'left', cursor: 'pointer', alignItems: 'center' }}>
-                <span style={{ fontSize: 16 }}>{t.name}</span><span className="cap">手上是 Lot {pad(t.giftNo)}</span>
+                <span style={{ fontSize: 16 }}>{t.name}</span><span className="muted" style={{ fontSize: 12, textAlign: 'right', flex: 1, marginLeft: 12 }}>手上是 {t.giftKws} 的禮物</span>
               </button>
             ))}
           </div>
@@ -425,7 +426,7 @@ function Endgame({ s, kind, act, now }: P & { act: Act; now: () => number }) {
         </>) : (<>
           <span className="cap">Swap card</span>
           <h2 className="disp" style={{ fontSize: 28, margin: '8px 0 6px' }}>Swap <span className="it brick">with</span> <span className="zhname">{target.name}</span></h2>
-          <p className="muted" style={{ fontSize: 13, margin: 0 }}>你的禮物會換成 Lot {pad(target.giftNo)}，{target.name} 拿走你手上的。按下去就換，不能反悔，全場都會看到。</p>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>你會拿到 {target.giftKws} 的禮物，{target.name} 拿走你手上的。按下去就換，不能反悔，全場都會看到。</p>
           <div style={{ display: 'flex', gap: 10, marginTop: 22 }}>
             <button className="btn line" onClick={() => setPick(null)}>換別人</button>
             <button className="btn solid" onClick={async () => { const id = pick; setAsk(false); setPick(null); await act('/api/live/swap', { action: 'use', target: id }, '交換完成'); }}>確定交換</button>
@@ -437,8 +438,8 @@ function Endgame({ s, kind, act, now }: P & { act: Act; now: () => number }) {
         <span className="cap" style={{ color: 'var(--candle)' }}>Swap card</span>
         <h2 className="disp" style={{ fontSize: 30, margin: '8px 0 6px' }}>Plot <span className="it brick">twist.</span></h2>
         <p style={{ fontSize: 15, margin: 0 }}>{sw?.from} 用換物卡換走了你的禮物。</p>
-        <p className="muted" style={{ fontSize: 13, margin: '6px 0 0' }}>你現在拿到的是 Lot {pad(s.me?.gift?.no)}。</p>
-        {s.me?.gift && <div style={{ margin: '6px -6px 0' }}><GiftCard kws={s.me.gift.card.kws} line={s.me.gift.card.line} no={s.me.gift.no} /></div>}
+        <p className="muted" style={{ fontSize: 13, margin: '6px 0 0' }}>你現在拿到的是 {kw(s.me?.gift?.card.kws || [])} 的禮物。</p>
+        {s.me?.gift && <div style={{ margin: '6px -6px 0' }}><GiftCard kws={s.me.gift.card.kws} line={s.me.gift.card.line} /></div>}
         <button className="btn solid" style={{ marginTop: 6 }} onClick={() => setHit(false)}>好</button>
       </Sheet>
     </div>
@@ -454,7 +455,7 @@ function Unwrap({ s }: { s: LiveState }) {
       <div style={{ marginTop: 30 }}>
         {(s.unwrap || []).map(u => (
           <div key={u.no ?? u.from} className="rise" style={{ padding: '18px 0', borderTop: '1px solid var(--hair)', textAlign: 'center' }}>
-            <span className="cap">Lot {pad(u.no)}</span>
+            <span className="cap">Gift</span>
             <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{[...u.card.kws, u.kw4].filter(Boolean).map(k => `#${k}`).join('  ')}</div>
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: 14, marginTop: 10 }}>
               <span style={{ fontSize: 13, color: 'var(--t3)' }}>Gift by</span><span className="zhname" style={{ fontSize: 20 }}>{u.from}</span>

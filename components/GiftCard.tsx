@@ -18,7 +18,7 @@ export default function GiftCard({ kws, line, owner = "主人不公開", no }: {
       }}>
         <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'linear-gradient(115deg,rgba(255,255,255,0) 30%,rgba(255,255,255,.07) 45%,rgba(255,255,255,0) 60%)', pointerEvents: 'none' }} />
         <div className="row">
-          <span className="cap" style={{ color: 'rgba(251,239,223,.6)' }}>Lot No.{no ? String(no).padStart(2, "0") : "??"}</span>
+          <span className="cap" style={{ color: 'rgba(251,239,223,.6)' }}>Premiere gift</span>
           <span style={{ fontFamily: 'var(--en)', fontWeight: 700, fontSize: 11, letterSpacing: '-.01em', color: 'rgba(251,239,223,.75)' }}>30 is the <span className="it" style={{ fontWeight: 400 }}>NEW 20</span></span>
         </div>
         <div style={{ marginTop: 'auto', display: 'flex', flexWrap: 'wrap', gap: '2px 14px' }}>

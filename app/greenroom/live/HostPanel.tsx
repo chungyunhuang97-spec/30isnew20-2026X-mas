@@ -72,7 +72,7 @@ export default function HostPanel() {
             <span style={{ flex: 1, color: r.checkedIn ? 'var(--t1)' : 'var(--t3)' }}>{r.name}</span>
             {r.fee != null && <span className="faint" style={{ fontFamily: 'var(--en)', fontSize: 12 }}>{wan(r.fee)}</span>}
             {r.prop && <span className="cap" style={{ color: r.prop === 'swap' ? 'var(--candle)' : 'var(--t3)' }}>{r.prop}</span>}
-            {r.hasGift && <span className="cap">Lot {pad(r.giftNo)}</span>}
+            {r.hasGift && <span className="faint" style={{ fontSize: 12 }}>{r.giftKws}</span>}
             {s.phase === 'checkin' && (r.checkedIn
               ? <button className="btn small ghost" onClick={() => act('uncheck', { pid: r.id })}>取消</button>
               : <button className="btn small line" onClick={() => act('checkin-for', { pid: r.id })}>代報到</button>)}
@@ -110,7 +110,7 @@ function Controls({ s, act, busy }: { s: LiveState; act: (a: string, e?: object)
         <p className="muted" style={{ fontSize: 12, margin: 0 }}>大家正在看自己的片酬。準備好就開第一件，第一件隨機。</p>
         <B a="open" solid>開出第一件禮物</B>
       </>}
-      {lot?.owner && s.phase === 'auction' && <p className="faint" style={{ fontSize: 12, margin: 0 }}>Lot {pad(lot.no)} 是 {lot.owner} 準備的（只在控制欄顯示）</p>}
+      {lot?.owner && s.phase === 'auction' && <p className="faint" style={{ fontSize: 12, margin: 0 }}>這件是 {lot.owner} 準備的（只在控制欄顯示）</p>}
       {s.phase === 'auction' && lot?.state === 'open' && <>
         <B a="add-time" extra={{ seconds: 10 }}>加 10 秒</B>
         <B a="close-now">立刻結標</B>
@@ -142,12 +142,12 @@ function Stage({ s, now }: { s: LiveState; now: () => number }) {
     return (
       <div>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 'clamp(16px,3vw,40px)', alignItems: 'end', marginTop: 18 }}>
-          <div><span className="cap" style={{ color: lot.round > 1 ? 'var(--candle)' : undefined }}>{lot.round > 1 ? 'Lot · Second call' : 'Lot'}</span><div className="thin" style={big}>{pad(lot.no)}</div></div>
+          <div><span className="cap" style={{ color: lot.round > 1 ? 'var(--candle)' : undefined }}>{lot.round > 1 ? 'Second call' : 'Now bidding'}</span>{lot.round > 1 ? <div className="it" style={{ ...big, fontSize: 'clamp(70px,11vw,150px)', color: 'var(--candle)' }}>Encore</div> : <div className="thin" style={big}>{pad(lot.no)}<span style={{ fontSize: '.25em', color: 'var(--t3)', marginLeft: 8 }}>/ {pad(s.totalLots)}</span></div>}</div>
           <div style={{ textAlign: 'right' }}><span className="cap">{lot.state === 'open' ? (lot.extended ? `Extended ×${lot.extended}` : 'Closing in') : 'Closed'}</span>
             <div className="thin" style={{ ...big, color: lot.state === 'open' && secs <= 5 ? 'var(--candle)' : 'var(--cream)' }}>{lot.state === 'open' ? String(secs).padStart(2, '0') : '00'}</div></div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 'clamp(16px,3vw,40px)', marginTop: 12 }}>
-          <div><GiftCard kws={lot.card.kws} line={lot.card.line} no={lot.no} /></div>
+          <div><GiftCard kws={lot.card.kws} line={lot.card.line} /></div>
           <div>
             {lot.state === 'closed' && s.lastResult ? (<>
               <span className="cap" style={{ color: s.lastResult.sold ? 'var(--candle)' : 'var(--t3)' }}>{s.lastResult.sold ? 'Sold' : 'Passed'}</span>
@@ -177,9 +177,9 @@ function Stage({ s, now }: { s: LiveState; now: () => number }) {
         <span className="cap" style={{ color: 'var(--candle)' }}>Swap card played · {String(secs).padStart(2, '0')}</span>
         <h1 className="disp" style={{ fontSize: 'clamp(64px,10vw,140px)', margin: '14px 0 0' }}>Plot <span className="it brick">twist.</span></h1>
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 'clamp(18px,4vw,56px)', marginTop: 30 }}>
-          <div><div className="zhname" style={{ fontSize: 'clamp(34px,5vw,64px)' }}>{sw.from}</div><span className="cap">now holds Lot {pad(sw.fromNo)}</span></div>
+          <div><div className="zhname" style={{ fontSize: 'clamp(34px,5vw,64px)' }}>{sw.from}</div><div className="muted" style={{ fontSize: 15, marginTop: 6 }}>拿到 {sw.fromKws}</div></div>
           <span className="it" style={{ fontSize: 'clamp(40px,6vw,80px)', color: 'var(--candle)' }}>swaps</span>
-          <div><div className="zhname" style={{ fontSize: 'clamp(34px,5vw,64px)' }}>{sw.to}</div><span className="cap">now holds Lot {pad(sw.toNo)}</span></div>
+          <div><div className="zhname" style={{ fontSize: 'clamp(34px,5vw,64px)' }}>{sw.to}</div><div className="muted" style={{ fontSize: 15, marginTop: 6 }}>拿到 {sw.toKws}</div></div>
         </div>
         <p className="muted" style={{ fontSize: 15, marginTop: 26 }}>{sw.from} 用換物卡換走了 {sw.to} 的禮物，不能拒絕。</p>
         <style>{`@keyframes swapIn{0%{opacity:0;transform:scale(.9);filter:blur(8px)}60%{opacity:1;filter:none}100%{transform:none}}`}</style>
@@ -201,7 +201,6 @@ function Stage({ s, now }: { s: LiveState; now: () => number }) {
         {s.phase === 'settled' ? <ResultList s={s} /> : <div style={{ marginTop: 24 }}>
           {(s.unwrap || []).map(u => (
             <div key={u.no ?? u.from} className="row" style={{ padding: '14px 0', borderTop: '1px solid var(--hair)', alignItems: 'baseline' }}>
-              <span style={{ fontFamily: 'var(--en)', color: 'var(--t3)', width: 40 }}>{pad(u.no)}</span>
               <span style={{ flex: 1 }}>{u.from} <span className="faint">to</span> {u.to}</span>
               <span className="faint" style={{ fontFamily: 'var(--en)' }}>{u.price ? wan(u.price) : '補位'}</span>
             </div>
@@ -230,10 +229,9 @@ function ResultList({ s }: { s: LiveState }) {
   if (!s.results.length) return null;
   return (
     <div style={{ marginTop: 30 }}>
-      <div className="row"><span className="cap">Lots so far</span><span className="cap">{s.pendingCount} to go</span></div>
+      <div className="row"><span className="cap">Gifts so far</span><span className="cap">{s.pendingCount} to go</span></div>
       {s.results.map(r => (
         <div key={r.no} className="row" style={{ padding: '9px 0', borderBottom: '1px solid var(--hair)', fontSize: 14 }}>
-          <span style={{ fontFamily: 'var(--en)', color: 'var(--t3)', width: 34 }}>{pad(r.no)}</span>
           <span className="muted" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.card.kws.filter(Boolean).map(k => `#${k}`).join(' ')}</span>
           <span>{r.status === 'sold' ? `${r.winner} · ${wan(r.price)}` : r.status === 'assigned' ? `${r.winner} · 補位` : r.round > 1 ? '再流標' : '流標，稍後再拍'}</span>
         </div>

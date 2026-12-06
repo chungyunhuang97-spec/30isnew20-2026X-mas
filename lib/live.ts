@@ -198,6 +198,8 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
     return { kws: [c?.kw1 || '', c?.kw2 || '', c?.kw3 || ''], line: c?.line || '' };
   };
   const lotNoOf = (owner: string | null) => lots.find(l => l.owner_id === owner)?.lot_no ?? null;
+  /** 玩家看到的禮物代稱：小卡公開的三個關鍵字 */
+  const kwsOf = (owner: string | null | undefined) => owner ? cardOf(owner).kws.filter(Boolean).map(k => `#${k}`).join(' ') || '（沒填關鍵字）' : '';
 
   let lot = null;
   if (live.lot_owner && (live.phase === 'auction' || live.phase === 'draw')) {
@@ -240,7 +242,7 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
     return {
       id: p.id, name: p.name, avatar: p.avatar_url,
       checkedIn: !!s?.checked_in_at, seated: s?.fee != null,
-      hasGift: !!s?.gift_owner, giftNo: s?.gift_owner ? lotNoOf(s.gift_owner) : null,
+      hasGift: !!s?.gift_owner, giftNo: s?.gift_owner ? lotNoOf(s.gift_owner) : null, giftKws: kwsOf(s?.gift_owner),
       fee: admin ? s?.fee ?? null : null, prop: admin ? s?.prop ?? null : null,
     };
   });
@@ -260,10 +262,10 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
       endsAt: live.endgame_ends_at,
       holderIsMe: !!holder && holder.participant_id === viewer.id,
       holderUsed: !!holder?.prop_used_at,
-      swap: sw ? { from: nameOf(sw.from), to: nameOf(sw.to), state: sw.state, at: sw.at, toMe: sw.to === viewer.id, fromMe: sw.from === viewer.id, fromNo: lotNoOf(seatOf(sw.from)?.gift_owner ?? null), toNo: lotNoOf(seatOf(sw.to)?.gift_owner ?? null) } : null,
+      swap: sw ? { from: nameOf(sw.from), to: nameOf(sw.to), state: sw.state, at: sw.at, toMe: sw.to === viewer.id, fromMe: sw.from === viewer.id, fromNo: lotNoOf(seatOf(sw.from)?.gift_owner ?? null), toNo: lotNoOf(seatOf(sw.to)?.gift_owner ?? null), fromKws: kwsOf(seatOf(sw.from)?.gift_owner), toKws: kwsOf(seatOf(sw.to)?.gift_owner) } : null,
       targets: holder && holder.participant_id === viewer.id
         ? seats.filter(s => s.gift_owner && !swapAllowed(seats, holder.participant_id, s.participant_id))
-          .map(s => ({ id: s.participant_id, name: nameOf(s.participant_id), giftNo: lotNoOf(s.gift_owner) }))
+          .map(s => ({ id: s.participant_id, name: nameOf(s.participant_id), giftNo: lotNoOf(s.gift_owner), giftKws: kwsOf(s.gift_owner) }))
         : [],
       holder: admin ? nameOf(holder?.participant_id) : null,
     };
@@ -278,7 +280,7 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
 
   return {
     serverNow: Date.now(), version: live.version, phase: live.phase,
-    lot, me, roster, results, pendingCount, rerunCount, endgame, unwrap,
+    lot, me, roster, results, pendingCount, rerunCount, totalLots: lots.length, endgame, unwrap,
     lastResult: live.lot_state === 'closed' && live.last_result
       ? { no: live.last_result.lot_no, sold: live.last_result.sold, winner: nameOf(live.last_result.winner), price: live.last_result.price ?? null, winnerIsMe: live.last_result.winner === viewer.id }
       : null,
