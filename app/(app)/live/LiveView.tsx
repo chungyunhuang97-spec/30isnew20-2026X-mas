@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import FeeEnvelope from '@/components/FeeEnvelope';
 import GiftCard from '@/components/GiftCard';
 import Sheet from '@/components/Sheet';
 import { useLive, useCountdown } from '@/components/useLive';
@@ -145,7 +146,8 @@ function Draw({ s, kind }: P) {
   const me = s.me;
   const key = `xmas-fee-seen-${me?.id}-${me?.baseFee}`;
   const [shown, setShown] = useState(false);
-  useEffect(() => { try { setShown(localStorage.getItem(key) === '1'); } catch { /* ignore */ } }, [key]);
+  const [seenInit, setSeenInit] = useState(false);
+  useEffect(() => { try { const v = localStorage.getItem(key) === '1'; setShown(v); setSeenInit(v); } catch { /* ignore */ } }, [key]);
   const reveal = () => { setShown(true); try { localStorage.setItem(key, '1'); } catch { /* ignore */ } };
 
   if (kind === 'guest' || !me?.baseFee) return (
@@ -154,19 +156,7 @@ function Draw({ s, kind }: P) {
   return (
     <div className="wrap">
       <Title en="Your" it="casting fee" sub="片酬只有你自己看得到。每一輪沒得標，片酬再加 100 萬。" />
-      <button onClick={reveal} disabled={shown} aria-label="翻開片酬"
-        style={{ display: 'block', width: '100%', marginTop: 28, padding: '34px 0 26px', background: 'transparent', border: 0, borderTop: '1px solid var(--hair)', borderBottom: '1px solid var(--hair)', cursor: shown ? 'default' : 'pointer', textAlign: 'left' }}>
-        {shown ? (
-          <div className="rise">
-            <div className="thin" style={{ fontSize: 'clamp(84px,28vw,128px)', color: 'var(--cream)' }}>{wan(me.baseFee)}<span style={{ fontSize: 22, fontWeight: 300, marginLeft: 8, letterSpacing: '.1em' }}>萬</span></div>
-          </div>
-        ) : (
-          <div>
-            <div className="thin" style={{ fontSize: 'clamp(84px,28vw,128px)', color: 'var(--t3)' }}>? ? ?</div>
-            <div className="cap" style={{ marginTop: 10 }}>Tap to reveal</div>
-          </div>
-        )}
-      </button>
+      <FeeEnvelope fee={me.baseFee} name={s.roster.find(r => r.id === me.id)?.name || ''} seen={seenInit} onReveal={reveal} />
       {shown && <PropCard prop={me.prop} />}
       <p className="faint" style={{ fontSize: 12, marginTop: 22 }}>主辦開出第一件禮物後，畫面會自動切換。</p>
     </div>
