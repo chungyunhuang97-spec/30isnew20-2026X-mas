@@ -50,6 +50,27 @@ export default function AdminDashboard() {
   const [msg, setMsg] = useState('');
   const [view, setView] = useState<Clip | null>(null);
   const [showTest, setShowTest] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  async function seed() {
+    setSeeding(true); setMsg('');
+    try {
+      const r = await fetch('/api/admin/seed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || '失敗');
+      const done: { file: string; path: string }[] = []; let fail = 0;
+      await Promise.all((j.uploads as { file: string; path: string; uploadUrl: string }[]).map(async u => {
+        try {
+          const blob = await (await fetch(`/seed/${u.file}.mp4`)).blob();
+          const up = await fetch(u.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'video/mp4', 'x-upsert': 'true' }, body: blob });
+          if (up.ok) done.push({ file: u.file, path: u.path }); else fail++;
+        } catch { fail++; }
+      }));
+      if (!done.length) throw new Error('影片都沒有上傳成功');
+      const r2 = await fetch('/api/admin/seed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ done }) });
+      const j2 = await r2.json(); if (!r2.ok) throw new Error(j2.error || '寫入失敗');
+      setMsg(`已放入 ${j2.added} 段假影片${fail ? `，${fail} 段失敗` : ''}`); setShowTest(true); await load();
+    } catch (e) { setMsg(e instanceof Error ? e.message : '失敗'); }
+    setSeeding(false); setTimeout(() => setMsg(''), 4000);
+  }
   const load = useCallback(async () => {
     const r = await fetch('/api/admin/data', { cache: 'no-store' });
     if (r.status === 401) { window.location.reload(); return; }
@@ -108,7 +129,7 @@ export default function AdminDashboard() {
           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {!sim && d.clips.some(c => c.is_test) && <button className={`btn small ${showTest ? 'solid' : 'line'}`} onClick={() => setShowTest(!showTest)}>{showTest ? '看測試' : '看正式'}</button>}
             {d.clips.some(c => c.is_test) && <button className="btn small line" onClick={() => confirm('清除所有測試影片？') && post('/api/admin/clip', { clearTest: true }, '已清除')}>清除測試</button>}
-            {players.some(p => p.name.startsWith('測試')) && <button className="btn small line" onClick={async () => { await post('/api/admin/seed', {}, '已放入假影片'); setShowTest(true); }}>放入預覽用假影片</button>}
+            {players.some(p => p.name.startsWith('測試')) && <button className="btn small line" disabled={seeding} onClick={seed}>{seeding ? '放入中' : '放入預覽用假影片'}</button>}
           </span>}>
           <p className="faint" style={{ fontSize: 12, margin: '-4px 0 14px' }}>每一列是一個人，每一欄是一天，第 7 句 12/25 現場全員一起錄。點格子放大播放。{useTest ? '目前顯示測試影片。' : ''}共 {live.length} 段。</p>
           <div style={{ overflowX: 'auto' }}>
