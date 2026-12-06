@@ -199,7 +199,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   return (
     <main className="wrap" style={{ paddingTop: 16, paddingBottom: 'calc(32px + var(--safe-b))' }}>
       <div className="row">
-        <Link href="/home" className="cap" style={{ color: 'var(--t2)', padding: '6px 0' }}>Back</Link>
+        <Link href="/chorus" className="cap" style={{ color: 'var(--t2)', padding: '6px 0' }}>Back</Link>
         <span className="cap">Line {String(lineNo).padStart(2, '0')} · {practice ? 'Practice' : dateLabel}</span>
       </div>
       <div className="row" style={{ margin: '16px 0 14px', alignItems: 'flex-end' }}>

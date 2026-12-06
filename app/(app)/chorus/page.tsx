@@ -1,0 +1,62 @@
+import Link from 'next/link';
+import LogoutLink from '@/components/LogoutLink';
+import ChorusCalendar from '@/components/ChorusCalendar';
+import { rest, enc, signedUrls } from '@/lib/db';
+import MyClips from '@/components/MyClips';
+import FilmSave from '@/components/FilmSave';
+import { SCHEDULE } from '@/lib/config';
+import { LINES } from '@/lib/lyrics';
+import { fmtMD } from '@/lib/time';
+import { redirect } from 'next/navigation';
+import { me, getSettings, today, type Clip } from '@/lib/state';
+
+export const dynamic = 'force-dynamic';
+
+/** 合唱：倒數日曆、今天這句、錄影（從首頁拆出來） */
+export default async function Chorus() {
+  const p = (await me())!;
+  if (p.kind !== 'player') redirect('/home');
+  const s = await getSettings();
+  const t = today(s, p);
+  const clips = await rest<Clip[]>(`xmas_clips?participant_id=eq.${enc(p.id)}&is_test=eq.${t.simulated}&select=line_no,storage_path&order=line_no.asc`);
+  const done = new Set(clips.map(c => c.line_no));
+  const urls = await signedUrls(clips.map(c => c.storage_path));
+  const mine = clips.filter(c => urls[c.storage_path]).map(c => ({ line_no: c.line_no, url: urls[c.storage_path], md: fmtMD(SCHEDULE[c.line_no - 1].date) }));
+  const dayNo = t.date.slice(8);
+  const line = t.line ? LINES[t.line - 1] : null;
+
+  let status: string;
+  if (t.beforeStart) status = `${fmtMD(SCHEDULE[0].date)} 開始，每天唱一句`;
+  else if (t.canRecord && t.line === 7) status = done.has(7) ? '全員合唱已經錄好，想重錄也可以' : '今晚由你的手機錄全員合唱';
+  else if (t.canRecord) status = done.has(t.line!) ? '今天已經交了，想重錄也可以' : '今天換你唱';
+  else if (t.line === 7) status = '最後一句今晚全員一起錄';
+  else status = '倒數合唱已經結束';
+
+  return (
+    <main>
+      <div className="wrap row" style={{ paddingTop: 22, alignItems: 'center' }}>
+        <span className="cap">Chorus · Day {dayNo}{t.simulated ? ' · 模擬' : ''}</span>
+        <LogoutLink />
+      </div>
+      <div className="wrap" style={{ paddingTop: 26 }}>
+        <FilmSave />
+        <h1 className="disp" style={{ fontSize: 34, margin: 0 }}>Light <span className="it brick">the tree</span></h1>
+        <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>12/19 起每天唱一句、錄 3 秒。每錄一天，你的樹就亮起一串燈，6 天全亮；12/25 大家一起錄完最後一句，星星才會亮。</p>
+
+        <ChorusCalendar days={SCHEDULE.map(d => ({ date: d.date, md: fmtMD(d.date), line: d.line, done: done.has(d.line) }))} today={t.date} />
+
+        <div style={{ marginTop: 18 }}>
+          <span className="cap">{line ? `Line ${String(t.line).padStart(2, '0')} · ` : ''}{status}</span>
+          {line && <div style={{ fontFamily: 'var(--en)', fontSize: 19, letterSpacing: '-.005em', marginTop: 6 }}>{line.text}</div>}
+        </div>
+
+        <div style={{ marginTop: 18 }}>
+          {t.canRecord
+            ? <Link className={`btn ${done.has(t.line!) ? 'line' : 'solid'}`} href="/record">{t.line === 7 ? (done.has(7) ? '重錄全員合唱' : '錄全員合唱') : done.has(t.line!) ? '重錄今天這句' : '錄今天的 3 秒'}</Link>
+            : <Link className="btn line" href="/record">先試錄看看</Link>}
+          {mine.length > 0 && <div style={{ marginTop: 10 }}><MyClips clips={mine} /></div>}
+        </div>
+      </div>
+    </main>
+  );
+}
