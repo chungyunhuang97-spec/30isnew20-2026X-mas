@@ -4,6 +4,7 @@ import LogoutLink from '@/components/LogoutLink';
 import ChorusCalendar from '@/components/ChorusCalendar';
 import { rest, enc, signedUrls } from '@/lib/db';
 import MyClips from '@/components/MyClips';
+import FilmSave from '@/components/FilmSave';
 import { SCHEDULE } from '@/lib/config';
 import { LINES } from '@/lib/lyrics';
 import { fmtMD } from '@/lib/time';
@@ -55,6 +56,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
             <span className="cap">Go</span>
           </Link>
         )}
+        <FilmSave />
         <h1 className="disp" style={{ fontSize: 34, margin: 0 }}>Light <span className="it brick">the tree</span></h1>
         <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>12/19 起每天唱一句、錄 3 秒。每錄一天，你的樹就亮起一串燈，6 天全亮；12/25 大家一起錄完最後一句，星星才會亮。</p>
 
