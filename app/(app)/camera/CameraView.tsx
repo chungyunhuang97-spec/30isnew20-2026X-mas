@@ -25,6 +25,9 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   const [whiteout, setWhiteout] = useState(false);
   const [pending, setPending] = useState(0);
   const [note, setNote] = useState('');
+  /** 測試模式：這次拍的照片（只存在這支手機），拍完馬上看 */
+  const [shots, setShots] = useState<string[]>([]);
+  const [view, setView] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const glRef = useRef<FilmGL | null | undefined>(undefined);
@@ -135,6 +138,11 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     setWhiteout(false);
     setBlink(true); setTimeout(() => setBlink(false), 120);
     navigator.vibrate?.(20);
+    if (blob && cam.test) {
+      const url = URL.createObjectURL(blob);
+      setShots(a => [url, ...a]);
+      setTimeout(() => setView(url), 450);
+    }
     if (blob) {
       queue.current.push({ blob, facing, flash, tries: 0 });
       setPending(n => n + 1);
@@ -177,6 +185,17 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     }
   }
 
+  async function reload() {
+    try {
+      const r = await fetch('/api/photos', { method: 'DELETE' });
+      const j = await r.json();
+      if (!r.ok) { setNote(j.error); return; }
+      shots.forEach(u => URL.revokeObjectURL(u));
+      setShots([]); setCam(j); setNote('換好新的一捲了');
+      if (stage !== 'ready') start();
+    } catch { setNote('網路不穩，再按一次'); }
+  }
+
   const left = Math.max(0, cam.left - pending);
   const frameNo = cam.roll - left; // 已拍幾張
   const out = !cam.canShoot && !cam.developed && cam.left <= 0;
@@ -189,7 +208,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
 
       <div className="wrap row" style={{ paddingTop: 16 }}>
         <span className="cap">Premiere night · Camera</span>
-        <span className="cap">{cam.test ? '模擬 · ' : ''}{cam.roll} exp.</span>
+        <span className="cap" style={{ color: cam.test ? 'var(--candle)' : undefined }}>{cam.test ? 'Test · 隨拍隨得' : `${cam.roll} exp.`}</span>
       </div>
 
       {cam.developed ? (
@@ -223,10 +242,34 @@ export default function CameraView({ initial }: { initial: CameraState }) {
               {Array.from({ length: cam.roll }, (_, i) => <i key={i} className={i < frameNo ? 'used' : ''} />)}
             </div>
           </div>
-          <p className="faint" style={{ fontSize: 12, marginTop: 8, lineHeight: 1.8, minHeight: 22 }}>{note || '拍了不能刪、也看不到。今晚結束才沖洗。'}</p>
+          {cam.test ? (
+            <div style={{ marginTop: 10 }}>
+              <div className="row" style={{ alignItems: 'center' }}>
+                <span className="faint" style={{ fontSize: 12 }}>{note || '測試模式，拍完馬上看成像。'}</span>
+                <button className="btn small line" style={{ flex: 'none', marginLeft: 12 }} onClick={reload}>重裝底片</button>
+              </div>
+              {shots.length > 0 && (
+                <div className="test-strip">
+                  {shots.map(u => <button key={u} onClick={() => setView(u)} aria-label="看這張"><img src={u} alt="" /></button>)}
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="faint" style={{ fontSize: 12, marginTop: 8, lineHeight: 1.8, minHeight: 22 }}>{note || '拍了不能刪、也看不到。今晚結束才沖洗。'}</p>
+          )}
         </div>
       )}
 
+      {view && (
+        <div className="test-view" onClick={() => setView(null)} role="dialog" aria-label="成像預覽">
+          <img src={view} alt="剛拍的照片" />
+          <div className="row" style={{ width: '100%', maxWidth: 420, marginTop: 14 }}>
+            <span className="cap">Test print · 1200 × 1800</span>
+            <a href={view} download="test-print.jpg" onClick={e => e.stopPropagation()} className="cap" style={{ color: 'var(--candle)' }}>存下來</a>
+          </div>
+          <button className="btn line" style={{ marginTop: 16, maxWidth: 420 }}>繼續拍</button>
+        </div>
+      )}
       {whiteout && <div aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 95, background: '#fffaf2' }} />}
       <style>{CSS}</style>
     </main>
@@ -286,6 +329,13 @@ const CSS = `
 .shutter span{width:60px;height:60px;border-radius:99px;background:var(--cream);transition:transform .12s,background .2s}
 .shutter:active span{transform:scale(.9)}
 .shutter[disabled]{opacity:.35;cursor:default}
+.test-strip{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding-bottom:4px}
+.test-strip button{all:unset;flex:none;width:48px;height:72px;border-radius:3px;overflow:hidden;cursor:pointer;box-shadow:0 0 0 1px var(--hair)}
+.test-strip img{width:100%;height:100%;object-fit:cover;display:block}
+.test-view{position:fixed;inset:0;z-index:96;background:rgba(8,4,5,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;animation:fadeIn .25s ease-out}
+.test-view img{max-width:100%;max-height:72dvh;border-radius:3px;box-shadow:0 20px 60px rgba(0,0,0,.6);animation:develop 1.2s ease-out}
+@keyframes develop{from{filter:brightness(1.8) saturate(0) blur(4px);opacity:.3}}
+@keyframes fadeIn{from{opacity:0}}
 .counter{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-top:16px;padding-top:12px;border-top:1px solid var(--hair)}
 .sprockets{display:grid;grid-template-columns:repeat(8,10px);gap:6px 6px;padding-bottom:6px}
 .sprockets i{width:10px;height:14px;border-radius:2px;border:1px solid rgba(251,239,223,.4);transition:background .3s,border-color .3s}
