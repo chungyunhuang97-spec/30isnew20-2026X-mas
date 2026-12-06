@@ -10,14 +10,19 @@ export const runtime = 'nodejs';
 export async function GET() {
   if (!(await isAdmin())) return bad('未登入', 401);
   const s = await getSettings();
-  if (!s.film_path) return ok({ url: null });
+  if (!s.film_path) return ok({ url: null, font: s.film_font });
   const u = await signedUrls([s.film_path], 3600 * 6);
-  return ok({ url: u[s.film_path] || null, path: s.film_path });
+  return ok({ url: u[s.film_path] || null, path: s.film_path, font: s.film_font });
 }
 
 export async function POST(req: Request) {
   if (!(await isAdmin())) return bad('未登入', 401);
-  const b = await body<{ mime?: string; path?: string }>(req);
+  const b = await body<{ mime?: string; path?: string; font?: string }>(req);
+  if (b.font) {
+    if (!/^[a-z]{2,16}$/.test(b.font)) return bad('字體不對');
+    await setSetting('film_font', b.font);
+    return ok();
+  }
   if (b.path) {
     if (!/^film\/[\w-]+\.(mp4|webm)$/.test(b.path)) return bad('路徑不對');
     await setSetting('film_path', b.path);
