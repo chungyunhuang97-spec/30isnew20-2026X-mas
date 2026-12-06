@@ -5,6 +5,7 @@ import { SCHEDULE } from '@/lib/config';
 import { LINES } from '@/lib/lyrics';
 import FilmPlayer from '@/components/FilmPlayer';
 import DrivePanel from '@/components/DrivePanel';
+import CameraTile from './CameraTile';
 
 type P = { id: string; kind: 'player' | 'guest'; name: string; line_user_id: string | null; line_name: string | null; avatar_url: string | null; last_seen_at: string | null };
 type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4: string; line: string; updated_at: string };
@@ -256,6 +257,8 @@ export default function AdminDashboard() {
             <button className="btn small line" onClick={() => { const v = prompt('輸入「清空」確認'); if (v === '清空') post('/api/admin/reset', { confirm: v }, '已清空'); }}>清空</button>
           </div>
         </Tile>
+
+        <Tile span={6} en="Camera" zh="底片相機"><CameraTile /></Tile>
       </div>
 
       {view && view.url && (

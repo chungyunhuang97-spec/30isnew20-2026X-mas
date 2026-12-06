@@ -13,6 +13,9 @@ export async function POST(req: Request) {
   const clips = await rest<Clip[]>('xmas_clips?select=storage_path');
   await removeObjects(clips.map(c => c.storage_path));
   await rest('xmas_clips?id=not.is.null', { method: 'DELETE' });
+  const photos = await rest<{ storage_path: string }[]>('xmas_photos?select=storage_path');
+  await removeObjects(photos.map(p => p.storage_path));
+  await rest('xmas_photos?id=not.is.null', { method: 'DELETE' });
   await rest('xmas_cards?participant_id=not.is.null', { method: 'DELETE' });
   await rest('xmas_avatars?participant_id=not.is.null', { method: 'DELETE' });
   await rest('xmas_participants?kind=eq.guest', { method: 'DELETE' });
