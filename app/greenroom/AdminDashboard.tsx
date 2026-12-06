@@ -108,6 +108,7 @@ export default function AdminDashboard() {
           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {!sim && d.clips.some(c => c.is_test) && <button className={`btn small ${showTest ? 'solid' : 'line'}`} onClick={() => setShowTest(!showTest)}>{showTest ? '看測試' : '看正式'}</button>}
             {d.clips.some(c => c.is_test) && <button className="btn small line" onClick={() => confirm('清除所有測試影片？') && post('/api/admin/clip', { clearTest: true }, '已清除')}>清除測試</button>}
+            {players.some(p => p.name.startsWith('測試')) && <button className="btn small line" onClick={async () => { await post('/api/admin/seed', {}, '已放入假影片'); setShowTest(true); }}>放入預覽用假影片</button>}
           </span>}>
           <p className="faint" style={{ fontSize: 12, margin: '-4px 0 14px' }}>每一列是一個人，每一欄是一天，第 7 句 12/25 現場全員一起錄。點格子放大播放。{useTest ? '目前顯示測試影片。' : ''}共 {live.length} 段。</p>
           <div style={{ overflowX: 'auto' }}>
