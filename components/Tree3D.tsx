@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { buildFigure, buildAccessory, figureMaterial, loadFaceTexture, setAccessory, ACCESSORIES, type FigureParts } from '@/lib/figure';
+import { buildFigure, buildAccessory, figureMaterial, loadFaceTexture, setAccessory, swayAccessory, ACCESSORIES, type FigureParts } from '@/lib/figure';
 
 const GLASS_O = 1;
 
@@ -415,6 +415,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
         f.head.rotation.z = (f.mode === 'idle' ? Math.sin(t * .7 + f.seed) * .08 : f.mode === 'act' && f.act === 'wave' ? Math.sin(f.actT * 3) * .15 : 0) - f.tilt.y * .8;
         f.head.scale.set(1 + s * .5, 1 - s * .6, 1 + s * .5);
         f.body.position.y = walking ? Math.abs(Math.sin(f.ph)) * .025 : f.mode === 'idle' ? Math.sin(t * 2 + f.seed) * .004 : 0;
+        swayAccessory(f, t, f.mode === 'held' ? 1.6 + f.fight * 2 : walking ? .8 : .25, f.tilt.x, f.tilt.y + (walking ? Math.sin(f.ph) * .07 : 0));
         f.g.position.set(f.x, f.y, f.z); f.g.rotation.y = f.hd;
       }
       if (held) {

@@ -17,7 +17,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   const sp = await searchParams, celebrate = sp.lit === '1';
   const p = (await me())!;
   const [s, live] = await Promise.all([getSettings(), getLive()]);
-  const t = today(s);
+  const t = today(s, p);
   const isLive = live.phase !== 'pre';
   if (isLive && p.kind === 'guest') redirect('/live');
   const [tree, clips] = await Promise.all([
@@ -29,11 +29,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   const mine = clips.filter(c => urls[c.storage_path]).map(c => ({ line_no: c.line_no, url: urls[c.storage_path], md: fmtMD(SCHEDULE[c.line_no - 1].date) }));
   const dayNo = t.date.slice(8);
   const nextDay = t.line ? SCHEDULE[t.line] : null; // 明天那一句
-  const litHint = !t.line ? '' : t.line >= 6 ? '6 天的燈全亮了。12/25 晚上大家一起錄最後一句，點亮星星。' : `明天 ${fmtMD(nextDay!.date)} 記得回來唱第 ${nextDay!.line} 句。`;
+  const litHint = !t.line ? '' : t.line === 7 ? '全員合唱錄好了，可以到後台產生完整影片。' : t.line >= 6 ? '6 天的燈全亮了。12/25 晚上大家一起錄最後一句，點亮星星。' : `明天 ${fmtMD(nextDay!.date)} 記得回來唱第 ${nextDay!.line} 句。`;
   const line = t.line ? LINES[t.line - 1] : null;
 
   let status: string;
   if (t.beforeStart) status = `${fmtMD(SCHEDULE[0].date)} 開始，每天唱一句`;
+  else if (t.canRecord && t.line === 7) status = done.has(7) ? '全員合唱已經錄好，想重錄也可以' : '今晚由你的手機錄全員合唱';
   else if (t.canRecord) status = done.has(t.line!) ? '今天已經交了，想重錄也可以' : '今天換你唱';
   else if (t.line === 7) status = '最後一句今晚全員一起錄';
   else status = '倒數合唱已經結束';
@@ -66,7 +67,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
 
         <div style={{ marginTop: 18 }}>
           {t.canRecord
-            ? <Link className={`btn ${done.has(t.line!) ? 'line' : 'solid'}`} href="/record">{done.has(t.line!) ? '重錄今天這句' : '錄今天的 3 秒'}</Link>
+            ? <Link className={`btn ${done.has(t.line!) ? 'line' : 'solid'}`} href="/record">{t.line === 7 ? (done.has(7) ? '重錄全員合唱' : '錄全員合唱') : done.has(t.line!) ? '重錄今天這句' : '錄今天的 3 秒'}</Link>
             : <Link className="btn line" href="/record">先試錄看看</Link>}
           {mine.length > 0 && <div style={{ marginTop: 10 }}><MyClips clips={mine} /></div>}
         </div>

@@ -39,12 +39,16 @@ export function cardLocked(s: Settings, now = Date.now()): boolean {
   return now >= Date.parse(s.card_lock_at);
 }
 
-export function today(s: Settings) {
+/** 12/25 第 7 句（全員合唱）只有主辦 Joe 的帳號能錄 */
+export const FINAL_RECORDER = 'Joe';
+export const isFinalRecorder = (p?: { kind: string; name: string } | null) => !!p && p.kind === 'player' && p.name.trim().toLowerCase() === FINAL_RECORDER.toLowerCase();
+
+export function today(s: Settings, p?: { kind: string; name: string } | null) {
   const date = s.sim_date || taipeiDate();
   const line = lineForDate(date);
   return {
     date, line, simulated: !!s.sim_date,
-    canRecord: line !== null && line <= DAILY_LINES,
+    canRecord: line !== null && (line <= DAILY_LINES || (line === 7 && isFinalRecorder(p))),
     daysToEvent: daysBetween(date, EVENT_DATE),
     beforeStart: date < SCHEDULE[0].date,
   };

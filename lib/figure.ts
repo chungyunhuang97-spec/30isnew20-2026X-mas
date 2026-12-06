@@ -136,55 +136,153 @@ function mats() {
   return accMats;
 }
 
-/** 回傳要掛在 head（頭中心為原點）或 body 上的配件 */
+/** 由粗到細的管子：沿曲線，半徑從 r0 收到 r1，尾端加圓頭 */
+function taper(pts: THREE.Vector3[], r0: number, r1: number, seg = 16, rad = 8) {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const g = new THREE.TubeGeometry(curve, seg, 1, rad, false);
+  const pos = g.attributes.position, nrm = g.attributes.normal, c = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let i = 0; i <= seg; i++) {
+    const u = i / seg; curve.getPointAt(u, c); const r = r0 + (r1 - r0) * Math.pow(u, .8);
+    for (let j = 0; j <= rad; j++) { const k = i * (rad + 1) + j; v.fromBufferAttribute(pos, k).sub(c).multiplyScalar(r).add(c); pos.setXYZ(k, v.x, v.y, v.z); }
+  }
+  pos.needsUpdate = true; void nrm; g.computeVertexNormals();
+  const cap = new THREE.SphereGeometry(r1, 8, 6); cap.translate(...curve.getPointAt(1).toArray() as [number, number, number]);
+  return [g, cap] as const;
+}
+
+let knitTex: THREE.CanvasTexture | null = null;
+/** 針織紋：一排排 V 形針目 */
+function knit() {
+  if (knitTex) return knitTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!;
+  x.fillStyle = '#808080'; x.fillRect(0, 0, 128, 128);
+  for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) {
+    const cx = k * 16 + 8, cy = r * 16;
+    for (const side of [-1, 1]) {
+      const g = x.createLinearGradient(cx, cy, cx + side * 7, cy + 14); g.addColorStop(0, '#b8b8b8'); g.addColorStop(1, '#505050');
+      x.fillStyle = g; x.beginPath(); x.ellipse(cx + side * 3.6, cy + 8, 3.4, 7.5, side * -.5, 0, Math.PI * 2); x.fill();
+    }
+  }
+  knitTex = new THREE.CanvasTexture(c); knitTex.wrapS = knitTex.wrapT = THREE.RepeatWrapping;
+  return knitTex;
+}
+function knitMat(color: string, glow: string, rx: number, ry: number) {
+  const m = fuzz(color, glow, .4, .03) as THREE.MeshPhysicalMaterial;
+  m.bumpMap = knit().clone(); m.bumpMap.repeat.set(rx, ry); m.bumpMap.needsUpdate = true; m.bumpScale = .035;
+  return m;
+}
+
+/** 冬青葉：鋸齒邊、中間凹一條葉脈、葉面微彎 */
+function hollyLeaf() {
+  const sh = new THREE.Shape(), L = .06, W = .024, n = 4;
+  sh.moveTo(-L, 0);
+  for (let i = 1; i <= n * 2; i++) { const t = i / (n * 2), x = -L + 2 * L * t, w = Math.sin(t * Math.PI) * W; sh.lineTo(x, i % 2 ? w * 1.35 : w * .7); }
+  for (let i = n * 2 - 1; i >= 1; i--) { const t = i / (n * 2), x = -L + 2 * L * t, w = Math.sin(t * Math.PI) * W; sh.lineTo(x, -(i % 2 ? w * 1.35 : w * .7)); }
+  sh.lineTo(-L, 0);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: .002, bevelEnabled: true, bevelThickness: .002, bevelSize: .0015, bevelSegments: 2, curveSegments: 4 });
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, p.getZ(i) + Math.abs(y) * .35 - (x * x) * 2.2); }
+  g.computeVertexNormals(); return g;
+}
+
+/** 回傳要掛在 head（頭中心為原點）或 body 上的配件。名字是 sway 的子群組會跟著動作晃 */
 export function buildAccessory(kind: string): { head?: THREE.Group; body?: THREE.Group } {
   const M = mats(), R = HEAD_R;
-  const add = (g: THREE.Group, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
+  const add = (g: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
+  const sway = (parent: THREE.Object3D, x: number, y: number, z: number, amp = 1) => { const p = new THREE.Group(); p.name = 'sway'; p.position.set(x, y, z); p.userData.amp = amp; p.userData.base = p.rotation.clone(); parent.add(p); return p; };
   if (kind === 'hat') {
-    const g = new THREE.Group(); g.rotation.set(-.12, 0, .22);
-    const pts: THREE.Vector2[] = []; for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector2(R * .86 * (1 - t) ** 1.15, t * .3)); }
-    add(g, new THREE.LatheGeometry(pts, 32), M.velvet, 0, R * .62, 0);
-    add(g, new THREE.TorusGeometry(R * .86, .05, 20, 48), M.fluff, 0, R * .64, 0, Math.PI / 2);
-    add(g, new THREE.SphereGeometry(.058, 24, 18), M.fluff, 0, R * .62 + .3, 0);
+    const g = new THREE.Group(); g.rotation.set(-.14, 0, .2);
+    const base = R * .64, H1 = .13, H2 = .2;
+    // 下半段：帶布料皺褶的錐
+    const low: THREE.Vector2[] = []; for (let i = 0; i <= 10; i++) { const t = i / 10; low.push(new THREE.Vector2(R * .9 * (1 - t * .55), t * H1)); }
+    const lg = new THREE.LatheGeometry(low, 40);
+    const fold = (geo: THREE.BufferGeometry, k: number) => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), f = 1 + Math.sin(a * 6 + p.getY(i) * 30) * k; p.setX(i, x * f); p.setZ(i, z * f); } geo.computeVertexNormals(); };
+    fold(lg, .035); add(g, lg, M.velvet, 0, base, 0);
+    // 上半段：往後垂、會晃
+    const tip = sway(g, 0, base + H1 - .012, 0, 1.2);
+    const r0 = R * .9 * .47, up: THREE.Vector3[] = [];
+    for (let i = 0; i <= 6; i++) { const t = i / 6; up.push(new THREE.Vector3(Math.sin(t * 1.2) * .02, t * H2 * (1 - t * .35), -t * t * .12)); }
+    const [cone] = taper(up, r0, .012, 20, 24); add(tip, cone, M.velvet, 0, 0, 0);
+    add(tip, new THREE.SphereGeometry(.05, 24, 18), M.fluff, up[6].x, up[6].y - .01, up[6].z - .015).scale.set(1, .95, 1);
+    // 蓬鬆毛邊：一圈大小不一的毛球
+    for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2; add(g, new THREE.SphereGeometry(.036 + (i % 3) * .006, 14, 10), M.fluff, Math.cos(a) * R * .9, base + .008 + Math.sin(i * 2.3) * .006, Math.sin(a) * R * .9); }
     return { head: g };
   }
   if (kind === 'antler') {
     const g = new THREE.Group();
-    const beam = new THREE.CapsuleGeometry(.018, .16, 4, 8), tine = new THREE.CapsuleGeometry(.014, .07, 4, 8);
     for (const s of [-1, 1]) {
-      const a = new THREE.Group(); a.position.set(s * R * .55, R * .78, -.02); a.rotation.z = -s * .45; g.add(a);
-      add(a, beam, M.antler, 0, .09, 0);
-      add(a, tine, M.antler, s * .04, .1, 0, 0, 0, -s * .9);
-      add(a, tine, M.antler, -s * .03, .15, 0, 0, 0, s * .8);
+      const a = new THREE.Group(); a.position.set(s * R * .5, R * .74, -.03); a.rotation.set(-.15, 0, -s * .32); g.add(a);
+      const P = (x: number, y: number, z = 0) => new THREE.Vector3(s * x, y, z);
+      const beam = [P(0, 0), P(.02, .07), P(.05, .13), P(.06, .2)];
+      const [bg, bc] = taper(beam, .022, .011); add(a, bg, M.antler, 0, 0, 0); add(a, bc, M.antler, 0, 0, 0);
+      for (const tn of [[P(.022, .07), P(-.02, .11), P(-.035, .15)], [P(.05, .13), P(.09, .155), P(.11, .19)], [P(.012, .035), P(.05, .05), P(.07, .07)]]) {
+        const [tg, tc] = taper(tn, .012, .006, 10, 6); add(a, tg, M.antler, 0, 0, 0); add(a, tc, M.antler, 0, 0, 0);
+      }
+      add(a, new THREE.SphereGeometry(.026, 12, 10), M.antler, 0, 0, 0).scale.set(1, .6, 1);
     }
     return { head: g };
   }
   if (kind === 'scarf') {
     const g = new THREE.Group();
-    add(g, new THREE.TorusGeometry(.116, .036, 14, 36), M.knit, 0, .315, 0, Math.PI / 2 + .08);
-    const tail = new THREE.CapsuleGeometry(.03, .1, 4, 10);
-    add(g, tail, M.knit, .05, .23, .125, .2, 0, .15).scale.set(1.1, 1, .5);
-    add(g, new THREE.CylinderGeometry(.034, .034, .012, 12), M.knit2, .043, .17, .135, .2, 0, .15);
+    const ring = new THREE.TorusGeometry(.118, .038, 18, 48);
+    add(g, ring, knitMat('#7a1428', '#e26a7e', 10, 1.2), 0, .315, 0, Math.PI / 2 + .08);
+    add(g, new THREE.TorusGeometry(.1, .026, 12, 40), knitMat('#7a1428', '#e26a7e', 8, 1), 0, .292, .006, Math.PI / 2 + .12);
+    // 兩條尾巴：會晃，下端有流蘇
+    const tm = knitMat('#7a1428', '#e26a7e', 1.5, 3), fm = M.knit2;
+    for (const [x, rz, len, amp] of [[.05, .14, .11, 1], [.085, .32, .085, 1.3]] as const) {
+      const pv = sway(g, x, .29, .12, amp); pv.rotation.set(.18, 0, rz); pv.userData.base = pv.rotation.clone();
+      const tail = new THREE.BoxGeometry(.05, len, .014, 2, 6, 1); const p = tail.attributes.position;
+      for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setZ(i, p.getZ(i) + Math.cos(p.getX(i) * 40) * .004 + (y + len / 2) * 0); }
+      tail.computeVertexNormals();
+      add(pv, tail, tm, 0, -len / 2, 0);
+      for (let k = 0; k < 5; k++) add(pv, new THREE.CapsuleGeometry(.0035, .016, 2, 5), fm, -.02 + k * .01, -len - .012, 0);
+      add(pv, new THREE.BoxGeometry(.052, .008, .016), fm, 0, -len + .006, 0);
+    }
     return { body: g };
   }
   if (kind === 'bell') {
     const g = new THREE.Group();
-    add(g, new THREE.TorusGeometry(.112, .012, 8, 36), M.ribbon, 0, .32, 0, Math.PI / 2);
-    const pts = [[0, 0], [.03, .002], [.036, .012], [.03, .03], [.02, .045], [0, .05]].map(([x, y]) => new THREE.Vector2(x, y));
-    add(g, new THREE.LatheGeometry(pts, 20), M.gold, 0, .255, .118);
-    add(g, new THREE.SphereGeometry(.009, 8, 6), M.gold, 0, .256, .118);
+    add(g, new THREE.TorusGeometry(.112, .012, 10, 40), M.ribbon, 0, .32, 0, Math.PI / 2);
+    // 絨布蝴蝶結
+    const bow = new THREE.Group(); bow.position.set(0, .3, .118); bow.scale.setScalar(1.25); g.add(bow);
+    for (const sd of [-1, 1]) {
+      add(bow, new THREE.TorusGeometry(.02, .009, 10, 20), M.ribbon, sd * .022, .004, 0, 0, sd * .5, 0).scale.set(1.2, .85, .6);
+      add(bow, new THREE.BoxGeometry(.012, .035, .006), M.ribbon, sd * .012, -.022, .002, 0, 0, sd * .35);
+    }
+    add(bow, new THREE.SphereGeometry(.011, 12, 10), M.ribbon, 0, 0, .004);
+    // 鈴鐺掛在蝴蝶結下，會晃
+    const pv = sway(bow, 0, -.008, .006, 1.4);
+    const pts = [[0, 0], [.028, .002], [.034, .012], [.03, .028], [.021, .042], [.008, .048], [0, .049]].map(([x, y]) => new THREE.Vector2(x, y));
+    const bell = add(pv, new THREE.LatheGeometry(pts, 28), M.gold, 0, -.058, 0);
+    add(bell, new THREE.TorusGeometry(.031, .003, 6, 28), M.gold, 0, .004, 0, Math.PI / 2);
+    add(bell, new THREE.SphereGeometry(.008, 10, 8), M.gold, 0, -.002, 0);
+    add(pv, new THREE.TorusGeometry(.006, .002, 6, 12), M.gold, 0, -.008, 0);
     return { body: g };
   }
   if (kind === 'holly') {
-    const g = new THREE.Group(); g.position.set(R * .55, R * .82, R * .28); g.rotation.set(.3, .4, -.5);
-    const leaf = new THREE.SphereGeometry(1, 12, 8);
-    add(g, leaf, M.leaf, -.035, 0, 0, 0, 0, .5).scale.set(.05, .02, .008);
-    add(g, leaf, M.leaf, .035, 0, 0, 0, 0, -.5).scale.set(.05, .02, .008);
-    const berry = new THREE.SphereGeometry(.016, 12, 8);
-    add(g, berry, M.berry, 0, .012, .01); add(g, berry, M.berry, -.014, -.008, .012); add(g, berry, M.berry, .014, -.006, .012);
+    const g = new THREE.Group(); g.position.set(R * .55, R * .82, R * .28); g.rotation.set(.3, .4, -.5); g.scale.setScalar(1.35);
+    const leaf = hollyLeaf();
+    add(g, leaf, M.leaf, -.045, -.004, 0, 0, 0, .45);
+    add(g, leaf, M.leaf, .045, -.004, 0, 0, Math.PI, -.45);
+    add(g, leaf, M.leaf, 0, .02, -.01, -.4, 0, Math.PI / 2).scale.setScalar(.8);
+    const berry = new THREE.SphereGeometry(.017, 16, 12);
+    add(g, berry, M.berry, 0, .012, .014); add(g, berry, M.berry, -.016, -.006, .016); add(g, berry, M.berry, .016, -.004, .016);
     return { head: g };
   }
   return {};
+}
+
+/** 配件跟著動作晃：走路小晃、被抓起來大晃（Tree3D 每格呼叫） */
+export function swayAccessory(parts: FigureParts, t: number, energy: number, tiltX: number, tiltZ: number) {
+  for (const o of [parts.head, parts.body]) {
+    const acc = o.getObjectByName('acc'); if (!acc) continue;
+    acc.traverse(n => {
+      if (n.name !== 'sway') return;
+      const b = n.userData.base as THREE.Euler, a = (n.userData.amp as number) || 1;
+      n.rotation.x = b.x - tiltX * 1.6 * a + Math.sin(t * 5.3 + a) * .06 * energy * a;
+      n.rotation.z = b.z - tiltZ * 1.8 * a + Math.sin(t * 4.1 + a * 2) * .1 * energy * a;
+    });
+  }
 }
 
 /** 換配件：先拿掉舊的再掛新的 */

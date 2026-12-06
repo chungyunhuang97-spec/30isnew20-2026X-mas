@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   if (!p) return bad('請先登入', 401);
   const { lineNo, path, mime, offset } = await body<{ lineNo?: number; path?: string; mime?: string; offset?: number }>(req);
   const s = await getSettings();
-  const t = today(s);
+  const t = today(s, p);
   if (!t.canRecord || t.line !== lineNo) return bad('今天不是錄這一句的日子');
   const prefix = `${t.simulated ? 'test/' : ''}${p.id}/${lineNo}-`;
   if (!path || !path.startsWith(prefix)) return bad('路徑不正確');
