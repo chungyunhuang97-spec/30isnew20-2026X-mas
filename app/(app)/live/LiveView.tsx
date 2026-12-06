@@ -145,7 +145,10 @@ function Checkin({ s, kind, act }: P & { act: Act }) {
 
 function Draw({ s, kind }: P) {
   const me = s.me;
-  const key = `xmas-fee-seen-${me?.id}-${me?.baseFee}`;
+  const key = `xmas-fee-seen3-${me?.id}-${me?.baseFee}`;
+  const pkey = `xmas-prop-seen3-${me?.id}-${me?.prop}`;
+  const [propSeen, setPropSeen] = useState(false);
+  useEffect(() => { try { setPropSeen(localStorage.getItem(pkey) === '1'); } catch { /* ignore */ } }, [pkey]);
   const [shown, setShown] = useState(false);
   const [seenInit, setSeenInit] = useState(false);
   useEffect(() => { try { const v = localStorage.getItem(key) === '1'; setShown(v); setSeenInit(v); } catch { /* ignore */ } }, [key]);
@@ -157,32 +160,10 @@ function Draw({ s, kind }: P) {
   return (
     <div className="wrap">
       <Title en="Your" it="casting fee" sub="片酬只有你自己看得到。每一輪沒得標，片酬再加 100 萬。" />
-      <FeeEnvelope3D fee={me.baseFee} name={s.roster.find(r => r.id === me.id)?.name || ''} seen={seenInit} onReveal={reveal} />
-      {shown && <PropReveal prop={me.prop} pid={me.id} />}
+      <FeeEnvelope3D fee={me.baseFee} name={s.roster.find(r => r.id === me.id)?.name || ''} seen={seenInit} onReveal={reveal}
+        prop={me.prop} propSeen={propSeen} onPropSeen={() => { setPropSeen(true); try { localStorage.setItem(pkey, '1'); } catch { /* ignore */ } }} />
       <p className="faint" style={{ fontSize: 12, marginTop: 22 }}>主辦開出第一件禮物後，畫面會自動切換。</p>
     </div>
-  );
-}
-
-/** 片酬揭曉後，再按一下才翻出道具卡，讓大家好好讀規則 */
-function PropReveal({ prop, pid }: { prop: 'peek' | 'swap' | null; pid: string }) {
-  const key = `xmas-prop-seen-${pid}-${prop}`;
-  const [open, setOpen] = useState(false);
-  useEffect(() => { try { setOpen(localStorage.getItem(key) === '1'); } catch { /* ignore */ } }, [key]);
-  if (!prop) return null;
-  if (open) return <PropCard prop={prop} />;
-  return (
-    <button className="rise" onClick={() => { setOpen(true); try { localStorage.setItem(key, '1'); } catch { /* ignore */ } }}
-      style={{ all: 'unset', boxSizing: 'border-box', display: 'block', width: '100%', marginTop: 18, padding: '18px 20px', borderRadius: 16, cursor: 'pointer', animationDelay: '.5s',
-        background: 'linear-gradient(135deg,rgba(251,239,223,.09),rgba(251,239,223,.03) 55%,rgba(251,239,223,.06))', border: '1px solid rgba(242,201,138,.42)',
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,.14), 0 0 0 0 rgba(242,201,138,.3)', animation: 'rise .6s cubic-bezier(.2,.8,.2,1) .5s both, propPulse 2.4s ease-in-out 1.2s infinite' }}>
-      <div className="row" style={{ alignItems: 'center' }}>
-        <span><span className="cap" style={{ color: 'var(--candle)' }}>One more envelope</span>
-          <span style={{ display: 'block', fontSize: 16, marginTop: 6, color: 'var(--t1)' }}>你還有一張道具卡</span></span>
-        <span className="cap" style={{ color: 'var(--t1)', border: '1px solid rgba(251,239,223,.3)', borderRadius: 99, padding: '8px 14px' }}>翻開</span>
-      </div>
-      <style>{`@keyframes propPulse{0%,100%{box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 0 rgba(242,201,138,0)}50%{box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 6px rgba(242,201,138,.1)}}`}</style>
-    </button>
   );
 }
 

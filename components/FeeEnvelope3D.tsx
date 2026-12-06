@@ -8,6 +8,7 @@ import * as THREE from 'three';
  * → out 往上拉出卡片、信封沉下去 → flip 卡片翻面 → done 金額揭曉
  */
 type Stage = 'sealed' | 'open' | 'peek' | 'out' | 'flip' | 'done';
+type PropS = 'none' | 'hint' | 'open' | 'stack';
 
 const W = 3.2, H = 2.1, CW = 2.86, CH = 1.82;
 
@@ -83,6 +84,58 @@ function cardFaces(name: string, fee: number) {
   return { front: tex(fc), frontM: tex(fm, false), back: tex(bc), backM: tex(bm, false) };
 }
 
+type Prop = 'peek' | 'swap';
+const PROP_TXT: Record<Prop, { en: string; zh: string; lines: string[] }> = {
+  peek: { en: 'Peek', zh: '偷看卡', lines: ['競標時按「使用道具卡」，可以看到這份禮物沒公開的第四個關鍵字。', '整場只能用一次，倒數最後 5 秒不能用。', '這件結標後就看不到了。'] },
+  swap: { en: 'Swap', zh: '換物卡', lines: ['禮物全部分完後有 60 秒終局，畫面會跳出來問你要不要用。', '選一個人，你們的禮物立刻交換，對方不能拒絕。', '不能換到你自己準備的禮物。'] },
+};
+type Ctx2 = CanvasRenderingContext2D & { letterSpacing: string };
+function propFaces(prop: Prop) {
+  const S = 1024, Hh = Math.round(S * CH / CW);
+  const mk = () => { const c = document.createElement('canvas'); c.width = S; c.height = Hh; return [c, c.getContext('2d')! as Ctx2] as const; };
+  const goldG = (x: CanvasRenderingContext2D) => { const g = x.createLinearGradient(0, 0, S, Hh); g.addColorStop(0, '#a5793c'); g.addColorStop(.3, '#f6dca6'); g.addColorStop(.55, '#c79a55'); g.addColorStop(.8, '#f3d396'); g.addColorStop(1, '#9c7035'); return g; };
+  const lacquer = (x: CanvasRenderingContext2D) => {
+    const g = x.createLinearGradient(0, 0, S * .5, Hh); g.addColorStop(0, '#4a1222'); g.addColorStop(.55, '#2c0a14'); g.addColorStop(1, '#1c060c');
+    x.fillStyle = g; x.fillRect(0, 0, S, Hh);
+  };
+  const frame = (x: CanvasRenderingContext2D, st: string | CanvasGradient) => { x.strokeStyle = st; x.lineWidth = 3; x.strokeRect(30, 30, S - 60, Hh - 60); x.lineWidth = 1.2; x.strokeRect(42, 42, S - 84, Hh - 84); };
+  const cap = (x: Ctx2, t: string, cx: number, y: number, st: string | CanvasGradient, size = 24, align: CanvasTextAlign = 'center') => {
+    x.fillStyle = st; x.font = `600 ${size}px "Inter Tight", sans-serif`; x.textAlign = align; x.textBaseline = 'middle'; x.letterSpacing = `${size * .34}px`;
+    x.fillText(t.toUpperCase(), cx + (align === 'center' ? size * .17 : 0), y); x.letterSpacing = '0px';
+  };
+  const T = PROP_TXT[prop];
+  // 背面：漆黑酒紅＋燙金，提示翻開
+  const [bc, bx] = mk(); lacquer(bx); frame(bx, goldG(bx));
+  cap(bx, 'Prop card', S / 2, Hh * .2, goldG(bx));
+  bx.font = 'italic 150px "Instrument Serif", serif'; bx.textAlign = 'center'; bx.textBaseline = 'alphabetic'; bx.fillStyle = goldG(bx); bx.fillText('One more', S / 2, Hh * .58);
+  bx.font = '400 40px "Noto Sans TC", sans-serif'; bx.fillStyle = '#f3e3cc'; bx.letterSpacing = '8px'; bx.fillText('你還有一張道具卡', S / 2 + 4, Hh * .72); bx.letterSpacing = '0px';
+  cap(bx, 'Tap to open', S / 2, Hh * .85, goldG(bx), 20);
+  const [bm, bmx] = mk(); bmx.fillStyle = '#000'; bmx.fillRect(0, 0, S, Hh); frame(bmx, '#fff'); cap(bmx, 'Prop card', S / 2, Hh * .2, '#fff');
+  bmx.font = 'italic 150px "Instrument Serif", serif'; bmx.textAlign = 'center'; bmx.textBaseline = 'alphabetic'; bmx.fillStyle = '#fff'; bmx.fillText('One more', S / 2, Hh * .58); cap(bmx, 'Tap to open', S / 2, Hh * .85, '#fff', 20);
+  // 正面：規則
+  const [fc, fx] = mk(); lacquer(fx); frame(fx, goldG(fx));
+  const L = 84;
+  fx.textBaseline = 'alphabetic'; fx.textAlign = 'left';
+  fx.font = '700 84px "Inter Tight", sans-serif'; fx.fillStyle = '#fbefdf'; fx.fillText(T.en, L, 150); const we = fx.measureText(T.en).width;
+  fx.font = 'italic 90px "Instrument Serif", serif'; fx.fillStyle = goldG(fx); fx.fillText(' card', L + we, 150);
+  cap(fx, T.zh, S - L, 118, goldG(fx), 26, 'right');
+  fx.fillStyle = 'rgba(242,201,138,.35)'; fx.fillRect(L, 186, S - L * 2, 1.5);
+  fx.textAlign = 'left'; fx.textBaseline = 'alphabetic'; fx.font = '300 38px "Noto Sans TC", sans-serif'; fx.fillStyle = '#f3e3cc'; fx.letterSpacing = '2px';
+  let y = 252; const maxW = S - L * 2;
+  for (const para of T.lines) {
+    let line = '';
+    for (const ch of para) { if (fx.measureText(line + ch).width > maxW) { fx.fillText(line, L, y); y += 56; line = ch; } else line += ch; }
+    if (line) { fx.fillText(line, L, y); y += 56; }
+    y += 14;
+  }
+  fx.letterSpacing = '0px';
+  cap(fx, 'Tap to put it away', S / 2, Hh - 70, 'rgba(242,201,138,.7)', 18);
+  const [fm, fmx] = mk(); fmx.fillStyle = '#000'; fmx.fillRect(0, 0, S, Hh); frame(fmx, '#fff');
+  fmx.textBaseline = 'alphabetic'; fmx.textAlign = 'left'; fmx.font = 'italic 90px "Instrument Serif", serif'; fmx.fillStyle = '#fff'; fmx.fillText(' card', L + we, 150); cap(fmx, T.zh, S - L, 118, '#fff', 26, 'right');
+  const tex = (c: HTMLCanvasElement, srgb = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+  return { back: tex(bc), backM: tex(bm, false), front: tex(fc), frontM: tex(fm, false) };
+}
+
 function textPlane(text: string, w: number, h: number) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w); const x = c.getContext('2d')!;
   x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
@@ -97,7 +150,11 @@ function textPlane(text: string, w: number, h: number) {
   const t = new THREE.CanvasTexture(c); return t;
 }
 
-export default function FeeEnvelope3D({ fee, name, seen, onReveal }: { fee: number; name: string; seen: boolean; onReveal: () => void }) {
+export default function FeeEnvelope3D({ fee, name, seen, onReveal, prop = null, propSeen = false, onPropSeen }: { fee: number; name: string; seen: boolean; onReveal: () => void; prop?: Prop | null; propSeen?: boolean; onPropSeen?: () => void }) {
+  const [propS, setPropS] = useState<PropS>('none');
+  const propRef = useRef<{ s: PropS; t0: number }>({ s: 'none', t0: 0 });
+  const propSeenRef = useRef(propSeen); propSeenRef.current = propSeen;
+  const pcb = useRef(onPropSeen); pcb.current = onPropSeen;
   const box = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>(seen ? 'done' : 'sealed');
   const [ready, setReady] = useState(false);
@@ -116,7 +173,7 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal }: { fee: numb
     const DPR = Math.min(devicePixelRatio, 2);
     R.setPixelRatio(DPR); R.setClearColor(0x000000, 0);
     R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.08;
-    R.domElement.style.opacity = '0'; R.domElement.style.transition = 'opacity .8s ease';
+    R.domElement.style.opacity = '0'; R.domElement.style.transition = 'opacity .8s ease'; R.domElement.style.width = '100%'; R.domElement.style.height = '100%'; R.domElement.style.display = 'block';
     el.appendChild(R.domElement);
     const scene = new THREE.Scene();
     const cam = new THREE.PerspectiveCamera(30, 1, .1, 100);
@@ -221,6 +278,22 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal }: { fee: numb
     const bM = new THREE.MeshPhysicalMaterial({ map: faces.back, metalnessMap: faces.backM, metalness: 1, roughness: .55, roughnessMap: invert(faces.backM), sheen: .4, sheenColor: new THREE.Color('#fff4e0'), clearcoat: .15 });
     const card = new THREE.Mesh(new THREE.BoxGeometry(CW, CH, .016), [edge, edge, edge, edge, fM, bM]);
     const cardG = new THREE.Group(); cardG.add(card); root.add(cardG);
+    // 道具卡（第二張）
+    let pF: THREE.MeshPhysicalMaterial | null = null, pB: THREE.MeshPhysicalMaterial | null = null;
+    const propG = new THREE.Group(); root.add(propG); propG.visible = false;
+    const mkPropMats = () => {
+      if (!prop) return;
+      const f = propFaces(prop);
+      const mat = (m: THREE.Texture, mm: THREE.Texture) => new THREE.MeshPhysicalMaterial({ map: m, metalnessMap: mm, metalness: 1, roughness: .4, roughnessMap: invert(mm), clearcoat: .8, clearcoatRoughness: .12 });
+      pB?.dispose(); pF?.dispose(); pB = mat(f.back, f.backM); pF = mat(f.front, f.frontM);
+      // +z 是背面花色（先蓋著），轉 180 度看到規則
+      propMesh.material = [edge, edge, edge, edge, pB, pF];
+    };
+    const propMesh = new THREE.Mesh<THREE.BoxGeometry, THREE.Material | THREE.Material[]>(new THREE.BoxGeometry(CW, CH, .018), edge); propG.add(propMesh);
+    mkPropMats();
+    const goProp = (p: PropS) => { propRef.current = { s: p, t0: clk.getElapsedTime() }; setPropS(p); if (p === 'stack' && !propSeenRef.current) pcb.current?.(); };
+    const P = { x: 0, y: -2.6, z: .75, s: 1, ry: 0, rz: -.05 };
+    let feeY = .25;
 
     // 金粉
     const NP = 90;
@@ -260,6 +333,10 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal }: { fee: numb
         ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), cam);
         if (ray.intersectObjects([envG], true).length) go('open');
       } else if (st.s === 'peek' && (tap || dy < -30)) go('out');
+      else if (st.s === 'done' && tap && prop) {
+        const ps = propRef.current.s;
+        if (ps === 'hint') goProp('open'); else if (ps === 'open') goProp('stack'); else if (ps === 'stack') goProp('open');
+      }
       else if (st.s === 'peek') st.drag = 0;
       if (!tap) { tx = 0; ty = 0; }
     };
@@ -282,6 +359,7 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal }: { fee: numb
       if (st.s === 'flip' && lt > 1.1) { go('done'); chime(); try { navigator.vibrate?.([30, 60, 30]); } catch { /* ignore */ } cb.current(); }
 
       const s = st.s, instant = seenRef.current && s === 'done' && st.t0 < 0;
+      if (prop && s === 'done' && propRef.current.s === 'none' && (instant || lt > 1.8)) goProp(instant && propSeenRef.current ? 'stack' : 'hint');
       px += (tx - px) * .06; py += (ty - py) * .06;
       // 待機時輕輕漂浮
       const bob = Math.sin(t * 1.1) * .04;
@@ -309,7 +387,11 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal }: { fee: numb
       if (s === 'sealed' || s === 'open') cy = base - .02 + (s === 'open' ? span(lt, 1, 1.5) * .25 : 0);
       else if (s === 'peek') { peekY += ((.72 + Math.min(.55, -st.drag / 140)) - peekY) * .12; cy = base + peekY + Math.sin(t * 3) * .015; }
       else if (s === 'out') { const k = ease(span(lt, 0, 1)); const from = base + peekY + (1.25 - peekY) * out(lt / .35); cy = from * (1 - k) + .25 * k; cz = k * .6; scale = 1 - k * .04; }
-      else { cy = .25 + bob * .5; cz = .6; scale = .96; flip = s === 'flip' ? ease(span(lt, .05, 1.05)) : 1; }
+      else {
+        const ps = propRef.current.s;
+        feeY += ((ps === 'stack' ? .02 : ps === 'hint' ? .55 : .25) - feeY) * (instant && ps === 'stack' ? 1 : .07);
+        cy = feeY + bob * .5; cz = .6; scale = .96; flip = s === 'flip' ? ease(span(lt, .05, 1.05)) : 1;
+      }
       cardG.position.set(0, cy, cz); cardG.scale.setScalar(scale);
       card.rotation.y = Math.PI * flip + (s === 'flip' ? Math.sin(flip * Math.PI) * .25 : 0);
       card.rotation.x = s === 'flip' ? -Math.sin(flip * Math.PI) * .12 : 0;
@@ -324,6 +406,21 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal }: { fee: numb
         pg.attributes.position.needsUpdate = true; pm.opacity = Math.max(0, 1 - p / 2.6) * .9;
       } else pm.opacity = 0;
 
+      // 道具卡
+      const ps = propRef.current.s, plt = t - propRef.current.t0;
+      if (prop && ps !== 'none') {
+        propG.visible = true;
+        const k = instant && ps === 'stack' && plt < .1 ? 1 : .085;
+        let tgt = { x: 0, y: -.75, z: .95, s: .9, ry: 0, rz: -.035 };
+        if (ps === 'open') tgt = { x: 0, y: .12, z: 1.3, s: 1.14, ry: Math.PI, rz: 0 };
+        if (ps === 'stack') tgt = { x: .16, y: .02 + .34, z: .3, s: .94, ry: Math.PI, rz: .045 };
+        P.x += (tgt.x - P.x) * k; P.y += (tgt.y - P.y) * k; P.z += (tgt.z - P.z) * k; P.s += (tgt.s - P.s) * k; P.ry += (tgt.ry - P.ry) * k * 1.1; P.rz += (tgt.rz - P.rz) * k;
+        // 收到片酬卡後面時往右繞一圈，不要穿過去
+        const arc = ps === 'stack' && !(instant && plt < .1) ? Math.sin(Math.PI * clamp(plt / 1.1)) * 1.9 : 0;
+        propG.position.set(P.x + arc, P.y + (ps === 'hint' ? Math.sin(t * 2.2) * .02 : 0), P.z); propG.scale.setScalar(P.s);
+        propMesh.rotation.set(0, P.ry, P.rz);
+        if (pB) pB.emissive.set(ps === 'hint' ? '#3a2208' : '#000'), pB.emissiveIntensity = ps === 'hint' ? .6 + Math.sin(t * 2.4) * .4 : 0;
+      }
       cam.position.set(0, .1, dist); cam.lookAt(0, -.05, 0);
       R.render(scene, cam);
       requestAnimationFrame(frame);
@@ -341,6 +438,7 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal }: { fee: numb
       bM.map = f2.back; bM.metalnessMap = f2.backM; bM.roughnessMap = invert(f2.backM);
       fM.needsUpdate = bM.needsUpdate = true;
       forM.alphaMap = textPlane(name || 'you', 2.2, .34); forM.needsUpdate = true;
+      mkPropMats();
       sx.fillStyle = '#000'; sx.fillRect(60, 60, 136, 136); sx.fillStyle = '#fff'; sx.fillText('30', 124, 136); sealBump.needsUpdate = true;
       return R.compileAsync(scene, cam);
     }).finally(() => { if (dead) return; R.domElement.style.opacity = '1'; setReady(true); });
@@ -352,17 +450,20 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal }: { fee: numb
       scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach(x => x.dispose()); });
       envTex.dispose(); pmrem.dispose(); R.dispose(); R.domElement.remove();
     };
-  }, [fee, name]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fee, name, prop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div style={{ position: 'relative', margin: '8px -16px 0' }}>
       <div ref={box} aria-label={stage === 'sealed' ? '點封蠟拆開信封' : stage === 'peek' ? '往上拉出卡片' : `你的片酬 ${fee} 萬`} role="img"
-        style={{ height: 'min(118vw, 470px)', touchAction: stage === 'peek' ? 'none' : 'pan-y', cursor: stage === 'sealed' || stage === 'peek' ? 'pointer' : 'grab', userSelect: 'none', WebkitUserSelect: 'none' }} />
+        style={{ height: 'min(118vw, 470px)', touchAction: stage === 'peek' ? 'none' : 'pan-y', cursor: stage === 'sealed' || stage === 'peek' || (stage === 'done' && !!prop) ? 'pointer' : 'grab', userSelect: 'none', WebkitUserSelect: 'none' }} />
       {!ready && <div className="cap" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>Loading</div>}
       <div className="cap" aria-live="polite" style={{ textAlign: 'center', minHeight: 16, marginTop: -6, color: 'var(--candle)', opacity: .9 }}>
         {stage === 'sealed' && 'Tap the seal'}
         {stage === 'peek' && 'Pull the card'}
         {stage === 'flip' && 'And the fee is'}
+        {stage === 'done' && propS === 'hint' && 'One more card · Tap to open'}
+        {stage === 'done' && propS === 'open' && 'Tap to put it away'}
+        {stage === 'done' && propS === 'stack' && 'Tap the cards to read again'}
       </div>
     </div>
   );
