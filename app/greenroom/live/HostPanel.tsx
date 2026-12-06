@@ -12,7 +12,7 @@ const STEPS: { phase: string; en: string; zh: string }[] = [
   { phase: 'checkin', en: 'Check-in', zh: '報到' },
   { phase: 'draw', en: 'Casting', zh: '抽片酬' },
   { phase: 'auction', en: 'Auction', zh: '競標' },
-  { phase: 'settled', en: 'Hammer', zh: '分配完成' },
+  { phase: 'settled', en: 'Hammer', zh: '競標結束' },
   { phase: 'endgame', en: 'Final call', zh: '終局' },
   { phase: 'unwrap', en: 'Credits', zh: '拆禮物' },
 ];
@@ -116,10 +116,10 @@ function Controls({ s, act, busy }: { s: LiveState; act: (a: string, e?: object)
         <B a="close-now">立刻結標</B>
       </>}
       {s.phase === 'auction' && lot?.state !== 'open' && (s.hasNext
-        ? <B a="open" solid>開下一件</B>
+        ? <B a="open" solid>{s.pendingCount > 0 || !s.rerunCount ? '開下一件' : '流標的禮物再拍一次'}</B>
         : <>
-          <p className="muted" style={{ fontSize: 12, margin: 0 }}>全部開完了。流標的禮物會分給還沒有禮物的人，不會拿到自己的。</p>
-          <B a="settle" solid>分配流標禮物</B>
+          <p className="muted" style={{ fontSize: 12, margin: 0 }}>全部開完了，流標的也已經再拍過一輪。還沒禮物的人會補到剩下的禮物，不會拿到自己的。</p>
+          <B a="settle" solid>結束競標</B>
         </>)}
       {s.phase === 'settled' && <>
         <p className="muted" style={{ fontSize: 12, margin: 0 }}>按下去全員手機震動或閃屏，開始 60 秒終局。</p>
@@ -142,7 +142,7 @@ function Stage({ s, now }: { s: LiveState; now: () => number }) {
     return (
       <div>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 'clamp(16px,3vw,40px)', alignItems: 'end', marginTop: 18 }}>
-          <div><span className="cap">Lot</span><div className="thin" style={big}>{pad(lot.no)}</div></div>
+          <div><span className="cap" style={{ color: lot.round > 1 ? 'var(--candle)' : undefined }}>{lot.round > 1 ? 'Lot · Second call' : 'Lot'}</span><div className="thin" style={big}>{pad(lot.no)}</div></div>
           <div style={{ textAlign: 'right' }}><span className="cap">{lot.state === 'open' ? (lot.extended ? `Extended ×${lot.extended}` : 'Closing in') : 'Closed'}</span>
             <div className="thin" style={{ ...big, color: lot.state === 'open' && secs <= 5 ? 'var(--candle)' : 'var(--cream)' }}>{lot.state === 'open' ? String(secs).padStart(2, '0') : '00'}</div></div>
         </div>
@@ -172,13 +172,24 @@ function Stage({ s, now }: { s: LiveState; now: () => number }) {
 
   if (s.phase === 'endgame') {
     const sw = s.endgame?.swap;
+    if (sw?.state === 'accepted') return (
+      <div key={sw.at} style={{ textAlign: 'center', marginTop: 40, animation: 'swapIn 1.1s cubic-bezier(.2,.8,.2,1) both' }}>
+        <span className="cap" style={{ color: 'var(--candle)' }}>Swap card played · {String(secs).padStart(2, '0')}</span>
+        <h1 className="disp" style={{ fontSize: 'clamp(64px,10vw,140px)', margin: '14px 0 0' }}>Plot <span className="it brick">twist.</span></h1>
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 'clamp(18px,4vw,56px)', marginTop: 30 }}>
+          <div><div className="zhname" style={{ fontSize: 'clamp(34px,5vw,64px)' }}>{sw.from}</div><span className="cap">now holds Lot {pad(sw.fromNo)}</span></div>
+          <span className="it" style={{ fontSize: 'clamp(40px,6vw,80px)', color: 'var(--candle)' }}>swaps</span>
+          <div><div className="zhname" style={{ fontSize: 'clamp(34px,5vw,64px)' }}>{sw.to}</div><span className="cap">now holds Lot {pad(sw.toNo)}</span></div>
+        </div>
+        <p className="muted" style={{ fontSize: 15, marginTop: 26 }}>{sw.from} 用換物卡換走了 {sw.to} 的禮物，不能拒絕。</p>
+        <style>{`@keyframes swapIn{0%{opacity:0;transform:scale(.9);filter:blur(8px)}60%{opacity:1;filter:none}100%{transform:none}}`}</style>
+      </div>
+    );
     return (
       <div style={{ textAlign: 'center', marginTop: 30 }}>
         <span className="cap">Final call</span>
         <div className="thin" style={{ fontSize: 'clamp(140px,22vw,300px)', color: secs <= 10 ? 'var(--candle)' : 'var(--cream)' }}>{String(secs).padStart(2, '0')}</div>
-        <p className="muted" style={{ fontSize: 15 }}>
-          {sw ? ({ pending: `${sw.from} 想跟 ${sw.to} 交換`, accepted: `${sw.from} 和 ${sw.to} 交換了禮物`, declined: `${sw.to} 拒絕了交換`, expired: '換物邀請已過期' } as Record<string, string>)[sw.state] : `換物卡在 ${s.endgame?.holder || '某人'} 手上（只有主辦看得到）`}
-        </p>
+        <p className="muted" style={{ fontSize: 15 }}>換物卡在 {s.endgame?.holder || '某人'} 手上{s.endgame?.holderUsed ? '' : '，還沒用'}（只有主辦看得到）</p>
       </div>
     );
   }
@@ -192,7 +203,7 @@ function Stage({ s, now }: { s: LiveState; now: () => number }) {
             <div key={u.no ?? u.from} className="row" style={{ padding: '14px 0', borderTop: '1px solid var(--hair)', alignItems: 'baseline' }}>
               <span style={{ fontFamily: 'var(--en)', color: 'var(--t3)', width: 40 }}>{pad(u.no)}</span>
               <span style={{ flex: 1 }}>{u.from} <span className="faint">to</span> {u.to}</span>
-              <span className="faint" style={{ fontFamily: 'var(--en)' }}>{u.price ? wan(u.price) : '分配'}</span>
+              <span className="faint" style={{ fontFamily: 'var(--en)' }}>{u.price ? wan(u.price) : '補位'}</span>
             </div>
           ))}
         </div>}
@@ -224,7 +235,7 @@ function ResultList({ s }: { s: LiveState }) {
         <div key={r.no} className="row" style={{ padding: '9px 0', borderBottom: '1px solid var(--hair)', fontSize: 14 }}>
           <span style={{ fontFamily: 'var(--en)', color: 'var(--t3)', width: 34 }}>{pad(r.no)}</span>
           <span className="muted" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.card.kws.filter(Boolean).map(k => `#${k}`).join(' ')}</span>
-          <span>{r.status === 'sold' ? `${r.winner} · ${wan(r.price)}` : r.status === 'assigned' ? `${r.winner} · 分配` : '流標'}</span>
+          <span>{r.status === 'sold' ? `${r.winner} · ${wan(r.price)}` : r.status === 'assigned' ? `${r.winner} · 補位` : r.round > 1 ? '再流標' : '流標，稍後再拍'}</span>
         </div>
       ))}
     </div>

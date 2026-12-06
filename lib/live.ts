@@ -22,7 +22,7 @@ export type Seat = {
 };
 export type Lot = {
   owner_id: string; status: 'pending' | 'open' | 'sold' | 'unsold' | 'assigned'; lot_no: number | null;
-  winner_id: string | null; price: number | null; extended: number; opened_at: string | null; closed_at: string | null;
+  winner_id: string | null; price: number | null; extended: number; round: number; opened_at: string | null; closed_at: string | null;
 };
 export type Bid = { id: number; lot_owner: string; bidder_id: string; amount: number; created_at: string };
 
@@ -102,14 +102,24 @@ export async function openNext(): Promise<string> {
   if (live.lot_state === 'open') throw new Error('還有禮物在競標中');
   if (!['draw', 'auction'].includes(live.phase)) throw new Error('現在不是競標階段');
   let owner = live.next_owner;
+  let no = live.lot_no + 1;
+  const now = new Date();
   if (!owner) {
     const pend = await rest<Lot[]>('xmas_lots?status=eq.pending&select=owner_id');
-    if (!pend.length) throw new Error('沒有待開標的禮物了');
-    owner = pend[Math.floor(Math.random() * pend.length)].owner_id;
+    if (pend.length) owner = pend[Math.floor(Math.random() * pend.length)].owner_id;
   }
-  const no = live.lot_no + 1;
-  const now = new Date();
-  await rest(`xmas_lots?owner_id=eq.${enc(owner)}`, { method: 'PATCH', body: { status: 'open', lot_no: no, opened_at: now.toISOString() } });
+  if (owner) {
+    await rest(`xmas_lots?owner_id=eq.${enc(owner)}`, { method: 'PATCH', body: { status: 'open', lot_no: no, opened_at: now.toISOString() } });
+  } else {
+    // 一般禮物都開完了：流標的禮物再拍一輪（第二輪再流標才分配）
+    const [lots, seats] = await Promise.all([getLots(), getSeats()]);
+    const re = rerunnable(lots, seats);
+    if (!re.length) throw new Error('沒有待開標的禮物了');
+    const l = re[0];
+    owner = l.owner_id; no = l.lot_no || no;
+    await rest(`xmas_bids?lot_owner=eq.${enc(owner)}`, { method: 'DELETE' });
+    await rest(`xmas_lots?owner_id=eq.${enc(owner)}`, { method: 'PATCH', body: { status: 'open', round: 2, extended: 0, opened_at: now.toISOString() } });
+  }
   await patchLive({
     phase: 'auction', lot_owner: owner, lot_no: no, lot_state: 'open', next_owner: null, last_result: null,
     lot_ends_at: new Date(now.getTime() + LOT_SECONDS * 1000).toISOString(),
@@ -117,7 +127,14 @@ export async function openNext(): Promise<string> {
   return owner;
 }
 
-/** 全部開完後：流標禮物分給還沒有禮物的人，不能拿到自己的 */
+/** 可以再拍一輪的流標禮物：第一輪流標，而且還有沒禮物、不是主人的人能出價 */
+export function rerunnable(lots: Lot[], seats: Seat[]) {
+  const giftless = seats.filter(x => x.fee !== null && !x.gift_owner).map(x => x.participant_id);
+  return lots.filter(l => l.status === 'unsold' && (l.round ?? 1) < 2 && giftless.some(g => g !== l.owner_id))
+    .sort((a, b) => (a.lot_no ?? 0) - (b.lot_no ?? 0));
+}
+
+/** 全部開完後：流標禮物分還沒有禮物的人，不能拿到自己的 */
 export async function settle() {
   const [seats, lots] = await Promise.all([getSeats(), getLots()]);
   if (lots.some(l => l.status === 'pending' || l.status === 'open')) throw new Error('還有禮物沒開標');
@@ -187,7 +204,7 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
     const bids = await rest<Bid[]>(`xmas_bids?lot_owner=eq.${enc(live.lot_owner)}&select=*&order=amount.desc,id.asc&limit=8`);
     const l = lots.find(x => x.owner_id === live.lot_owner);
     lot = {
-      no: live.lot_no, state: live.lot_state, endsAt: live.lot_ends_at, extended: l?.extended || 0,
+      no: live.lot_no, state: live.lot_state, endsAt: live.lot_ends_at, extended: l?.extended || 0, round: l?.round || 1,
       card: cardOf(live.lot_owner),
       owner: admin ? nameOf(live.lot_owner) : null,
       isMine: viewer.id === live.lot_owner,
@@ -229,10 +246,11 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
   });
 
   const results = lots.filter(l => l.lot_no !== null && l.status !== 'open' && l.status !== 'pending').map(l => ({
-    no: l.lot_no, status: l.status, winner: nameOf(l.winner_id), price: l.price, card: cardOf(l.owner_id),
+    no: l.lot_no, status: l.status, round: l.round || 1, winner: nameOf(l.winner_id), price: l.price, card: cardOf(l.owner_id),
     owner: reveal ? nameOf(l.owner_id) : null,
   }));
   const pendingCount = lots.filter(l => l.status === 'pending').length;
+  const rerunCount = live.phase === 'auction' ? rerunnable(lots, seats).length : 0;
 
   let endgame = null;
   if (live.phase === 'endgame' || live.phase === 'unwrap' || live.phase === 'done') {
@@ -242,7 +260,7 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
       endsAt: live.endgame_ends_at,
       holderIsMe: !!holder && holder.participant_id === viewer.id,
       holderUsed: !!holder?.prop_used_at,
-      swap: sw ? { from: nameOf(sw.from), to: nameOf(sw.to), state: sw.state, toMe: sw.to === viewer.id, fromMe: sw.from === viewer.id } : null,
+      swap: sw ? { from: nameOf(sw.from), to: nameOf(sw.to), state: sw.state, at: sw.at, toMe: sw.to === viewer.id, fromMe: sw.from === viewer.id, fromNo: lotNoOf(seatOf(sw.from)?.gift_owner ?? null), toNo: lotNoOf(seatOf(sw.to)?.gift_owner ?? null) } : null,
       targets: holder && holder.participant_id === viewer.id
         ? seats.filter(s => s.gift_owner && !swapAllowed(seats, holder.participant_id, s.participant_id))
           .map(s => ({ id: s.participant_id, name: nameOf(s.participant_id), giftNo: lotNoOf(s.gift_owner) }))
@@ -260,11 +278,11 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
 
   return {
     serverNow: Date.now(), version: live.version, phase: live.phase,
-    lot, me, roster, results, pendingCount, endgame, unwrap,
+    lot, me, roster, results, pendingCount, rerunCount, endgame, unwrap,
     lastResult: live.lot_state === 'closed' && live.last_result
       ? { no: live.last_result.lot_no, sold: live.last_result.sold, winner: nameOf(live.last_result.winner), price: live.last_result.price ?? null, winnerIsMe: live.last_result.winner === viewer.id }
       : null,
-    hasNext: !!live.next_owner || pendingCount > 0,
+    hasNext: !!live.next_owner || pendingCount > 0 || rerunCount > 0,
   };
 }
 export type LiveState = Awaited<ReturnType<typeof buildState>>;

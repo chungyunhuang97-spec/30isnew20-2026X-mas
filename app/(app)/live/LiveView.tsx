@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import FeeEnvelope from '@/components/FeeEnvelope';
+import dynamic from 'next/dynamic';
 import GiftCard from '@/components/GiftCard';
 import Sheet from '@/components/Sheet';
 import { useLive, useCountdown } from '@/components/useLive';
 import type { LiveState } from '@/lib/live';
 
+const FeeEnvelope3D = dynamic(() => import('@/components/FeeEnvelope3D'), { ssr: false });
 const STEP = 50;
 const pad = (n: number | null | undefined) => (n ? String(n).padStart(2, '0') : '--');
 const wan = (n: number | null | undefined) => (n == null ? '--' : n.toLocaleString('en-US'));
@@ -156,20 +157,43 @@ function Draw({ s, kind }: P) {
   return (
     <div className="wrap">
       <Title en="Your" it="casting fee" sub="片酬只有你自己看得到。每一輪沒得標，片酬再加 100 萬。" />
-      <FeeEnvelope fee={me.baseFee} name={s.roster.find(r => r.id === me.id)?.name || ''} seen={seenInit} onReveal={reveal} />
-      {shown && <PropCard prop={me.prop} />}
+      <FeeEnvelope3D fee={me.baseFee} name={s.roster.find(r => r.id === me.id)?.name || ''} seen={seenInit} onReveal={reveal} />
+      {shown && <PropReveal prop={me.prop} pid={me.id} />}
       <p className="faint" style={{ fontSize: 12, marginTop: 22 }}>主辦開出第一件禮物後，畫面會自動切換。</p>
     </div>
+  );
+}
+
+/** 片酬揭曉後，再按一下才翻出道具卡，讓大家好好讀規則 */
+function PropReveal({ prop, pid }: { prop: 'peek' | 'swap' | null; pid: string }) {
+  const key = `xmas-prop-seen-${pid}-${prop}`;
+  const [open, setOpen] = useState(false);
+  useEffect(() => { try { setOpen(localStorage.getItem(key) === '1'); } catch { /* ignore */ } }, [key]);
+  if (!prop) return null;
+  if (open) return <PropCard prop={prop} />;
+  return (
+    <button className="rise" onClick={() => { setOpen(true); try { localStorage.setItem(key, '1'); } catch { /* ignore */ } }}
+      style={{ all: 'unset', boxSizing: 'border-box', display: 'block', width: '100%', marginTop: 18, padding: '18px 20px', borderRadius: 16, cursor: 'pointer', animationDelay: '.5s',
+        background: 'linear-gradient(135deg,rgba(251,239,223,.09),rgba(251,239,223,.03) 55%,rgba(251,239,223,.06))', border: '1px solid rgba(242,201,138,.42)',
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,.14), 0 0 0 0 rgba(242,201,138,.3)', animation: 'rise .6s cubic-bezier(.2,.8,.2,1) .5s both, propPulse 2.4s ease-in-out 1.2s infinite' }}>
+      <div className="row" style={{ alignItems: 'center' }}>
+        <span><span className="cap" style={{ color: 'var(--candle)' }}>One more envelope</span>
+          <span style={{ display: 'block', fontSize: 16, marginTop: 6, color: 'var(--t1)' }}>你還有一張道具卡</span></span>
+        <span className="cap" style={{ color: 'var(--t1)', border: '1px solid rgba(251,239,223,.3)', borderRadius: 99, padding: '8px 14px' }}>翻開</span>
+      </div>
+      <style>{`@keyframes propPulse{0%,100%{box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 0 rgba(242,201,138,0)}50%{box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 6px rgba(242,201,138,.1)}}`}</style>
+    </button>
   );
 }
 
 function PropCard({ prop, used }: { prop: 'peek' | 'swap' | null; used?: boolean }) {
   if (!prop) return null;
   const t = prop === 'peek'
-    ? { en: 'Peek', zh: '偷看卡', d: '競標中可以看這份禮物多藏的一個關鍵字。只能用一次，最後 5 秒不能用，結標後就看不到了。' }
-    : { en: 'Swap', zh: '換物卡', d: '終局 60 秒內可以跟一位拿到禮物的人交換，對方要同意。不能換到你自己準備的禮物。' };
+    ? { en: 'Peek', zh: '偷看卡', d: '競標時按「使用道具卡」，可以看到這份禮物沒公開的第四個關鍵字。整場只能用一次，倒數最後 5 秒不能用，這件結標後就看不到了。' }
+    : { en: 'Swap', zh: '換物卡', d: '全部禮物分完後有 60 秒終局，畫面會跳出來問你要不要用。選一個人，你們的禮物立刻交換，對方不能拒絕。不能換到你自己準備的禮物。' };
   return (
-    <div className="rise" style={{ marginTop: 22, padding: '16px 18px', border: '1px solid rgba(251,239,223,.2)', borderRadius: 14, opacity: used ? .45 : 1, animationDelay: '.15s' }}>
+    <div style={{ marginTop: 18, padding: '18px 20px', border: '1px solid rgba(242,201,138,.35)', borderRadius: 16, opacity: used ? .45 : 1, background: 'linear-gradient(135deg,rgba(251,239,223,.08),rgba(251,239,223,.02))', animation: 'propFlip .7s cubic-bezier(.2,.8,.2,1) both', transformOrigin: '50% 50%' }}>
+      <style>{`@keyframes propFlip{from{opacity:0;transform:perspective(800px) rotateY(-80deg)}}`}</style>
       <div className="row"><span className="disp" style={{ fontSize: 22 }}>{t.en}<span className="it brick" style={{ marginLeft: 6 }}>card</span></span><span className="cap">{used ? 'Used' : t.zh}</span></div>
       <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0', lineHeight: 1.8 }}>{t.d}</p>
     </div>
@@ -224,7 +248,7 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
     <div className="wrap" style={{ paddingBottom: kind === 'player' ? 210 : 40 }}>
       <div className="row" style={{ marginTop: 22, alignItems: 'flex-end' }}>
         <div>
-          <span className="cap">Lot</span>
+          <span className="cap" style={{ color: lot.round > 1 ? 'var(--candle)' : undefined }}>{lot.round > 1 ? 'Lot · Second call' : 'Lot'}</span>
           <div className="thin" style={{ fontSize: 64 }}>{pad(lot.no)}</div>
         </div>
         <div style={{ textAlign: 'right' }}>
@@ -283,7 +307,7 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
                 <button className="btn small line" style={{ width: 52 }} aria-label="多 50" disabled={amt + STEP > fee} onClick={() => setAmt(a => a + STEP)}>+</button>
               </div>
               <div style={{ display: 'flex', gap: 10 }}>
-                {canPeek && <button className="btn line" style={{ width: 'auto', flex: '0 0 auto', padding: '0 18px' }} onClick={() => setPeekOpen(true)}>偷看</button>}
+                {canPeek && <button className="btn line" style={{ width: 'auto', flex: '0 0 auto', padding: '0 18px' }} onClick={() => setPeekOpen(true)}>使用道具卡</button>}
                 <button className="btn solid" disabled={sending || amt > fee || amt < minBid} onClick={bid}>出價 {wan(amt)} 萬</button>
               </div>
             </>)}
@@ -291,13 +315,14 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
         </div>
       )}
 
-      <Sheet open={peekOpen} onClose={() => setPeekOpen(false)} label="使用偷看卡">
+      <Sheet center open={peekOpen} onClose={() => setPeekOpen(false)} label="使用偷看卡">
         <span className="cap">Peek card</span>
         <h2 className="disp" style={{ fontSize: 28, margin: '8px 0 6px' }}>Use it <span className="it brick">now?</span></h2>
-        <p className="muted" style={{ fontSize: 13, margin: 0 }}>偷看卡只有一張。用了會看到 Lot {pad(lot.no)} 多藏的一個關鍵字，這件結標後就看不到了。</p>
+        <p style={{ fontSize: 15, margin: '0 0 6px' }}>使用偷看卡</p>
+        <p className="muted" style={{ fontSize: 13, margin: 0 }}>用了會看到 Lot {pad(lot.no)} 沒公開的第四個關鍵字，只有你看得到。整場只能用一次，這件結標後就看不到了。</p>
         <div style={{ display: 'flex', gap: 10, marginTop: 22 }}>
           <button className="btn line" onClick={() => setPeekOpen(false)}>先不要</button>
-          <button className="btn solid" onClick={async () => { setPeekOpen(false); await act('/api/live/peek'); }}>偷看</button>
+          <button className="btn solid" onClick={async () => { setPeekOpen(false); await act('/api/live/peek'); }}>使用</button>
         </div>
       </Sheet>
     </div>
@@ -313,7 +338,7 @@ function Hammer({ r }: { r: NonNullable<LiveState['lastResult']> }) {
           <span className={r.winnerIsMe ? 'disp' : 'zhname'} style={{ fontSize: r.winnerIsMe ? 34 : 28 }}>{r.winnerIsMe ? <>You <span className="it brick">got it</span></> : r.winner}</span>
           <span className="thin" style={{ fontSize: 34 }}>{wan(r.price)}<span style={{ fontSize: 14, marginLeft: 4 }}>萬</span></span>
         </div>
-      ) : <div className="zhname" style={{ fontSize: 30 }}>流標<span className="muted" style={{ fontSize: 13, fontFamily: 'var(--zh)', fontWeight: 300, marginLeft: 10, letterSpacing: '.04em' }}>最後會分給還沒有禮物的人</span></div>}
+      ) : <div className="zhname" style={{ fontSize: 30 }}>流標<span className="muted" style={{ fontSize: 13, fontFamily: 'var(--zh)', fontWeight: 300, marginLeft: 10, letterSpacing: '.04em' }}>全部開完後，流標的禮物會再拍一次</span></div>}
       <p className="faint" style={{ fontSize: 12, margin: '8px 0 0' }}>還沒得標的人片酬各加 100 萬，等主辦開下一件。</p>
     </div>
   );
@@ -322,12 +347,12 @@ function Hammer({ r }: { r: NonNullable<LiveState['lastResult']> }) {
 function Results({ s }: { s: LiveState }) {
   return (
     <div style={{ marginTop: 34 }}>
-      <div className="row"><span className="cap">Lots so far</span><span className="cap">{s.pendingCount} to go</span></div>
+      <div className="row"><span className="cap">Lots so far</span><span className="cap">{s.pendingCount + (s.rerunCount || 0)} to go</span></div>
       {s.results.map(r => (
         <div key={r.no} className="row" style={{ padding: '10px 0', borderBottom: '1px solid var(--hair)', fontSize: 13 }}>
           <span style={{ fontFamily: 'var(--en)', color: 'var(--t3)', width: 34 }}>{pad(r.no)}</span>
           <span className="muted" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.card.kws.filter(Boolean).map(k => `#${k}`).join(' ')}</span>
-          <span>{r.status === 'sold' ? `${r.winner} · ${wan(r.price)}` : r.status === 'assigned' ? `${r.winner} · 分配` : '流標'}</span>
+          <span>{r.status === 'sold' ? `${r.winner} · ${wan(r.price)}` : r.status === 'assigned' ? `${r.winner} · 補位` : r.round > 1 ? '再流標' : '流標，稍後再拍'}</span>
         </div>
       ))}
     </div>
@@ -339,7 +364,7 @@ function MyGift({ s }: { s: LiveState }) {
   if (!g) return null;
   return (
     <div style={{ marginTop: 18 }}>
-      <div className="row"><span className="cap">Your gift</span><span className="cap">{g.price ? `${wan(g.price)} 萬` : '分配'}</span></div>
+      <div className="row"><span className="cap">Your gift</span><span className="cap">{g.price ? `${wan(g.price)} 萬` : '補位'}</span></div>
       <div style={{ margin: '0 -6px' }}><GiftCard kws={g.card.kws} line={g.card.line} no={g.no} owner={g.from ? `來自 ${g.from}` : '主人不公開'} /></div>
     </div>
   );
@@ -359,10 +384,30 @@ function Endgame({ s, kind, act, now }: P & { act: Act; now: () => number }) {
   const e = s.endgame!;
   const left = useCountdown(e.endsAt, now);
   const secs = Math.ceil(left / 1000);
-  const [pick, setPick] = useState<string | null>(null);
   const sw = e.swap;
-  const canPropose = e.holderIsMe && !e.holderUsed && left > 0 && sw?.state !== 'pending' && sw?.state !== 'accepted';
+  const done = sw?.state === 'accepted';
+  const canUse = e.holderIsMe && !e.holderUsed && !done && left > 0;
+  const [ask, setAsk] = useState(false);
+  const [pick, setPick] = useState<string | null>(null);
+  const [hit, setHit] = useState(false);
   const target = useMemo(() => e.targets.find(t => t.id === pick), [e.targets, pick]);
+
+  // 持有人：進終局自動跳出詢問（每場只自動跳一次）
+  useEffect(() => {
+    if (!canUse) return;
+    const k = `xmas-swap-ask-${e.endsAt}`;
+    try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { /* ignore */ }
+    const id = setTimeout(() => setAsk(true), 900);
+    return () => clearTimeout(id);
+  }, [canUse, e.endsAt]);
+  useEffect(() => { if (!canUse) { setAsk(false); setPick(null); } }, [canUse]);
+  // 被換的人：跳出通知
+  useEffect(() => {
+    if (!done || !sw?.toMe) return;
+    const k = `xmas-swap-hit-${sw.at}`;
+    try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { /* ignore */ }
+    setHit(true); try { navigator.vibrate?.([200, 80, 200]); } catch { /* ignore */ }
+  }, [done, sw?.toMe, sw?.at]);
 
   return (
     <div className="wrap" style={{ paddingBottom: 40 }}>
@@ -370,47 +415,50 @@ function Endgame({ s, kind, act, now }: P & { act: Act; now: () => number }) {
         <span className="cap">Final call</span>
         <div className="thin" style={{ fontSize: 'clamp(110px,36vw,170px)', color: secs <= 10 ? 'var(--candle)' : 'var(--cream)' }}>{String(secs).padStart(2, '0')}</div>
       </div>
-      {sw && (
-        <div className="rise" style={{ padding: '14px 0', borderTop: '1px solid var(--hair)', borderBottom: '1px solid var(--hair)', textAlign: 'center' }}>
-          <span className="cap" style={{ color: 'var(--candle)' }}>Swap card</span>
-          <div style={{ fontSize: 16, marginTop: 4 }}>
-            {sw.state === 'pending' && `${sw.fromMe ? '你' : sw.from} 想跟 ${sw.toMe ? '你' : sw.to} 交換禮物`}
-            {sw.state === 'accepted' && `${sw.fromMe ? '你' : sw.from} 和 ${sw.toMe ? '你' : sw.to} 交換了禮物`}
-            {sw.state === 'declined' && `${sw.toMe ? '你' : sw.to} 拒絕了交換`}
-            {sw.state === 'expired' && '換物邀請已過期'}
-          </div>
+      {done && sw ? (
+        <div className="rise" style={{ padding: '16px 0', borderTop: '1px solid var(--hair)', borderBottom: '1px solid var(--hair)', textAlign: 'center' }}>
+          <span className="cap" style={{ color: 'var(--candle)' }}>Swap card played</span>
+          <div style={{ fontSize: 17, marginTop: 6 }}>{sw.fromMe ? '你' : sw.from} 用換物卡換走了 {sw.toMe ? '你' : sw.to} 的禮物</div>
         </div>
+      ) : (
+        <p className="muted" style={{ textAlign: 'center', fontSize: 13 }}>{e.holderIsMe ? (canUse ? '你手上有換物卡，60 秒內可以用。' : '時間到了，換物卡沒有用。') : '有人手上握著換物卡。最後 60 秒，任何事都可能發生。'}</p>
       )}
-      {!sw && <p className="muted" style={{ textAlign: 'center', fontSize: 13 }}>{e.holderIsMe ? '你手上有換物卡。要用就趁現在。' : '有人手上握著換物卡。最後 60 秒，任何事都可能發生。'}</p>}
-
-      {sw?.state === 'pending' && sw.toMe && (
-        <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
-          <button className="btn line" onClick={() => act('/api/live/swap', { action: 'decline' })}>不換</button>
-          <button className="btn solid" onClick={() => act('/api/live/swap', { action: 'accept' }, '交換成功')}>同意交換</button>
-        </div>
-      )}
-
-      {canPropose && (
-        <div style={{ marginTop: 22 }}>
-          <span className="cap">Swap with</span>
-          {e.targets.map(t => (
-            <button key={t.id} onClick={() => setPick(t.id)}
-              className="row" style={{ width: '100%', padding: '13px 0', background: 'transparent', border: 0, borderBottom: '1px solid var(--hair)', textAlign: 'left', cursor: 'pointer', alignItems: 'center' }}>
-              <span style={{ fontSize: 15 }}>{t.name}</span><span className="cap">Lot {pad(t.giftNo)}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {canUse && <button className="btn solid rise" style={{ marginTop: 14 }} onClick={() => setAsk(true)}>使用換物卡</button>}
       {kind === 'player' && <MyGift s={s} />}
 
-      <Sheet open={!!target} onClose={() => setPick(null)} label="確認換物">
-        <span className="cap">Swap card</span>
-        <h2 className="disp" style={{ fontSize: 28, margin: '8px 0 6px' }}>Swap <span className="it brick">with</span> <span className="zhname">{target?.name}</span></h2>
-        <p className="muted" style={{ fontSize: 13, margin: 0 }}>你的禮物會換成 Lot {pad(target?.giftNo)}。對方要按同意才算數，對方拒絕的話，時間內可以再選別人。</p>
-        <div style={{ display: 'flex', gap: 10, marginTop: 22 }}>
-          <button className="btn line" onClick={() => setPick(null)}>再想想</button>
-          <button className="btn solid" onClick={async () => { const id = pick; setPick(null); await act('/api/live/swap', { action: 'propose', target: id }, '已送出，等對方回覆'); }}>送出</button>
-        </div>
+      <Sheet center open={ask && canUse} onClose={() => { setAsk(false); setPick(null); }} label="使用換物卡">
+        {!target ? (<>
+          <span className="cap">Swap card · {String(secs).padStart(2, '0')}s</span>
+          <h2 className="disp" style={{ fontSize: 30, margin: '8px 0 6px' }}>Use it <span className="it brick">now?</span></h2>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>選一個人，你們的禮物會立刻交換，對方不能拒絕。不用的話關掉就好。</p>
+          <div style={{ marginTop: 14 }}>
+            {e.targets.length === 0 && <p className="faint" style={{ fontSize: 13 }}>現在沒有可以交換的對象。</p>}
+            {e.targets.map(t => (
+              <button key={t.id} onClick={() => setPick(t.id)} className="row"
+                style={{ width: '100%', padding: '14px 0', background: 'transparent', border: 0, borderBottom: '1px solid var(--hair)', textAlign: 'left', cursor: 'pointer', alignItems: 'center' }}>
+                <span style={{ fontSize: 16 }}>{t.name}</span><span className="cap">手上是 Lot {pad(t.giftNo)}</span>
+              </button>
+            ))}
+          </div>
+          <button className="btn ghost" style={{ marginTop: 10 }} onClick={() => setAsk(false)}>先不要</button>
+        </>) : (<>
+          <span className="cap">Swap card</span>
+          <h2 className="disp" style={{ fontSize: 28, margin: '8px 0 6px' }}>Swap <span className="it brick">with</span> <span className="zhname">{target.name}</span></h2>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>你的禮物會換成 Lot {pad(target.giftNo)}，{target.name} 拿走你手上的。按下去就換，不能反悔，全場都會看到。</p>
+          <div style={{ display: 'flex', gap: 10, marginTop: 22 }}>
+            <button className="btn line" onClick={() => setPick(null)}>換別人</button>
+            <button className="btn solid" onClick={async () => { const id = pick; setAsk(false); setPick(null); await act('/api/live/swap', { action: 'use', target: id }, '交換完成'); }}>確定交換</button>
+          </div>
+        </>)}
+      </Sheet>
+
+      <Sheet center open={hit} onClose={() => setHit(false)} label="你的禮物被換走了">
+        <span className="cap" style={{ color: 'var(--candle)' }}>Swap card</span>
+        <h2 className="disp" style={{ fontSize: 30, margin: '8px 0 6px' }}>Plot <span className="it brick">twist.</span></h2>
+        <p style={{ fontSize: 15, margin: 0 }}>{sw?.from} 用換物卡換走了你的禮物。</p>
+        <p className="muted" style={{ fontSize: 13, margin: '6px 0 0' }}>你現在拿到的是 Lot {pad(s.me?.gift?.no)}。</p>
+        {s.me?.gift && <div style={{ margin: '6px -6px 0' }}><GiftCard kws={s.me.gift.card.kws} line={s.me.gift.card.line} no={s.me.gift.no} /></div>}
+        <button className="btn solid" style={{ marginTop: 6 }} onClick={() => setHit(false)}>好</button>
       </Sheet>
     </div>
   );
