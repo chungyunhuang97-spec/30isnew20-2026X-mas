@@ -10,7 +10,7 @@ import BidStrip from './BidStrip';
 /** 底片尺寸：135 底片 2:3 直幅 */
 const OUT_W = 1200, OUT_H = 1800;
 /** 濾鏡強度（Joe 之後測濾鏡就改這裡）：輕度磨皮、暖色底片調、細顆粒 */
-const LOOK = { smooth: .3, lut: 1, film: .45, grain: .35 };
+const LOOK = { smooth: .5, lut: 1, film: .45, grain: .35 };
 
 type Facing = 'environment' | 'user';
 type Job = { blob: Blob; facing: Facing; flash: boolean; tries: number };
@@ -106,11 +106,11 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     const gl = glRef.current;
     if (gl && glCanvas.current) {
       gl.smooth = LOOK.smooth; gl.lutAmount = LOOK.lut; gl.film = LOOK.film;
-      gl.render(v, false); // 存出來的照片不鏡像（字不會反過來），取景時才鏡像
+      gl.render(v, facing === 'user'); // 自拍存出來跟取景一樣是鏡像（Joe 12/7 定）
       x.drawImage(glCanvas.current, 0, 0);
     } else {
       const sc = Math.max(OUT_W / v.videoWidth, OUT_H / v.videoHeight), dw = v.videoWidth * sc, dh = v.videoHeight * sc;
-      x.save();
+      x.save(); if (facing === 'user') { x.translate(OUT_W, 0); x.scale(-1, 1); }
       x.drawImage(v, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh); x.restore();
     }
     if (useFlash) {
