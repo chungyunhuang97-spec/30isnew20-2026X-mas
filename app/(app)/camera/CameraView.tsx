@@ -10,7 +10,7 @@ import BidStrip from './BidStrip';
 /** 底片尺寸：135 底片 2:3 直幅 */
 const OUT_W = 1200, OUT_H = 1800;
 /** 濾鏡強度（Joe 之後測濾鏡就改這裡）：輕度磨皮、暖色底片調、細顆粒 */
-const LOOK = { smooth: .3, lut: 1, film: .45, grain: 1 };
+const LOOK = { smooth: .3, lut: 1, film: .45, grain: .35 };
 
 type Facing = 'environment' | 'user';
 type Job = { blob: Blob; facing: Facing; flash: boolean; tries: number };
