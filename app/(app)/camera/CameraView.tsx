@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { FilmGL, parseCube } from '@/lib/filmgl';
+import { FilmGL } from '@/lib/filmgl';
+import { fujiLut, addGrain } from './filmLook';
 import { useLive } from '@/components/useLive';
 import type { CameraState } from '@/lib/camera';
 import BidStrip from './BidStrip';
@@ -9,7 +10,7 @@ import BidStrip from './BidStrip';
 /** 底片尺寸：135 底片 2:3 直幅 */
 const OUT_W = 1200, OUT_H = 1800;
 /** 濾鏡強度（Joe 之後測濾鏡就改這裡）：輕度磨皮、暖色底片調、細顆粒 */
-const LOOK = { smooth: .35, lut: 1, film: .75 };
+const LOOK = { smooth: .3, lut: 1, film: .45, grain: 1 };
 
 type Facing = 'environment' | 'user';
 type Job = { blob: Blob; facing: Facing; flash: boolean; tries: number };
@@ -26,7 +27,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   const [pending, setPending] = useState(0);
   const [note, setNote] = useState('');
   /** 測試模式：這次拍的照片（只存在這支手機），拍完馬上看 */
-  const [shots, setShots] = useState<string[]>([]);
+  const [shots, setShots] = useState<{ url: string; blob: Blob }[]>([]);
   const [view, setView] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -98,18 +99,18 @@ export default function CameraView({ initial }: { initial: CameraState }) {
       const c = document.createElement('canvas'); c.width = OUT_W; c.height = OUT_H;
       glCanvas.current = c;
       glRef.current = FilmGL.create(c);
-      if (glRef.current) fetch('/luts/film.cube').then(r => r.ok ? r.text() : Promise.reject()).then(t => glRef.current?.setLut(parseCube(t))).catch(() => { });
+      glRef.current?.setLut(fujiLut());
     }
     const out = document.createElement('canvas'); out.width = OUT_W; out.height = OUT_H;
     const x = out.getContext('2d')!;
     const gl = glRef.current;
     if (gl && glCanvas.current) {
       gl.smooth = LOOK.smooth; gl.lutAmount = LOOK.lut; gl.film = LOOK.film;
-      gl.render(v, facing === 'user');
+      gl.render(v, false); // 存出來的照片不鏡像（字不會反過來），取景時才鏡像
       x.drawImage(glCanvas.current, 0, 0);
     } else {
       const sc = Math.max(OUT_W / v.videoWidth, OUT_H / v.videoHeight), dw = v.videoWidth * sc, dh = v.videoHeight * sc;
-      x.save(); if (facing === 'user') { x.translate(OUT_W, 0); x.scale(-1, 1); }
+      x.save();
       x.drawImage(v, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh); x.restore();
     }
     if (useFlash) {
@@ -120,6 +121,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
       x.fillStyle = g; x.fillRect(0, 0, OUT_W, OUT_H);
       x.globalCompositeOperation = 'source-over';
     }
+    addGrain(x, OUT_W, OUT_H, LOOK.grain);
     return new Promise(res => out.toBlob(b => res(b), 'image/jpeg', .9));
   }
 
@@ -140,7 +142,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     navigator.vibrate?.(20);
     if (blob && cam.test) {
       const url = URL.createObjectURL(blob);
-      setShots(a => [url, ...a]);
+      setShots(a => [{ url, blob }, ...a]);
       setTimeout(() => setView(url), 450);
     }
     if (blob) {
@@ -185,12 +187,24 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     }
   }
 
+  /** 叫出系統分享選單，iPhone 選「儲存影像」就會進相簿；不支援的瀏覽器才退回下載 */
+  async function saveToPhotos(url: string) {
+    const shot = shots.find(x => x.url === url); if (!shot) return;
+    const file = new File([shot.blob], `30-is-the-new-20-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    if (nav.share && nav.canShare?.({ files: [file] })) {
+      try { await nav.share({ files: [file] }); } catch { /* 使用者取消 */ }
+      return;
+    }
+    const a = document.createElement('a'); a.href = url; a.download = file.name; a.click();
+  }
+
   async function reload() {
     try {
       const r = await fetch('/api/photos', { method: 'DELETE' });
       const j = await r.json();
       if (!r.ok) { setNote(j.error); return; }
-      shots.forEach(u => URL.revokeObjectURL(u));
+      shots.forEach(u => URL.revokeObjectURL(u.url));
       setShots([]); setCam(j); setNote('換好新的一捲了');
       if (stage !== 'ready') start();
     } catch { setNote('網路不穩，再按一次'); }
@@ -250,7 +264,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
               </div>
               {shots.length > 0 && (
                 <div className="test-strip">
-                  {shots.map(u => <button key={u} onClick={() => setView(u)} aria-label="看這張"><img src={u} alt="" /></button>)}
+                  {shots.map(u => <button key={u.url} onClick={() => setView(u.url)} aria-label="看這張"><img src={u.url} alt="" /></button>)}
                 </div>
               )}
             </div>
@@ -265,7 +279,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
           <img src={view} alt="剛拍的照片" />
           <div className="row" style={{ width: '100%', maxWidth: 420, marginTop: 14 }}>
             <span className="cap">Test print · 1200 × 1800</span>
-            <a href={view} download="test-print.jpg" onClick={e => e.stopPropagation()} className="cap" style={{ color: 'var(--candle)' }}>存下來</a>
+            <button onClick={e => { e.stopPropagation(); saveToPhotos(view); }} className="cap" style={{ all: 'unset', cursor: 'pointer', color: 'var(--candle)', fontFamily: 'var(--en)', fontSize: 10, letterSpacing: '.32em' }}>存到相簿</button>
           </div>
           <button className="btn line" style={{ marginTop: 16, maxWidth: 420 }}>繼續拍</button>
         </div>
