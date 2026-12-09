@@ -67,6 +67,17 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     }
   }
 
+  // 已經裝過底片（拍過或這支手機按過「裝上底片」）就直接開取景器，不再出現介紹卡
+  const loadedKey = `xmas-film-loaded-${cam.test ? 't' : 'r'}`;
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let was = cam.used > 0;
+    try { was = was || localStorage.getItem(loadedKey) === '1'; } catch { /* ignore */ }
+    setLoaded(was);
+    if (was && cam.canShoot && stage === 'intro') start();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (stage === 'ready') { setLoaded(true); try { localStorage.setItem(loadedKey, '1'); } catch { /* ignore */ } } }, [stage, loadedKey]);
+
   function flip() { const f = facing === 'environment' ? 'user' : 'environment'; setFacing(f); start(f); }
 
   function click() {
@@ -234,7 +245,9 @@ export default function CameraView({ initial }: { initial: CameraState }) {
           <div className={`vf${blink ? ' blink' : ''}`}>
             <video ref={videoRef} playsInline muted style={{ transform: facing === 'user' ? 'scaleX(-1)' : undefined, opacity: stage === 'ready' ? 1 : 0 }} />
             <i className="vf-c tl" /><i className="vf-c tr" /><i className="vf-c bl" /><i className="vf-c br" />
-            {stage !== 'ready' && !out && <Intro stage={stage} onStart={() => start()} />}
+            {stage !== 'ready' && !out && (loaded
+              ? <Resume stage={stage} onStart={() => start()} />
+              : <Intro stage={stage} onStart={() => start()} />)}
             {out && <div className="vf-msg"><div className="it" style={{ fontSize: 34, color: 'var(--candle)' }}>That&apos;s a wrap.</div><p className="muted" style={{ fontSize: 13, marginTop: 10 }}>16 張拍完了，等主辦按下結束就會沖洗。</p></div>}
           </div>
 
@@ -302,6 +315,17 @@ function Intro({ stage, onStart }: { stage: string; onStart: () => void }) {
       </ol>
       {stage === 'denied' && <p style={{ fontSize: 12, color: 'var(--candle)', marginTop: 14, lineHeight: 1.7 }}>打不開相機。請到手機設定允許這個 App 使用相機，再按一次。</p>}
       <button className="btn solid" style={{ marginTop: 22 }} disabled={stage === 'starting'} onClick={onStart}>{stage === 'starting' ? '裝底片中' : stage === 'denied' ? '再試一次' : '裝上底片'}</button>
+    </div>
+  );
+}
+
+/** 已經裝過底片：只需要重新打開取景器 */
+function Resume({ stage, onStart }: { stage: string; onStart: () => void }) {
+  return (
+    <div className="vf-msg">
+      <span className="cap" style={{ color: 'var(--candle)' }}>{stage === 'starting' ? 'Opening' : 'Viewfinder off'}</span>
+      {stage === 'denied' && <p style={{ fontSize: 12, color: 'var(--candle)', margin: '10px 0 0', lineHeight: 1.7 }}>打不開相機。請到手機設定允許使用相機，再按一次。</p>}
+      {stage !== 'starting' && <button className="btn line" style={{ marginTop: 16, width: 'auto', padding: '0 22px' }} onClick={onStart}>打開取景器</button>}
     </div>
   );
 }

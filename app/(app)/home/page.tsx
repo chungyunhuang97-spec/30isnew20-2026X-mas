@@ -33,32 +33,24 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   else if (t.line === 7) status = '最後一句今晚全員一起錄';
   else status = '倒數合唱已經結束';
 
+  const bar = p.kind === 'player' ? '(80px + var(--safe-b))' : '(16px + var(--safe-b))';
   return (
-    <main>
-      <div className="wrap row" style={{ paddingTop: 22, alignItems: 'center' }}>
+    <main className="home-fixed">
+      {/* 這頁整頁固定：只轉樹，不上下捲 */}
+      <style>{`html,body{overflow:hidden;overscroll-behavior:none;height:100%}.page{padding-bottom:0!important}.home-fixed{position:fixed;inset:0;overflow:hidden;touch-action:none}`}</style>
+      <div className="wrap row" style={{ position: 'relative', zIndex: 3, paddingTop: 22, alignItems: 'center' }}>
         <span className="cap">Day {dayNo}{t.simulated ? ' · 模擬' : ''}{p.kind === 'guest' ? ` · ${p.name}` : ''}</span>
         <LogoutLink />
       </div>
-      <TreeHero full litHint={litHint} redo={sp.redo === '1'} giftFor={sp.gift === '1' && p.kind === 'player' ? p.id : null} tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'} style={{ height: p.kind === 'player' ? 'calc(100dvh - 76px - var(--safe-b) - 52px)' : 'calc(100dvh - 52px)', minHeight: 420 }} />
-
-      <div style={{ position: 'relative', zIndex: 1, background: 'linear-gradient(180deg, rgba(16,8,10,0) 0, rgba(16,8,10,.94) 70px, rgba(22,8,12,.97) 60%, rgba(40,10,18,.98) 100%)' }}>
-      <div className="wrap" style={{ paddingTop: 22 }}>
-        {isLive && (
-          <Link href="/live" className="row" style={{ padding: '14px 0', marginBottom: 22, borderTop: '1px solid var(--candle)', borderBottom: '1px solid var(--hair)', alignItems: 'center' }}>
-            <span><span className="cap" style={{ color: 'var(--candle)' }}>Live now</span><span style={{ display: 'block', fontSize: 15 }}>首映夜進行中，回到現場</span></span>
-            <span className="cap">Go</span>
-          </Link>
-        )}
-        {p.kind === 'player' ? (
-          <Link href="/chorus" className="row" style={{ padding: '14px 0', borderTop: '1px solid var(--hair)', borderBottom: '1px solid var(--hair)', alignItems: 'center' }}>
-            <span><span className="cap" style={{ color: t.canRecord && !done.has(t.line!) ? 'var(--candle)' : undefined }}>Chorus</span><span style={{ display: 'block', fontSize: 15 }}>{status}</span></span>
-            <span className="cap">Go</span>
-          </Link>
-        ) : (
-          <p className="muted" style={{ fontSize: 13, margin: 0 }}>交換者每天錄一句合唱，樹就會亮起一串燈。</p>
-        )}
+      <TreeHero litHint={litHint} redo={sp.redo === '1'} giftFor={sp.gift === '1' && p.kind === 'player' ? p.id : null} tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'}
+        style={{ position: 'absolute', left: 0, right: 0, top: 52, bottom: `calc${bar}` }} />
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: `calc${bar.replace('(', '(34px + ')}`, zIndex: 3, display: 'flex', justifyContent: 'center', gap: 8, padding: '0 16px', pointerEvents: 'none' }}>
+        {isLive && <Link href="/live" className="pill hot">Live now · 回到現場</Link>}
+        {p.kind === 'player' && !isLive && <Link href="/chorus" className={`pill ${t.canRecord && !done.has(t.line!) ? 'hot' : ''}`}>{status}</Link>}
       </div>
-      </div>
+      <style>{`.pill{pointer-events:auto;display:inline-flex;align-items:center;height:38px;padding:0 16px;border-radius:99px;font-size:12.5px;letter-spacing:.08em;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+        background:linear-gradient(180deg,rgba(251,239,223,.14),rgba(251,239,223,.05));border:1px solid rgba(251,239,223,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 6px 18px rgba(0,0,0,.3);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4)}
+        .pill.hot{color:var(--candle);border-color:rgba(242,201,138,.45)}`}</style>
     </main>
   );
 }

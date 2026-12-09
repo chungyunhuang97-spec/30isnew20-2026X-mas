@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 
@@ -33,6 +33,20 @@ export default function TabBar({ eventDay = false, liveOpen = false }: { eventDa
     if (path === '/camera' && fresh) { localStorage.setItem('xmas-cam-seen', '1'); setFresh(false); }
   }, [path, fresh]);
 
+  // 液態指示：兩顆水滴，前緣先到、後緣慢慢跟上並融合
+  const navRef = useRef<HTMLElement>(null);
+  const [tap, setTap] = useState<string | null>(null);
+  useEffect(() => { setTap(null); }, [path]);
+  const [pos, setPos] = useState<{ x: number; dir: number } | null>(null);
+  const activeHref = tap || (path === '/record' ? '/chorus' : path);
+  useLayoutEffect(() => {
+    const nav = navRef.current; if (!nav) return;
+    const el = nav.querySelector<HTMLElement>(`[data-href="${activeHref}"]`);
+    if (!el) { setPos(null); return; }
+    const x = el.offsetLeft + el.offsetWidth / 2;
+    setPos(p => ({ x, dir: p ? Math.sign(x - p.x) : 0 }));
+  }, [activeHref]);
+
   const say = (m: string) => { setNote(m); setTimeout(() => setNote(''), 2200); };
   const items: { href: string; label: string; icon: React.ReactNode; locked?: boolean; lockMsg?: string; center?: boolean }[] = [
     { href: '/chorus', label: '合唱', icon: <IcChorus /> },
@@ -44,9 +58,13 @@ export default function TabBar({ eventDay = false, liveOpen = false }: { eventDa
 
   return (
     <div className="gtabs">
-      <nav aria-label="主選單">
+      <nav aria-label="主選單" ref={navRef}>
+        <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden><filter id="goo"><feGaussianBlur in="SourceGraphic" stdDeviation="6" result="b" /><feColorMatrix in="b" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" /></filter></svg>
+        {pos && <div className="goo" aria-hidden data-dir={pos.dir}>
+          {[0, 1, 2, 3, 4, 5].map(k => <i key={k} className={`drop d${k}`} style={{ transform: `translateX(${pos.x}px)` }} />)}
+        </div>}
         {items.map(i => {
-          const on = path === i.href || (i.href === '/chorus' && path === '/record');
+          const on = activeHref === i.href;
           const cls = `${i.center ? 'ctr' : ''} ${i.locked ? 'lk' : ''}`;
           const inner = (<>
             <span className="ic">{i.icon}</span>
@@ -54,8 +72,8 @@ export default function TabBar({ eventDay = false, liveOpen = false }: { eventDa
             {i.href === '/camera' && fresh && !i.locked && <span className="tab-dot" aria-hidden />}
           </>);
           return i.locked
-            ? <button key={i.href} type="button" className={cls} aria-label={`${i.label}（未解鎖）`} aria-disabled onClick={() => { say(i.lockMsg || '還沒解鎖'); try { navigator.vibrate?.(12); } catch { /* ignore */ } }}>{inner}</button>
-            : <Link key={i.href} href={i.href} className={cls} aria-label={i.label} aria-current={on ? 'page' : undefined} onMouseEnter={() => router.prefetch(i.href)}>{inner}</Link>;
+            ? <button key={i.href} data-href={i.href} type="button" className={cls} aria-label={`${i.label}（未解鎖）`} aria-disabled onClick={() => { say(i.lockMsg || '還沒解鎖'); try { navigator.vibrate?.(12); } catch { /* ignore */ } }}>{inner}</button>
+            : <Link key={i.href} data-href={i.href} href={i.href} onClick={() => setTap(i.href)} className={cls} aria-label={i.label} aria-current={on ? 'page' : undefined} onMouseEnter={() => router.prefetch(i.href)}>{inner}</Link>;
         })}
       </nav>
       {note && <div className="gnote" role="status">{note}</div>}
@@ -72,11 +90,22 @@ const CSS = `
   border:1px solid rgba(251,239,223,.18);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(255,255,255,.04),0 12px 32px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.25);
   backdrop-filter:blur(22px) saturate(1.7);-webkit-backdrop-filter:blur(22px) saturate(1.7)}
-.gtabs nav>a,.gtabs nav>button{all:unset;position:relative;flex:1;height:100%;display:grid;place-items:center;cursor:pointer;color:rgba(251,239,223,.55);-webkit-tap-highlight-color:transparent;transition:color .2s}
+.gtabs nav>a,.gtabs nav>button{all:unset;position:relative;z-index:1;flex:1;height:100%;display:grid;place-items:center;cursor:pointer;color:rgba(251,239,223,.55);-webkit-tap-highlight-color:transparent;transition:color .2s}
 .gtabs .ic{display:grid;place-items:center;width:44px;height:44px;border-radius:16px;transition:background .25s,transform .2s}
 .gtabs nav>a:active .ic,.gtabs nav>button:active .ic{transform:scale(.92)}
 .gtabs nav>a[aria-current=page]{color:var(--candle)}
-.gtabs nav>a[aria-current=page] .ic{background:rgba(242,201,138,.12);box-shadow:inset 0 0 0 1px rgba(242,201,138,.22)}
+.gtabs nav{position:relative}
+.gtabs nav>a,.gtabs nav>button{z-index:1}
+.gtabs .goo{position:absolute;inset:0;filter:url(#goo);opacity:.2;pointer-events:none}
+.gtabs .drop{position:absolute;left:-26px;top:calc(50% - 26px);width:52px;height:52px;border-radius:50%;background:var(--candle)}
+.gtabs .drop.d0{width:52px;height:52px;left:-26.0px;top:calc(50% - 26.0px);transition:transform 0.46s cubic-bezier(.3,1.3,.5,1) 0.000s}
+.gtabs .drop.d1{width:47px;height:47px;left:-23.5px;top:calc(50% - 23.5px);transition:transform 0.53s cubic-bezier(.55,0,.25,1) 0.035s}
+.gtabs .drop.d2{width:42px;height:42px;left:-21.0px;top:calc(50% - 21.0px);transition:transform 0.60s cubic-bezier(.55,0,.25,1) 0.070s}
+.gtabs .drop.d3{width:37px;height:37px;left:-18.5px;top:calc(50% - 18.5px);transition:transform 0.67s cubic-bezier(.55,0,.25,1) 0.105s}
+.gtabs .drop.d4{width:32px;height:32px;left:-16.0px;top:calc(50% - 16.0px);transition:transform 0.74s cubic-bezier(.55,0,.25,1) 0.140s}
+.gtabs .drop.d5{width:27px;height:27px;left:-13.5px;top:calc(50% - 13.5px);transition:transform 0.81s cubic-bezier(.55,0,.25,1) 0.175s}
+.gtabs nav>a[aria-current=page] .ic{color:var(--candle)}
+@media (prefers-reduced-motion:reduce){.gtabs .drop{transition:none!important}}
 .gtabs .ctr .ic{width:50px;height:50px;border-radius:18px}
 .gtabs .ctr .ic svg{width:30px;height:30px}
 .gtabs .ic svg{width:25px;height:25px}
