@@ -118,8 +118,17 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     const gl = glRef.current;
     if (gl && glCanvas.current) {
       gl.smooth = LOOK.smooth; gl.lutAmount = LOOK.lut; gl.film = LOOK.film;
-      gl.render(v, facing === 'user'); // 自拍存出來跟取景一樣是鏡像（Joe 12/7 定）
+      if (useFlash) {
+        // 先在原始畫面做閃光（黑白點、白平衡、衰減），再套派對濾鏡，暖色才不會被閃光的白平衡洗掉
+        const raw = document.createElement('canvas'); raw.width = OUT_W; raw.height = OUT_H;
+        const rx = raw.getContext('2d')!;
+        const sc = Math.max(OUT_W / v.videoWidth, OUT_H / v.videoHeight), dw = v.videoWidth * sc, dh = v.videoHeight * sc;
+        rx.drawImage(v, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh);
+        digitalFlash(rx, OUT_W, OUT_H);
+        gl.render(raw, false);
+      } else gl.render(v, facing === 'user'); // 自拍存出來跟取景一樣是鏡像（Joe 12/7 定）
       x.drawImage(glCanvas.current, 0, 0);
+      useFlash = false;
     } else {
       const sc = Math.max(OUT_W / v.videoWidth, OUT_H / v.videoHeight), dw = v.videoWidth * sc, dh = v.videoHeight * sc;
       x.save(); if (facing === 'user') { x.translate(OUT_W, 0); x.scale(-1, 1); }
