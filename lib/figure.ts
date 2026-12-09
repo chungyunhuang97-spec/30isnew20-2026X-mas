@@ -5,20 +5,53 @@ export const HEAD_R = .21;
 export const HEAD_Y = .5;
 export const FACE_W = 1024, FACE_H = 512;
 
-export function figureMaterial() {
-  // 果凍：高透射、帶粉色的吸收、很亮的表面反光
-  return new THREE.MeshPhysicalMaterial({
-    color: '#ffffff', roughness: .1, metalness: 0,
-    transmission: 1, thickness: .3, ior: 1.34, dispersion: .4,
-    attenuationColor: new THREE.Color('#ffb3c0'), attenuationDistance: .55,
-    clearcoat: 1, clearcoatRoughness: .04, specularIntensity: 1,
-    emissive: new THREE.Color('#ffc2c8'), emissiveIntensity: .06,
+/** 光芯呼吸：0 到 1，Tree3D 每格呼叫 breatheFigure 更新 */
+const glowU = { value: 1 };
+const GOLD = new THREE.Color('#F2C98A');
+
+export function figureMaterial(gold = .1) {
+  // 霧面果凍：半透、柔霧表面、體內散射成淺冰白，邊緣一圈亮邊，中央透出暖金光芯
+  // gold：這個部位被金芯照到的程度（身體最強、頭與手腳較弱）
+  const m = new THREE.MeshPhysicalMaterial({
+    color: '#a9bfe6', roughness: .34, envMapIntensity: .55, metalness: 0,
+    transmission: .72, thickness: .6, ior: 1.33, dispersion: .25,
+    attenuationColor: new THREE.Color('#b9cdea'), attenuationDistance: .9,
+    clearcoat: 1, clearcoatRoughness: .12, specularIntensity: .8,
+    sheen: .3, sheenRoughness: .6, sheenColor: new THREE.Color('#cfe0ff'),
   });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uGold = { value: GOLD }; sh.uniforms.uGlow = glowU; sh.uniforms.uK = { value: gold };
+    sh.fragmentShader = 'uniform vec3 uGold;\nuniform float uGlow;\nuniform float uK;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float nvF = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+      float frF = pow(1.0 - nvF, 3.0);
+      float br = .7 + .3 * uGlow;
+      // 體內散射：厚處泛出霧白冰藍，往邊緣漸透
+      outgoingLight += vec3(.55, .70, 1.0) * (pow(nvF, 1.4) * .34 + .06);
+      // 暖金光芯：從中央透出來，往外散開
+      vec3 coreC = uGold * vec3(1.0, .8, .34);
+      outgoingLight += coreC * (pow(nvF, 5.0) * 1.25 + pow(nvF, 2.0) * .45) * uK * br;
+      // 下緣與肩頭被身體的金芯照到，隱約透金
+      outgoingLight += uGold * max(0.0, -normal.y) * (1.0 - frF) * .45 * (1.0 - uK) * br;
+      outgoingLight += uGold * smoothstep(.2, .75, 1.0 - nvF) * (1.0 - frF) * (.06 + uK * .16) * br;
+      // 亮邊：外圈一圈柔亮
+      outgoingLight += mix(vec3(.92, .96, 1.0), uGold, .2) * frF * .75;
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'jelly-gold-' + gold;
+  return m;
 }
 
-/** 果凍裡面霧霧的芯，讓它看起來有厚度、會透光 */
+/** 果凍裡面的暖金光芯，透過霧面看起來會散開 */
 export function coreMaterial() {
-  return new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: new THREE.Color('#fff0ec'), emissiveIntensity: .3, roughness: .8, transparent: false });
+  return new THREE.MeshStandardMaterial({ color: '#000000', emissive: GOLD.clone(), emissiveIntensity: .9, roughness: 1 });
+}
+
+let coreMatRef: THREE.MeshStandardMaterial | null = null;
+/** 光芯慢慢呼吸（約 4 秒一次） */
+export function breatheFigure(t: number) {
+  const k = .5 + .5 * Math.sin(t * 1.55);
+  glowU.value = k;
+  if (coreMatRef) coreMatRef.emissiveIntensity = .7 + k * .5;
 }
 
 /** 臉的筆畫層：比頭大一點點的球，透明底，筆畫有亮面 */
@@ -44,14 +77,17 @@ function geos() {
 }
 
 let coreMat: THREE.Material | null = null;
+const torsoMats = new WeakMap<THREE.Material, THREE.Material>();
+/** 身體用金芯比較強的版本 */
+function torsoMat(mat: THREE.Material) { let t = torsoMats.get(mat); if (!t) { t = figureMaterial(1); torsoMats.set(mat, t); } return t; }
 export function buildFigure(mat: THREE.Material, faceTex: THREE.Texture | null): FigureParts {
   const G = geos();
-  if (!coreMat) coreMat = coreMaterial();
+  if (!coreMat) coreMat = coreMatRef = coreMaterial();
   const g = new THREE.Group();          // 位置、朝向
   const root = new THREE.Group(); g.add(root); // 擠壓伸展、搖晃
   const body = new THREE.Group(); root.add(body);
-  const torso = new THREE.Mesh(G.torso, mat); torso.scale.set(.118, .125, .102); torso.position.y = .215; body.add(torso);
-  const tc = new THREE.Mesh(G.torso, coreMat); tc.scale.set(.05, .055, .044); tc.position.y = .215; tc.name = 'core'; body.add(tc);
+  const torso = new THREE.Mesh(G.torso, torsoMat(mat)); torso.scale.set(.118, .125, .102); torso.position.y = .215; body.add(torso);
+  const tc = new THREE.Mesh(G.torso, coreMat); tc.scale.set(.05, .055, .044); tc.position.y = .215; tc.name = 'core'; tc.visible = false; body.add(tc);
   const mkLimb = (x: number, y: number, geo: THREE.BufferGeometry, off: number) => {
     const pivot = new THREE.Group(); pivot.position.set(x, y, 0);
     const m = new THREE.Mesh(geo, mat); m.position.y = -off; pivot.add(m); body.add(pivot); return pivot;
@@ -60,7 +96,7 @@ export function buildFigure(mat: THREE.Material, faceTex: THREE.Texture | null):
   const armL = mkLimb(-.098, .275, G.limb, .055), armR = mkLimb(.098, .275, G.limb, .055);
   armL.rotation.z = -.95; armR.rotation.z = .95;
   const head = new THREE.Mesh(G.head, mat); head.position.y = HEAD_Y; body.add(head);
-  const hc = new THREE.Mesh(G.torso, coreMat); hc.scale.setScalar(HEAD_R * .3); hc.name = 'core'; head.add(hc);
+  const hc = new THREE.Mesh(G.torso, coreMat); hc.scale.setScalar(HEAD_R * .3); hc.name = 'core'; hc.visible = false; head.add(hc);
   const face = new THREE.Mesh(G.face, faceMaterial(faceTex)); head.add(face);
   return { g, root, body, head, face, armL, armR, legL, legR };
 }

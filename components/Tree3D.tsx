@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { buildFigure, buildAccessory, figureMaterial, loadFaceTexture, setAccessory, swayAccessory, ACCESSORIES, type FigureParts } from '@/lib/figure';
+import { buildFigure, buildAccessory, breatheFigure, figureMaterial, loadFaceTexture, setAccessory, swayAccessory, ACCESSORIES, type FigureParts } from '@/lib/figure';
 
 const GLASS_O = 1;
 
@@ -510,6 +510,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
     const ease = (x: number) => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
     function frame() {
       const dt = Math.min(clk.getDelta(), .05), t = clk.elapsedTime;
+      breatheFigure(t);
       if (!drag) { yaw += vy; pitch = Math.max(-.12, Math.min(1.05, pitch + vp)); vy *= .93; vp *= .85; idle += dt; if (idle > 2) { yaw += dt * .12; pitch += (.16 - pitch) * dt * .6; } }
       place();
       const on = fin >= 0; if (on) fin += dt;
