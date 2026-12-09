@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import Sheet from './Sheet';
-import { buildFigure, figureMaterial, setAccessory, ACCESSORIES, HEAD_Y, FACE_W, FACE_H, type FigureParts } from '@/lib/figure';
+import { buildFigure, figureMaterial, setAccessory, ACCESSORIES, HEAD_R, HEAD_Y, FACE_W, FACE_H, type FigureParts } from '@/lib/figure';
 
 type Tool = 'pen' | 'blush' | 'erase';
 const INKS = [{ c: '#1b1214', n: '墨黑' }, { c: '#fbf4ee', n: '白' }, { c: '#8a6018', n: '深金' }];
@@ -70,10 +70,10 @@ export default function FaceSheet({ open, onClose, onSaved, initial, initialAcc 
       x.beginPath(); x.arc(256 + 60, 232, 14, 0, Math.PI * 2); x.stroke();
       x.beginPath(); x.arc(256, 278, 34, .35, Math.PI - .35); x.stroke();
       const gt = new THREE.CanvasTexture(c); gt.colorSpace = THREE.SRGBColorSpace;
-      const gm = new THREE.Mesh(new THREE.SphereGeometry(.21 * 1.004, 48, 32), new THREE.MeshBasicMaterial({ map: gt, transparent: true, depthWrite: false }));
+      const gm = new THREE.Mesh(new THREE.SphereGeometry(HEAD_R * 1.004, 48, 32).scale(1, 1.06, .98), new THREE.MeshBasicMaterial({ map: gt, transparent: true, depthWrite: false }));
       gm.visible = !initial; fig.head.add(gm); guideRef.current = gm;
     }
-    const cam = new THREE.PerspectiveCamera(30, 1, .05, 10); cam.position.set(0, HEAD_Y + .04, 1.22); cam.lookAt(0, HEAD_Y + .02, 0);
+    const cam = new THREE.PerspectiveCamera(30, 1, .05, 10); cam.position.set(0, HEAD_Y + .03, .82); cam.lookAt(0, HEAD_Y + .015, 0);
     const resize = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
     const ro = new ResizeObserver(resize); ro.observe(el); resize();
 

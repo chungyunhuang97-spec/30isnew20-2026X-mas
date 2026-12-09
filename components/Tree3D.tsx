@@ -402,12 +402,12 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
         let lk = walking ? Math.sin(f.ph) * .55 : air ? Math.sin(t * kick + f.seed) * (.45 + f.fight * .35) : 0;
         if (f.mode === 'act' && f.act === 'pat') lk = .15;
         f.legL.rotation.x += (lk - f.legL.rotation.x) * Math.min(1, dt * 14); f.legR.rotation.x += (-lk - f.legR.rotation.x) * Math.min(1, dt * 14);
-        let aL = air ? 2.1 + Math.sin(t * (7 + f.fight * 10) + f.seed) * (.25 + f.fight * .4) : .95, aR = aL, xL = walking ? -Math.sin(f.ph) * .4 : 0, xR = -xL;
+        let aL = air ? 2.1 + Math.sin(t * (7 + f.fight * 10) + f.seed) * (.25 + f.fight * .4) : .2, aR = aL, xL = walking ? -Math.sin(f.ph) * .4 : 0, xR = -xL;
         let headX = 0;
         if (f.mode === 'act') {
-          if (f.act === 'wave') { aR = 2.5 + Math.sin(f.actT * 14) * .4; aL = .9; }
-          else if (f.act === 'look') { headX = -.42; aL = aR = 1.2; xL = xR = -.5; }
-          else if (f.act === 'pat') { aL = aR = .55; xL = -1.25 + Math.max(0, Math.sin(f.actT * 25)) * .35; xR = -1.25 + Math.max(0, Math.sin(f.actT * 25 + Math.PI)) * .35; headX = .25; }
+          if (f.act === 'wave') { aR = 2.5 + Math.sin(f.actT * 14) * .4; aL = .2; }
+          else if (f.act === 'look') { headX = -.42; aL = aR = .7; xL = xR = -.5; }
+          else if (f.act === 'pat') { aL = aR = .3; xL = -1.25 + Math.max(0, Math.sin(f.actT * 25)) * .35; xR = -1.25 + Math.max(0, Math.sin(f.actT * 25 + Math.PI)) * .35; headX = .25; }
         }
         f.armL.rotation.z += (-aL - f.armL.rotation.z) * Math.min(1, dt * 10); f.armR.rotation.z += (aR - f.armR.rotation.z) * Math.min(1, dt * 10);
         f.armL.rotation.x += (xL - f.armL.rotation.x) * Math.min(1, dt * 10); f.armR.rotation.x += (xR - f.armR.rotation.x) * Math.min(1, dt * 10);
