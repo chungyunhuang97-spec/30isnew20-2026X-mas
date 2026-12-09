@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { CLIP_SECONDS } from '@/lib/config';
 import { timeline, type Line } from '@/lib/lyrics';
 import SongSheet from './SongSheet';
-import { FilmGL, parseCube } from '@/lib/filmgl';
+import { FilmGL } from '@/lib/filmgl';
+import { partyLut } from '@/lib/partyLut';
 
 type Phase = 'off' | 'starting' | 'ready' | 'count' | 'rec' | 'review' | 'uploading' | 'done' | 'fallback';
 type Props = { lineNo: number; line: Line; practice: boolean; note: string | null; hasExisting: boolean; dateLabel: string };
@@ -91,8 +92,8 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
     if (glRef.current === undefined) {
       c.width = W; c.height = H;
       glRef.current = FilmGL.create(c);
-      // 有自訂 LUT 檔就換上，沒有就用內建暖色底片調
-      if (glRef.current) fetch('/luts/film.cube').then(r => r.ok ? r.text() : Promise.reject()).then(t => glRef.current?.setLut(parseCube(t))).catch(() => { });
+      // 跟底片相機同一個色調（淡富士＋熱紅酒，Joe 12/9 定）
+      glRef.current?.setLut(partyLut());
     }
     return glRef.current;
   }

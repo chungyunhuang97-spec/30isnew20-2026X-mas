@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FilmGL } from '@/lib/filmgl';
-import { fujiLut, addGrain } from './filmLook';
+import { addGrain } from './filmLook';
+import { partyLut } from '@/lib/partyLut';
 import { useLive } from '@/components/useLive';
 import type { CameraState } from '@/lib/camera';
 import BidStrip from './BidStrip';
@@ -110,7 +111,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
       const c = document.createElement('canvas'); c.width = OUT_W; c.height = OUT_H;
       glCanvas.current = c;
       glRef.current = FilmGL.create(c);
-      glRef.current?.setLut(fujiLut());
+      glRef.current?.setLut(partyLut());
     }
     const out = document.createElement('canvas'); out.width = OUT_W; out.height = OUT_H;
     const x = out.getContext('2d')!;
