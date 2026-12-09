@@ -65,34 +65,36 @@ export function addGrain(x: CanvasRenderingContext2D, w: number, h: number, stre
 }
 
 /**
- * 數位直閃（後鏡頭沒有補光燈時，例如 iPhone 網頁）：Joe 12/9 實拍發現舊版 soft-light 會把暗部洗白。
- * 1. 自動黑白點：暗室裡手機自動曝光會讓黑色浮起，拉回來讓暗部夠深。
- * 2. 乘法衰減：中間被閃光打亮、邊緣快速掉光，黑色維持黑。
- * 3. 中間的偏色往中性拉一半，像閃光的白光蓋過室內黃光。
- * 對照圖：/mnt/project-files/plan/濾鏡色調對照/閃光對照.jpg
+ * 閃光的底片感（後鏡頭開閃光時一律套用；iPhone 的補光燈很弱、手機又會自動拉亮，拍出來會灰灰平平的）。
+ * 1. 自動黑白點：把浮起的黑色拉回來、白色推到頂。
+ * 2. S 曲線加對比，像直閃的硬光。
+ * 3. 乘法衰減：中間被閃光打亮、邊緣掉光，黑色維持黑。
+ * 4. 中間的室內黃光往中性拉，像閃光的白光蓋過去。
+ * 對照圖：/mnt/project-files/plan/濾鏡色調對照/閃光加強對照.jpg（Joe 12/9）
  */
+export const FLASH = { center: 1.15, edge: .38, contrast: .5 };
 export function digitalFlash(x: CanvasRenderingContext2D, w: number, h: number) {
   const img = x.getImageData(0, 0, w, h), d = img.data, n = w * h;
-  const hist = new Uint32Array(256); let sr = 0, sg = 0, sb = 0;
-  for (let i = 0; i < d.length; i += 4) {
-    hist[Math.round(.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2])]++;
-    sr += d[i]; sg += d[i + 1]; sb += d[i + 2];
-  }
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += 4) hist[Math.round(.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2])]++;
   const pct = (p: number) => { let acc = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * p) return v / 255; } return 1; };
-  const lo = Math.min(pct(.005), .3), hi = Math.max(pct(.996), .6);
-  const m = (sr + sg + sb) / 3 / n;
-  const wr = Math.sqrt(m / Math.max(1, sr / n)), wg = Math.sqrt(m / Math.max(1, sg / n)), wb = Math.sqrt(m / Math.max(1, sb / n));
+  const lo = Math.min(pct(.005), .3), hi = Math.max(pct(.996), .6), span = hi - lo;
   const ss = (e0: number, e1: number, v: number) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-  const span = hi - lo, cx = w / 2, cy = h * .44;
+  const tone = (v: number) => { let c = Math.min(1, Math.max(0, (v / 255 - lo) / span)); c = c * (1 - FLASH.contrast) + c * c * (3 - 2 * c) * FLASH.contrast; return c * .93 + .035; };
+  // 白平衡參考值用調過黑白點之後的平均
+  let sr = 0, sg = 0, sb = 0;
+  for (let i = 0; i < d.length; i += 16) { sr += tone(d[i]); sg += tone(d[i + 1]); sb += tone(d[i + 2]); }
+  const m = (sr + sg + sb) / 3;
+  const wr = Math.pow(m / Math.max(1e-6, sr), .6), wg = Math.pow(m / Math.max(1e-6, sg), .6), wb = Math.pow(m / Math.max(1e-6, sb), .6);
+  const cx = w / 2, cy = h * .46;
   for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) {
     const i = (y * w + xx) * 4;
     const dx = (xx - cx) / w, dy = (y - cy) / h;
-    const t = Math.min(1, Math.max(0, (Math.sqrt(dx * dx + dy * dy * .45) / .5 - .15) / .85));
-    const k = 1 - ss(0, 1, t), g = 1.12 - .62 * ss(0, 1, t);
-    const lv = (v: number) => (Math.min(1, Math.max(0, (v / 255 - lo) / span)) * .905 + .045);
-    let r = lv(d[i]), gg = lv(d[i + 1]), b = lv(d[i + 2]);
-    r *= (1 - k + wr * k) * g * .99; gg *= (1 - k + wg * k) * g; b *= (1 - k + wb * k) * g * 1.02;
-    d[i] = Math.min(255, r * 255); d[i + 1] = Math.min(255, gg * 255); d[i + 2] = Math.min(255, b * 255);
+    const t = Math.min(1, Math.max(0, (Math.sqrt(dx * dx + dy * dy * .45) / .5 - .1) / .9));
+    const f = ss(0, 1, t), k = 1 - f, g = FLASH.center - (FLASH.center - FLASH.edge) * f;
+    d[i] = Math.min(255, tone(d[i]) * (1 - k + wr * k) * g * 255);
+    d[i + 1] = Math.min(255, tone(d[i + 1]) * (1 - k + wg * k) * g * 255);
+    d[i + 2] = Math.min(255, tone(d[i + 2]) * (1 - k + wb * k) * g * 255);
   }
   x.putImageData(img, 0, 0);
 }

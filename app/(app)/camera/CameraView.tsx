@@ -139,7 +139,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
       else { lit = await torch(true); if (lit) await wait(260); }
     }
     click();
-    const useFlash = flash && facing === 'environment' && !lit; // 沒有補光燈的手機（iPhone）用數位直閃
+    const useFlash = flash && facing === 'environment'; // 補光燈太弱，不管有沒有開到都補上閃光的底片感
     const blob = await develop(useFlash);
     if (lit) torch(false);
     setWhiteout(false);
