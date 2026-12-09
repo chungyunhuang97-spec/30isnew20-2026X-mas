@@ -69,7 +69,7 @@ export function faceMaterial(map: THREE.Texture | null) {
 }
 
 export type FigureParts = {
-  g: THREE.Group; root: THREE.Group; body: THREE.Group; head: THREE.Mesh; face: THREE.Mesh;
+  g: THREE.Group; root: THREE.Group; body: THREE.Group; head: THREE.Mesh; face: THREE.Mesh; skin: THREE.SkinnedMesh;
   armL: THREE.Object3D; armR: THREE.Object3D; legL: THREE.Object3D; legR: THREE.Object3D;
 };
 
@@ -129,7 +129,7 @@ export function buildFigure(mat: THREE.Material, faceTex: THREE.Texture | null):
   const hc = new THREE.Mesh(G.core, coreMat); hc.scale.setScalar(HEAD_R * .3); hc.name = 'core'; hc.visible = false; hc.userData.noCore = true; head.add(hc);
   const face = new THREE.Mesh(G.face, faceMaterial(faceTex)); face.userData.noCore = true; head.add(face);
   bakeCore(body);
-  return { g, root, body, head, face, armL, armR, legL, legR };
+  return { g, root, body, head, face, skin, armL, armR, legL, legR };
 }
 
 /** 把存下來的臉（data URL）做成球面貼圖。舊版正方形的臉會被放到正面 */

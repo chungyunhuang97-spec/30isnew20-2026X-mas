@@ -7,14 +7,14 @@ import * as THREE from 'three';
  */
 
 // ---------- 距離場小工具 ----------
-const smin = (a: number, b: number, k: number) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; };
-const smax = (a: number, b: number, k: number) => -smin(-a, -b, k);
-function ellipsoid(x: number, y: number, z: number, rx: number, ry: number, rz: number) {
+export const smin = (a: number, b: number, k: number) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; };
+export const smax = (a: number, b: number, k: number) => -smin(-a, -b, k);
+export function ellipsoid(x: number, y: number, z: number, rx: number, ry: number, rz: number) {
   const k0 = Math.hypot(x / rx, y / ry, z / rz), k1 = Math.hypot(x / (rx * rx), y / (ry * ry), z / (rz * rz));
   return k1 === 0 ? -Math.min(rx, ry, rz) : k0 * (k0 - 1) / k1;
 }
 /** 兩端半徑不同的圓錐膠囊（iq 的 sdRoundCone） */
-function roundCone(px: number, py: number, pz: number, a: number[], b: number[], r1: number, r2: number) {
+export function roundCone(px: number, py: number, pz: number, a: number[], b: number[], r1: number, r2: number) {
   const bax = b[0] - a[0], bay = b[1] - a[1], baz = b[2] - a[2];
   const l2 = bax * bax + bay * bay + baz * baz, rr = r1 - r2, a2 = l2 - rr * rr, il2 = 1 / l2;
   const pax = px - a[0], pay = py - a[1], paz = pz - a[2];
@@ -26,13 +26,13 @@ function roundCone(px: number, py: number, pz: number, a: number[], b: number[],
   if (Math.sign(y) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - r1;
   return (Math.sqrt(x2 * a2 * il2) + y * rr) * il2 - r1;
 }
-const capsule = (px: number, py: number, pz: number, a: number[], b: number[], r: number) => roundCone(px, py, pz, a, b, r, r);
+export const capsule = (px: number, py: number, pz: number, a: number[], b: number[], r: number) => roundCone(px, py, pz, a, b, r, r);
 
 // ---------- 身體（body 座標，腳底 y=0） ----------
 export const SHOULDER = [.064, .366, 0], HIP = [.048, .222, 0];
-const WRIST = [.148, .222, .006];
+export const WRIST = [.148, .222, .006];
 
-function torsoD(x: number, y: number, z: number) {
+export function torsoD(x: number, y: number, z: number) {
   const zs = z / .86;
   let d = roundCone(x, y, zs, [0, .258, 0], [0, .35, 0], .072, .046);   // 上窄下寬的身體
   d = smin(d, ellipsoid(x, y - .28, z - .008, .067, .066, .068), .03);   // 小肚子
@@ -40,7 +40,7 @@ function torsoD(x: number, y: number, z: number) {
   d = smin(d, capsule(x, y, z, [0, .37, -.004], [0, .47, -.004], .034), .045); // 脖子，和肩膀圓滑地斜下去
   return d;
 }
-function armD(s: number, x: number, y: number, z: number) {
+export function armD(s: number, x: number, y: number, z: number) {
   const X = x * s; // 鏡像成右手來算
   let d = roundCone(X, y, z, SHOULDER, WRIST, .033, .024);
   // 手掌：微扁、往下；大拇指朝前內側
@@ -49,7 +49,7 @@ function armD(s: number, x: number, y: number, z: number) {
   d = smin(d, h, .018);
   return d;
 }
-function legD(s: number, x: number, y: number, z: number) {
+export function legD(s: number, x: number, y: number, z: number) {
   const X = x * s;
   let d = roundCone(X, y, z, [HIP[0], .228, 0], [.054, .062, .004], .046, .043);
   // 腳掌：圓圓的往前，底部平
@@ -59,7 +59,7 @@ function legD(s: number, x: number, y: number, z: number) {
   return d;
 }
 /** 回傳整個身體的距離與各部位距離（算骨頭權重用） */
-function bodyParts(x: number, y: number, z: number) {
+export function bodyParts(x: number, y: number, z: number) {
   const t = torsoD(x, y, z);
   const aL = armD(-1, x, y, z), aR = armD(1, x, y, z), lL = legD(-1, x, y, z), lR = legD(1, x, y, z);
   // 手臂只跟身體融合、腿只跟身體融合，手掌不會和大腿黏在一起
@@ -70,10 +70,10 @@ function bodyParts(x: number, y: number, z: number) {
 const bodyD = (x: number, y: number, z: number) => bodyParts(x, y, z).d;
 
 // ---------- 頭（頭中心為原點） ----------
-const EAR_BASE = [.114, -.03, -.008], EAR_TIP = [.05, .082, -.05];
+export const EAR_BASE = [.114, -.03, -.008], EAR_TIP = [.05, .082, -.05];
 const EAR_N = (() => { const n = [.62, 0, .78], l = Math.hypot(n[0], n[2]); return [n[0] / l, 0, n[2] / l]; })();
 export const HEAD_RX = .125, HEAD_RY = .134, HEAD_RZ = .125;
-function headD(x: number, y: number, z: number) {
+export function headD(x: number, y: number, z: number) {
   let d = ellipsoid(x, y, z, HEAD_RX, HEAD_RY, HEAD_RZ);
   d = smin(d, ellipsoid(x, y + .042, z - .011, .108, .086, .108), .046); // 下半臉頰鼓一點
   // 精靈耳：從頭側往外、往上、稍微往後尖出去，扁扁的，正面有一道淺凹
@@ -91,7 +91,7 @@ function headD(x: number, y: number, z: number) {
 }
 
 // ---------- surface nets ----------
-function surfaceNet(f: (x: number, y: number, z: number) => number, min: number[], max: number[], step: number) {
+export function surfaceNet(f: (x: number, y: number, z: number) => number, min: number[], max: number[], step: number) {
   const nx = Math.ceil((max[0] - min[0]) / step) + 1, ny = Math.ceil((max[1] - min[1]) / step) + 1, nz = Math.ceil((max[2] - min[2]) / step) + 1;
   const val = new Float32Array(nx * ny * nz), id = (i: number, j: number, k: number) => i + nx * (j + ny * k);
   // 先用粗格子掃一遍，離表面遠的點直接用粗格子的值（只需要正負號對），只在表面附近細算，快很多
@@ -165,7 +165,11 @@ function surfaceNet(f: (x: number, y: number, z: number) => number, min: number[
 
 /** 身體網格＋骨頭權重：0 身體、1 左手、2 右手、3 左腿、4 右腿 */
 export function bodyGeometry(step = .0048) {
-  const g = surfaceNet(bodyD, [-.215, -.006, -.12], [.215, .49, .13], step);
+  return skinWeights(surfaceNet(bodyD, [-.215, -.006, -.12], [.215, .49, .13], step));
+}
+
+/** 骨頭權重：0 身體、1 左手、2 右手、3 左腿、4 右腿。legs=false 時（像長大衣的下襬）全部跟身體走 */
+export function skinWeights(g: THREE.BufferGeometry, legs = true) {
   const p = g.attributes.position, n = p.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
   const soft = (d0: number, d1: number, k: number) => 1 / (1 + Math.exp((d1 - d0) / k)); // d1 比 d0 小越多，越屬於 d1
   const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -174,7 +178,8 @@ export function bodyGeometry(step = .0048) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = bodyParts(x, y, z);
     const arm = Math.min(r.aL, r.aR), leg = Math.min(r.lL, r.lR);
     let bone: number, w: number;
-    if (arm < leg) {
+    if (!legs && leg <= arm) { bone = 3; w = 0; } // 下襬：離腿比較近的地方全跟身體走
+    else if (arm < leg) {
       bone = r.aL < r.aR ? 1 : 2;
       // 沿著手臂往下的距離：肩膀處慢慢過渡，往下整段跟著手臂走，手臂內側才不會被拉出膜
       const along = ((Math.abs(x) - SHOULDER[0]) * ax + (y - SHOULDER[1]) * ay) / al;
