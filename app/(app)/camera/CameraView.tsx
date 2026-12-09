@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FilmGL } from '@/lib/filmgl';
-import { addGrain } from './filmLook';
+import { addGrain, digitalFlash } from './filmLook';
 import { partyLut } from '@/lib/partyLut';
 import { useLive } from '@/components/useLive';
 import type { CameraState } from '@/lib/camera';
@@ -125,14 +125,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
       x.save(); if (facing === 'user') { x.translate(OUT_W, 0); x.scale(-1, 1); }
       x.drawImage(v, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh); x.restore();
     }
-    if (useFlash) {
-      // 直閃的感覺：前景提亮、邊緣快速掉光
-      x.globalCompositeOperation = 'soft-light';
-      const g = x.createRadialGradient(OUT_W / 2, OUT_H * .44, OUT_W * .1, OUT_W / 2, OUT_H * .44, OUT_H * .7);
-      g.addColorStop(0, 'rgba(255,250,240,.75)'); g.addColorStop(.55, 'rgba(255,245,230,.25)'); g.addColorStop(1, 'rgba(0,0,0,.45)');
-      x.fillStyle = g; x.fillRect(0, 0, OUT_W, OUT_H);
-      x.globalCompositeOperation = 'source-over';
-    }
+    if (useFlash) digitalFlash(x, OUT_W, OUT_H);
     addGrain(x, OUT_W, OUT_H, LOOK.grain);
     return new Promise(res => out.toBlob(b => res(b), 'image/jpeg', .9));
   }
