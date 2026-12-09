@@ -70,18 +70,22 @@ function bodyParts(x: number, y: number, z: number) {
 const bodyD = (x: number, y: number, z: number) => bodyParts(x, y, z).d;
 
 // ---------- 頭（頭中心為原點） ----------
+const EAR_BASE = [.114, -.03, -.008], EAR_TIP = [.05, .082, -.05];
+const EAR_N = (() => { const n = [.62, 0, .78], l = Math.hypot(n[0], n[2]); return [n[0] / l, 0, n[2] / l]; })();
 export const HEAD_RX = .125, HEAD_RY = .134, HEAD_RZ = .125;
 function headD(x: number, y: number, z: number) {
   let d = ellipsoid(x, y, z, HEAD_RX, HEAD_RY, HEAD_RZ);
   d = smin(d, ellipsoid(x, y + .042, z - .011, .108, .086, .108), .046); // 下半臉頰鼓一點
-  // 耳朵：扁扁的 C 形，內側凹一點
+  // 精靈耳：從頭側往外、往上、稍微往後尖出去，扁扁的，正面有一道淺凹
   for (const s of [-1, 1]) {
-    // 耳朵稍微往前翻：繞 y 軸轉一點，開口朝前外
-    const ex = x * s - .14, ez = z + .012, ca = Math.cos(.55), sa = Math.sin(.55);
-    const X = ex * ca - ez * sa, Z = ex * sa + ez * ca, Y = y + .046;
-    let e = ellipsoid(X, Y, Z, .017, .042, .031);
-    e = smax(e, -ellipsoid(X - .014, Y + .002, Z - .003, .009, .028, .019), .006);
-    d = smin(d, e, .016);
+    const qx = x * s - EAR_BASE[0], qy = y - EAR_BASE[1], qz = z - EAR_BASE[2];
+    const qn = qx * EAR_N[0] + qz * EAR_N[2];
+    const k = 1 / .55 - 1; // 厚度方向拉長距離 = 耳朵變扁
+    const X = qx + EAR_N[0] * qn * k, Z = qz + EAR_N[2] * qn * k;
+    let e = roundCone(X, qy, Z, [0, 0, 0], EAR_TIP, .034, .009);
+    const off = .02; // 凹面往正面偏
+    e = smax(e, -roundCone(X - EAR_N[0] * off, qy - .004, Z - EAR_N[2] * off, [.004, .006, 0], [EAR_TIP[0] * .75, EAR_TIP[1] * .75, EAR_TIP[2] * .75], .015, .004), .01);
+    d = smin(d, e, .018);
   }
   return d;
 }
@@ -186,6 +190,6 @@ export function bodyGeometry(step = .0048) {
   return g;
 }
 
-export function headGeometry(step = .0046) {
-  return surfaceNet(headD, [-.18, -.17, -.16], [.18, .16, .16], step);
+export function headGeometry(step = .004) {
+  return surfaceNet(headD, [-.22, -.17, -.17], [.22, .19, .16], step);
 }
