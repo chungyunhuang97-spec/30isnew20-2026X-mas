@@ -67,7 +67,7 @@ export function bodyParts(x: number, y: number, z: number) {
   const withLegs = smin(smin(t, lL, .03), lR, .03);
   return { d: smin(withArms, withLegs, .004), t, aL, aR, lL, lR };
 }
-const bodyD = (x: number, y: number, z: number) => bodyParts(x, y, z).d;
+export const bodyD = (x: number, y: number, z: number) => bodyParts(x, y, z).d;
 
 // ---------- 頭（頭中心為原點） ----------
 export const EAR_BASE = [.114, -.03, -.008], EAR_TIP = [.05, .082, -.05];
@@ -91,7 +91,7 @@ export function headD(x: number, y: number, z: number) {
 }
 
 // ---------- surface nets ----------
-export function surfaceNet(f: (x: number, y: number, z: number) => number, min: number[], max: number[], step: number) {
+export function surfaceNet(f: (x: number, y: number, z: number) => number, min: number[], max: number[], step: number, iters = 1) {
   const nx = Math.ceil((max[0] - min[0]) / step) + 1, ny = Math.ceil((max[1] - min[1]) / step) + 1, nz = Math.ceil((max[2] - min[2]) / step) + 1;
   const val = new Float32Array(nx * ny * nz), id = (i: number, j: number, k: number) => i + nx * (j + ny * k);
   // 先用粗格子掃一遍，離表面遠的點直接用粗格子的值（只需要正負號對），只在表面附近細算，快很多
@@ -139,7 +139,7 @@ export function surfaceNet(f: (x: number, y: number, z: number) => number, min: 
   const nrm = new Float32Array(pos.length), e = step * .5;
   for (let v = 0; v < pos.length; v += 3) {
     let x = pos[v], y = pos[v + 1], z = pos[v + 2];
-    for (let it = 0; it < 1; it++) {
+    for (let it = 0; it < iters; it++) {
       const d = f(x, y, z);
       let gx = f(x + e, y, z) - f(x - e, y, z), gy = f(x, y + e, z) - f(x, y - e, z), gz = f(x, y, z + e) - f(x, y, z - e);
       const gl = Math.hypot(gx, gy, gz) || 1; gx /= gl; gy /= gl; gz /= gl;

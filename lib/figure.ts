@@ -10,12 +10,13 @@ export const FACE_W = 1024, FACE_H = 512;
 const HEAD_S = new THREE.Vector3(1, .134 / .125, 1);
 
 /** 光芯呼吸：0 到 1，Tree3D 每格呼叫 breatheFigure 更新 */
-const glowU = { value: 1 };
+export const glowU = { value: 1 };
 const GOLD = new THREE.Color('#F2C98A');
 /** 光芯位置（body 座標，肚子中央） */
 const CORE = new THREE.Vector3(0, .295, .01), NECK_Y = .45;
 
-export function figureMaterial() {
+/** hideArm > 0：穿了有袖子的衣服，把藏在衣服裡的手臂和腋下不畫（舉手時才不會從縫裡露出來），數字是袖子蓋到手臂的哪裡（0 肩、1 手腕） */
+export function figureMaterial(hideArm = 0, hideLeg = 0) {
   // 霧面果凍：像磨砂樹脂，表面柔霧沒有硬高光，光在體內散開；離光芯越近越暖越亮
   const m = new THREE.MeshPhysicalMaterial({
     color: '#ecbf9c', roughness: .6, metalness: 0, envMapIntensity: .45,
@@ -25,8 +26,16 @@ export function figureMaterial() {
     sheen: .25, sheenRoughness: .8, sheenColor: new THREE.Color('#ffe6cc'),
   });
   m.onBeforeCompile = sh => {
-    sh.uniforms.uGold = { value: GOLD }; sh.uniforms.uGlow = glowU;
-    sh.vertexShader = 'attribute float aCore;\nattribute float aHot;\nvarying float vCore;\nvarying float vHot;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCore = aCore; vHot = aHot;');
+    sh.uniforms.uGold = { value: GOLD }; sh.uniforms.uGlow = glowU; sh.uniforms.uHideArm = { value: hideArm }; sh.uniforms.uHideLeg = { value: hideLeg };
+    sh.vertexShader = 'attribute float aCore;\nattribute float aHot;\nvarying float vCore;\nvarying float vHot;\nvarying vec3 vBP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCore = aCore; vHot = aHot; vBP = position;');
+    sh.fragmentShader = 'uniform float uHideArm;\nuniform float uHideLeg;\nvarying vec3 vBP;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (uHideArm > 0.0 && abs(vBP.x) > .056 && vBP.y > .2) {
+        float at = ((abs(vBP.x) - .064) * .084 + (vBP.y - .366) * -.144) / .027792;
+        float pd = ((abs(vBP.x) - .064) * -.144 - (vBP.y - .366) * .084) / .16671;
+        if (at < uHideArm && pd < .05) discard;
+      }
+      // 裙子、長大衣裡面的大腿不畫：踢腿時大腿才不會從裙子穿出來
+      if (uHideLeg > 0.0 && vBP.y > uHideLeg && vBP.y < .27 && abs(vBP.x) < .115) discard;`);
     sh.fragmentShader = 'uniform vec3 uGold;\nuniform float uGlow;\nvarying float vCore;\nvarying float vHot;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
       float nvF = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
       float edge = pow(1.0 - nvF, 2.4);
