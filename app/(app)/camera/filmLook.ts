@@ -98,3 +98,23 @@ export function digitalFlash(x: CanvasRenderingContext2D, w: number, h: number) 
   }
   x.putImageData(img, 0, 0);
 }
+
+/** 局部對比（clarity）：跟大範圍模糊後的亮度比，把中間調的明暗差拉開，五官比較立體 */
+export function clarity(x: CanvasRenderingContext2D, w: number, h: number, amt: number) {
+  if (amt <= 0) return;
+  // 先縮小兩次再放大，近似半徑約 18px 的高斯模糊（不靠 ctx.filter，iPhone 也能用）
+  const mk = (cw: number, ch: number) => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; const cx = c.getContext('2d')!; cx.imageSmoothingQuality = 'high'; return [c, cx] as const; };
+  const [a, ax] = mk(Math.round(w / 4), Math.round(h / 4)); ax.drawImage(x.canvas, 0, 0, a.width, a.height);
+  const [b, bx] = mk(Math.round(w / 16), Math.round(h / 16)); bx.drawImage(a, 0, 0, b.width, b.height);
+  ax.clearRect(0, 0, a.width, a.height); ax.drawImage(b, 0, 0, a.width, a.height);
+  const [, fx] = mk(w, h); fx.drawImage(a, 0, 0, w, h);
+  const blur = fx.getImageData(0, 0, w, h).data;
+  const img = x.getImageData(0, 0, w, h), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const L = (.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]) / 255;
+    const Lb = (.299 * blur[i] + .587 * blur[i + 1] + .114 * blur[i + 2]) / 255;
+    const k = (L - Lb) * amt * Math.min(1, Math.max(0, 1 - Math.abs(L - .5) * 1.2)) * 255;
+    d[i] = Math.min(255, Math.max(0, d[i] + k)); d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + k)); d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + k));
+  }
+  x.putImageData(img, 0, 0);
+}

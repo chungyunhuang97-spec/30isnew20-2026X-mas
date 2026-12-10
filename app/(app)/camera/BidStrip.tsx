@@ -7,7 +7,7 @@ import type { LiveState } from '@/lib/live';
 const STEP = 50;
 const kw = (k: string[]) => k.filter(Boolean).map(x => `#${x}`).join(' ') || '（沒填關鍵字）';
 
-/** 相機頂端的出價列：開標中、終局、有人要跟你換禮物時出現，拍照時不會漏標 */
+/** 相機頂端浮動的出價列：只在開標中、或有人要跟你換禮物時出現，平常不佔位置（Joe 12/10：拍照頁不要 header） */
 export default function BidStrip({ s, now, load }: { s: LiveState; now: () => number; load: () => void }) {
   const lot = s.lot;
   const open = s.phase === 'auction' && lot?.state === 'open';
@@ -22,12 +22,6 @@ export default function BidStrip({ s, now, load }: { s: LiveState; now: () => nu
   const swapToMe = s.endgame?.swap?.state === 'pending' && s.endgame.swap.toMe;
   if (swapToMe) return (
     <Link href="/live" className="bidstrip urgent"><span className="cap" style={{ color: 'var(--candle)' }}>Swap</span><span style={{ flex: 1 }}>{s.endgame!.swap!.from} 想跟你換禮物</span><span className="bs-go">回 LIVE</span></Link>
-  );
-  if (s.phase === 'endgame') return (
-    <Link href="/live" className="bidstrip"><span className="cap" style={{ color: 'var(--candle)' }}>Final call</span><span style={{ flex: 1 }}>終局倒數</span><span className="thin" style={{ fontSize: 26 }}>{String(Math.ceil(left / 1000)).padStart(2, '0')}</span></Link>
-  );
-  if (s.phase === 'auction' && lot?.state === 'closed' && s.lastResult) return (
-    <div className="bidstrip"><span className="cap">Hammer</span><span style={{ flex: 1 }}>{s.lastResult.sold ? `${s.lastResult.winnerIsMe ? '你' : s.lastResult.winner} 以 ${s.lastResult.price?.toLocaleString('en-US')} 萬得標` : '這件流標'}</span></div>
   );
   if (!open || !lot) return null;
 
