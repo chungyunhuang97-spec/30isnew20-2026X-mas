@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FilmGL } from '@/lib/filmgl';
-import { addGrain, digitalFlash } from './filmLook';
+import { addGrain, clarity, digitalFlash } from './filmLook';
 import { partyLut } from '@/lib/partyLut';
 import { useLive } from '@/components/useLive';
 import type { CameraState } from '@/lib/camera';
@@ -10,8 +10,8 @@ import BidStrip from './BidStrip';
 
 /** 底片尺寸：135 底片 2:3 直幅 */
 const OUT_W = 1200, OUT_H = 1800;
-/** 濾鏡強度（Joe 之後測濾鏡就改這裡）：輕度磨皮、暖色底片調、細顆粒 */
-const LOOK = { smooth: .5, lut: 1, film: .45, grain: .35 };
+/** 濾鏡強度（12/10 Joe 選 C 清晰版）：磨皮很輕、銳化與局部對比讓五官立體、顆粒減輕 */
+const LOOK = { smooth: .15, lut: 1, film: .45, sharp: 1, glGrain: .2, clarity: .35, grain: .2 };
 
 type Facing = 'environment' | 'user';
 type Job = { blob: Blob; facing: Facing; flash: boolean; tries: number };
@@ -29,7 +29,10 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   const [note, setNote] = useState('');
   /** 測試模式：這次拍的照片（只存在這支手機），拍完馬上看 */
   const [shots, setShots] = useState<{ url: string; blob: Blob }[]>([]);
-  const [view, setView] = useState<string | null>(null);
+  const [view, setView] = useState<number | null>(null);
+  /** 取景框點開全螢幕 */
+  const [full, setFull] = useState(false);
+  const touchX = useRef<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const glRef = useRef<FilmGL | null | undefined>(undefined);
@@ -117,7 +120,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     const x = out.getContext('2d')!;
     const gl = glRef.current;
     if (gl && glCanvas.current) {
-      gl.smooth = LOOK.smooth; gl.lutAmount = LOOK.lut; gl.film = LOOK.film;
+      gl.smooth = LOOK.smooth; gl.lutAmount = LOOK.lut; gl.film = LOOK.film; gl.sharp = LOOK.sharp; gl.grain = LOOK.glGrain;
       if (useFlash) {
         // 先在原始畫面做閃光（黑白點、白平衡、衰減），再套派對濾鏡，暖色才不會被閃光的白平衡洗掉
         const raw = document.createElement('canvas'); raw.width = OUT_W; raw.height = OUT_H;
@@ -135,6 +138,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
       x.drawImage(v, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh); x.restore();
     }
     if (useFlash) digitalFlash(x, OUT_W, OUT_H);
+    clarity(x, OUT_W, OUT_H, LOOK.clarity);
     addGrain(x, OUT_W, OUT_H, LOOK.grain);
     return new Promise(res => out.toBlob(b => res(b), 'image/jpeg', .9));
   }
@@ -157,7 +161,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     if (blob && cam.test) {
       const url = URL.createObjectURL(blob);
       setShots(a => [{ url, blob }, ...a]);
-      setTimeout(() => setView(url), 450);
+      setTimeout(() => setView(0), 450);
     }
     if (blob) {
       queue.current.push({ blob, facing, flash, tries: 0 });
@@ -225,33 +229,36 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   }
 
   const left = Math.max(0, cam.left - pending);
-  const frameNo = cam.roll - left; // 已拍幾張
   const out = !cam.canShoot && !cam.developed && cam.left <= 0;
 
-  return (
-    <main className="cam" style={{ minHeight: '100dvh' }}>
-      <div className="cam-top">
-        {live && <BidStrip s={live} now={now} load={load} />}
-      </div>
+  const shot = view != null ? shots[view] : null;
+  const swipe = (dx: number) => {
+    if (view == null || Math.abs(dx) < 40) return;
+    // 往右滑看前一張（比較早拍的），往左滑看下一張
+    setView(v => v == null ? v : Math.min(shots.length - 1, Math.max(0, v + (dx > 0 ? 1 : -1))));
+  };
 
-      <div className="wrap row" style={{ paddingTop: 16 }}>
-        <span className="cap">Premiere night · Camera</span>
-        <span className="cap" style={{ color: cam.test ? 'var(--candle)' : undefined }}>{cam.test ? 'Test · 隨拍隨得' : `${cam.roll} exp.`}</span>
-      </div>
+  return (
+    <main className="cam">
+      {live && <div className="cam-top"><BidStrip s={live} now={now} load={load} /></div>}
 
       {cam.developed ? (
         <Gone title="In the" it="darkroom." sub={`你拍了 ${cam.used} 張。底片已經收去沖洗，回憶頁準備好時會在這裡通知你。`} />
       ) : !cam.visible ? (
         <Gone title="Not" it="yet." sub={cam.eventDay ? '到現場在 LIVE 按「我到了」報到，相機就會解鎖。' : '底片相機 12/25 當晚報到後才會開放。'} />
       ) : (
-        <div className="wrap" style={{ paddingBottom: 30 }}>
-          <div className={`vf${blink ? ' blink' : ''}`}>
-            <video ref={videoRef} playsInline muted style={{ transform: facing === 'user' ? 'scaleX(-1)' : undefined, opacity: stage === 'ready' ? 1 : 0 }} />
-            <i className="vf-c tl" /><i className="vf-c tr" /><i className="vf-c bl" /><i className="vf-c br" />
-            {stage !== 'ready' && !out && (loaded
-              ? <Resume stage={stage} onStart={() => start()} />
-              : <Intro stage={stage} onStart={() => start()} />)}
-            {out && <div className="vf-msg"><div className="it" style={{ fontSize: 34, color: 'var(--candle)' }}>That&apos;s a wrap.</div><p className="muted" style={{ fontSize: 13, marginTop: 10 }}>16 張拍完了，等主辦按下結束就會沖洗。</p></div>}
+        <div className={`shoot${full ? ' full' : ''}`}>
+          <div className="vf-box">
+            <div className={`vf${blink ? ' blink' : ''}`} onClick={() => { if (stage === 'ready') setFull(f => !f); }}>
+              <video ref={videoRef} playsInline muted style={{ transform: facing === 'user' ? 'scaleX(-1)' : undefined, opacity: stage === 'ready' ? 1 : 0 }} />
+              <i className="vf-c tl" /><i className="vf-c tr" /><i className="vf-c bl" /><i className="vf-c br" />
+              {full && <button className="vf-x" onClick={e => { e.stopPropagation(); setFull(false); }} aria-label="縮小取景框"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" strokeWidth="1.3" /></svg></button>}
+              {stage !== 'ready' && !out && (loaded
+                ? <Resume stage={stage} onStart={() => start()} />
+                : <Intro stage={stage} onStart={() => start()} />)}
+              {out && <div className="vf-msg"><div className="it" style={{ fontSize: 34, color: 'var(--candle)' }}>That&apos;s a wrap.</div><p className="muted" style={{ fontSize: 13, marginTop: 10 }}>16 張拍完了，等主辦按下結束就會沖洗。</p></div>}
+              {note && stage === 'ready' && <div className="vf-note">{note}</div>}
+            </div>
           </div>
 
           <div className="cam-ctl">
@@ -266,41 +273,36 @@ export default function CameraView({ initial }: { initial: CameraState }) {
             </button>
           </div>
 
-          <div className="counter">
-            <div><span className="cap">Exposures left</span><div className="thin" style={{ fontSize: 44, marginTop: 4 }}>{String(left).padStart(2, '0')}</div></div>
-            <div className="sprockets" aria-hidden>
-              {Array.from({ length: cam.roll }, (_, i) => <i key={i} className={i < frameNo ? 'used' : ''} />)}
-            </div>
+          <div className="cam-foot">
+            <div className="cam-left"><span className="thin" style={{ fontSize: 22 }}>{String(left).padStart(2, '0')}</span><span className="cap" style={{ marginLeft: 6 }}>/ {cam.roll} left</span></div>
+            {cam.test && <>
+              <button className="btn small line" style={{ flex: 'none', width: 'auto', padding: '0 14px' }} onClick={reload}>重裝底片</button>
+              {shots.length > 0 && <button className="cam-thumb" onClick={() => setView(0)} aria-label="看拍好的照片"><img src={shots[0].url} alt="" /><span>{shots.length}</span></button>}
+            </>}
           </div>
-          {cam.test ? (
-            <div style={{ marginTop: 10 }}>
-              <div className="row" style={{ alignItems: 'center' }}>
-                <span className="faint" style={{ fontSize: 12 }}>{note || '測試模式，拍完馬上看成像。'}</span>
-                <button className="btn small line" style={{ flex: 'none', marginLeft: 12 }} onClick={reload}>重裝底片</button>
-              </div>
-              {shots.length > 0 && (
-                <div className="test-strip">
-                  {shots.map(u => <button key={u.url} onClick={() => setView(u.url)} aria-label="看這張"><img src={u.url} alt="" /></button>)}
-                </div>
-              )}
-            </div>
-          ) : (
-            <p className="faint" style={{ fontSize: 12, marginTop: 8, lineHeight: 1.8, minHeight: 22 }}>{note || '拍了不能刪、也看不到。今晚結束才沖洗。'}</p>
-          )}
         </div>
       )}
 
-      {view && (
-        <div className="test-view" onClick={() => setView(null)} role="dialog" aria-label="成像預覽">
-          <img src={view} alt="剛拍的照片" />
-          <div className="row" style={{ width: '100%', maxWidth: 420, marginTop: 14 }}>
-            <span className="cap">Test print · 1200 × 1800</span>
-            <button onClick={e => { e.stopPropagation(); saveToPhotos(view); }} className="cap" style={{ all: 'unset', cursor: 'pointer', color: 'var(--candle)', fontFamily: 'var(--en)', fontSize: 10, letterSpacing: '.32em' }}>存到相簿</button>
+      {shot && (
+        <div className="test-view" role="dialog" aria-label="成像預覽"
+          onTouchStart={e => { touchX.current = e.touches[0].clientX; }}
+          onTouchEnd={e => { if (touchX.current != null) swipe(e.changedTouches[0].clientX - touchX.current); touchX.current = null; }}>
+          <div className="tv-top">
+            <span className="cap">Test print · {shots.length - view!} / {shots.length}</span>
+            <button className="vf-x" style={{ position: 'static' }} onClick={() => setView(null)} aria-label="關閉"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" strokeWidth="1.3" /></svg></button>
           </div>
-          <button className="btn line" style={{ marginTop: 16, maxWidth: 420 }}>繼續拍</button>
+          <div className="tv-img">
+            <img key={shot.url} src={shot.url} alt="拍好的照片" />
+            {view! < shots.length - 1 && <button className="tv-nav l" onClick={() => setView(view! + 1)} aria-label="前一張" />}
+            {view! > 0 && <button className="tv-nav r" onClick={() => setView(view! - 1)} aria-label="下一張" />}
+          </div>
+          <div className="tv-act">
+            <button className="btn solid" onClick={() => saveToPhotos(shot.url)}>存到相簿</button>
+            <button className="btn line" onClick={() => setView(null)}>繼續拍</button>
+          </div>
         </div>
       )}
-      {whiteout && <div aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 95, background: '#fffaf2' }} />}
+      {whiteout && <div aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 97, background: '#fffaf2' }} />}
       <style>{CSS}</style>
     </main>
   );
@@ -346,7 +348,7 @@ function Gone({ title, it, sub }: { title: string; it: string; sub: string }) {
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 const CSS = `
-.cam-top{position:sticky;top:0;z-index:40}
+.cam-top{position:fixed;left:0;right:0;top:0;z-index:95;padding-top:var(--safe-t,0px)}
 .bidstrip{position:relative;display:flex;align-items:center;gap:12px;padding:10px 16px 12px;background:rgba(28,11,15,.94);border-bottom:1px solid var(--hair);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:var(--t1);font-size:13px;overflow:hidden;animation:bsIn .3s cubic-bezier(.2,.8,.2,1)}
 .bidstrip.urgent{border-bottom-color:rgba(242,201,138,.5)}
 .bs-kw{font-size:12px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.04em}
@@ -355,30 +357,43 @@ const CSS = `
 .bs-go{font-size:12px;color:var(--candle);letter-spacing:.12em}
 .bs-bar{position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--candle);transform-origin:left;transition:transform .2s linear}
 @keyframes bsIn{from{transform:translateY(-100%)}}
-.vf{position:relative;margin-top:12px;aspect-ratio:2/3;height:max(300px,min(62dvh,calc(100dvh - 420px)));width:auto;max-width:100%;margin-left:auto;margin-right:auto;border-radius:6px;overflow:hidden;background:#070405;box-shadow:inset 0 0 0 1px var(--hair),0 20px 60px rgba(0,0,0,.45)}
+.cam{position:relative;height:calc(100dvh - 104px - var(--safe-b));display:flex;flex-direction:column;overflow:hidden}
+.shoot{flex:1;min-height:0;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 14px) 20px 6px}
+.shoot.full{position:fixed;inset:0;z-index:90;background:#050304;padding:env(safe-area-inset-top,0px) 0 calc(env(safe-area-inset-bottom,0px) + 10px)}
+.vf-box{flex:1;min-height:0;display:flex;justify-content:center;align-items:center}
+.vf{position:relative;height:100%;max-width:100%;aspect-ratio:2/3;border-radius:6px;overflow:hidden;background:#070405;box-shadow:inset 0 0 0 1px var(--hair),0 20px 60px rgba(0,0,0,.45);cursor:zoom-in}
+.shoot.full .vf{border-radius:0;box-shadow:none;cursor:zoom-out}
 .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .4s}
 .vf.blink::after{content:'';position:absolute;inset:0;background:#000}
 .vf-c{position:absolute;width:18px;height:18px;border-color:rgba(251,239,223,.55);border-style:solid;border-width:0;pointer-events:none;z-index:2}
 .vf-c.tl{left:12px;top:12px;border-left-width:1px;border-top-width:1px}.vf-c.tr{right:12px;top:12px;border-right-width:1px;border-top-width:1px}
 .vf-c.bl{left:12px;bottom:12px;border-left-width:1px;border-bottom-width:1px}.vf-c.br{right:12px;bottom:12px;border-right-width:1px;border-bottom-width:1px}
-.vf-msg{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:28px 26px;background:linear-gradient(180deg,rgba(11,7,8,.7),rgba(42,11,19,.92))}
-.cam-ctl{display:flex;align-items:center;justify-content:space-between;margin-top:16px;padding:0 6px}
+.vf-msg{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:28px 26px;background:linear-gradient(180deg,rgba(11,7,8,.7),rgba(42,11,19,.92));cursor:default}
+.vf-x{all:unset;position:absolute;top:14px;right:14px;z-index:4;width:36px;height:36px;border-radius:99px;display:grid;place-items:center;color:var(--cream);background:rgba(8,4,5,.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);cursor:pointer}
+.vf-note{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:3;max-width:86%;padding:7px 14px;border-radius:99px;background:rgba(8,4,5,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-size:12px;color:var(--t1);text-align:center}
+.cam-ctl{flex:none;display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding:0 6px}
+.shoot.full .cam-ctl{padding:0 34px}
 .cam-sm{all:unset;width:64px;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--t2);cursor:pointer;font-family:var(--en);font-size:9px;letter-spacing:.28em;text-transform:uppercase}
 .cam-sm.on{color:var(--candle)}
 .cam-sm[disabled]{opacity:.3;cursor:default}
-.shutter{all:unset;width:76px;height:76px;border-radius:99px;border:1px solid rgba(251,239,223,.55);display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.shutter span{width:60px;height:60px;border-radius:99px;background:var(--cream);transition:transform .12s,background .2s}
+.shutter{all:unset;width:72px;height:72px;border-radius:99px;border:1px solid rgba(251,239,223,.55);display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.shutter span{width:56px;height:56px;border-radius:99px;background:var(--cream);transition:transform .12s,background .2s}
 .shutter:active span{transform:scale(.9)}
 .shutter[disabled]{opacity:.35;cursor:default}
-.test-strip{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding-bottom:4px}
-.test-strip button{all:unset;flex:none;width:48px;height:72px;border-radius:3px;overflow:hidden;cursor:pointer;box-shadow:0 0 0 1px var(--hair)}
-.test-strip img{width:100%;height:100%;object-fit:cover;display:block}
-.test-view{position:fixed;inset:0;z-index:96;background:rgba(8,4,5,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;animation:fadeIn .25s ease-out}
-.test-view img{max-width:100%;max-height:72dvh;border-radius:3px;box-shadow:0 20px 60px rgba(0,0,0,.6);animation:develop 1.2s ease-out}
+.cam-foot{flex:none;display:flex;align-items:center;gap:10px;margin-top:12px;min-height:44px}
+.shoot.full .cam-foot{padding:0 24px}
+.cam-left{flex:1;display:flex;align-items:baseline}
+.cam-thumb{all:unset;position:relative;flex:none;width:30px;height:44px;border-radius:3px;overflow:hidden;cursor:pointer;box-shadow:0 0 0 1px var(--hair)}
+.cam-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.cam-thumb span{position:absolute;right:2px;bottom:2px;font-size:9px;line-height:1;padding:2px 3px;border-radius:3px;background:rgba(8,4,5,.7);color:var(--cream)}
+.test-view{position:fixed;inset:0;z-index:96;background:rgba(8,4,5,.97);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 10px) 20px calc(env(safe-area-inset-bottom,0px) + 16px);animation:fadeIn .25s ease-out;touch-action:pan-y}
+.tv-top{flex:none;display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.tv-img{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin:10px 0 16px}
+.tv-img img{max-width:100%;max-height:100%;border-radius:3px;box-shadow:0 20px 60px rgba(0,0,0,.6);animation:develop 1s ease-out;user-select:none;-webkit-user-drag:none}
+.tv-nav{all:unset;position:absolute;top:0;bottom:0;width:28%;cursor:pointer}
+.tv-nav.l{left:0}.tv-nav.r{right:0}
+.tv-act{flex:none;display:flex;gap:10px}
+.tv-act .btn{flex:1}
 @keyframes develop{from{filter:brightness(1.8) saturate(0) blur(4px);opacity:.3}}
 @keyframes fadeIn{from{opacity:0}}
-.counter{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-top:16px;padding-top:12px;border-top:1px solid var(--hair)}
-.sprockets{display:grid;grid-template-columns:repeat(8,10px);gap:6px 6px;padding-bottom:6px}
-.sprockets i{width:10px;height:14px;border-radius:2px;border:1px solid rgba(251,239,223,.4);transition:background .3s,border-color .3s}
-.sprockets i.used{background:var(--candle);border-color:var(--candle);opacity:.75}
 `;
