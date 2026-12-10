@@ -11,7 +11,8 @@ import BidStrip from './BidStrip';
 /** 底片尺寸：135 底片 2:3 直幅 */
 const OUT_W = 1200, OUT_H = 1800;
 /** 濾鏡強度（12/10 Joe 選 C 清晰版）：磨皮很輕、銳化與局部對比讓五官立體、顆粒減輕 */
-const LOOK = { smooth: .15, lut: 1, film: .45, sharp: 1, glGrain: .2, clarity: .35, grain: .2 };
+const LOOK = { smooth: .15, lut: 1, film: .45, sharp: 1, nativeSharp: .5, glGrain: .2, clarity: .35, grain: .2 };
+/** iPhone 相機的照片本身已經銳化過，銳化減半避免出現白邊 */
 
 type Facing = 'environment' | 'user';
 type Job = { blob: Blob; facing: Facing; flash: boolean; tries: number };
@@ -108,8 +109,9 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   }
 
   /** 把這一格沖成底片調的 JPEG（只在背景處理，拍的人看不到） */
-  async function develop(useFlash: boolean): Promise<Blob | null> {
-    const v = videoRef.current; if (!v || !v.videoWidth) return null;
+  async function develop(useFlash: boolean, photo?: HTMLImageElement): Promise<Blob | null> {
+    const v = videoRef.current;
+    if (!photo && (!v || !v.videoWidth)) return null;
     if (glRef.current === undefined) {
       const c = document.createElement('canvas'); c.width = OUT_W; c.height = OUT_H;
       glCanvas.current = c;
@@ -120,31 +122,71 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     const x = out.getContext('2d')!;
     const gl = glRef.current;
     if (gl && glCanvas.current) {
-      gl.smooth = LOOK.smooth; gl.lutAmount = LOOK.lut; gl.film = LOOK.film; gl.sharp = LOOK.sharp; gl.grain = LOOK.glGrain;
-      if (useFlash) {
+      gl.smooth = LOOK.smooth; gl.lutAmount = LOOK.lut; gl.film = LOOK.film; gl.sharp = photo ? LOOK.nativeSharp : LOOK.sharp; gl.grain = LOOK.glGrain;
+      if (photo) {
+        // iPhone 相機拍的照片：已經是真閃光、全畫質，先裁成 2:3 縮到底片尺寸，不再模擬閃光
+        const raw = document.createElement('canvas'); raw.width = OUT_W; raw.height = OUT_H;
+        const rx = raw.getContext('2d')!; rx.imageSmoothingQuality = 'high';
+        const pw = photo.naturalWidth, ph = photo.naturalHeight;
+        const sc = Math.max(OUT_W / pw, OUT_H / ph), dw = pw * sc, dh = ph * sc;
+        rx.drawImage(photo, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh);
+        gl.render(raw, false);
+      } else if (useFlash) {
         // 先在原始畫面做閃光（黑白點、白平衡、衰減），再套派對濾鏡，暖色才不會被閃光的白平衡洗掉
         const raw = document.createElement('canvas'); raw.width = OUT_W; raw.height = OUT_H;
         const rx = raw.getContext('2d')!;
-        const sc = Math.max(OUT_W / v.videoWidth, OUT_H / v.videoHeight), dw = v.videoWidth * sc, dh = v.videoHeight * sc;
-        rx.drawImage(v, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh);
+        const sc = Math.max(OUT_W / v!.videoWidth, OUT_H / v!.videoHeight), dw = v!.videoWidth * sc, dh = v!.videoHeight * sc;
+        rx.drawImage(v!, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh);
         digitalFlash(rx, OUT_W, OUT_H);
         gl.render(raw, false);
-      } else gl.render(v, facing === 'user'); // 自拍存出來跟取景一樣是鏡像（Joe 12/7 定）
+      } else gl.render(v!, facing === 'user'); // 自拍存出來跟取景一樣是鏡像（Joe 12/7 定）
       x.drawImage(glCanvas.current, 0, 0);
       useFlash = false;
     } else {
-      const sc = Math.max(OUT_W / v.videoWidth, OUT_H / v.videoHeight), dw = v.videoWidth * sc, dh = v.videoHeight * sc;
-      x.save(); if (facing === 'user') { x.translate(OUT_W, 0); x.scale(-1, 1); }
-      x.drawImage(v, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh); x.restore();
+      const src = photo || v!;
+      const sw = photo ? photo.naturalWidth : v!.videoWidth, sh = photo ? photo.naturalHeight : v!.videoHeight;
+      const sc = Math.max(OUT_W / sw, OUT_H / sh), dw = sw * sc, dh = sh * sc;
+      x.save(); if (!photo && facing === 'user') { x.translate(OUT_W, 0); x.scale(-1, 1); }
+      x.drawImage(src, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh); x.restore();
     }
-    if (useFlash) digitalFlash(x, OUT_W, OUT_H);
+    if (useFlash && !photo) digitalFlash(x, OUT_W, OUT_H);
     clarity(x, OUT_W, OUT_H, LOOK.clarity);
     addGrain(x, OUT_W, OUT_H, LOOK.grain);
     return new Promise(res => out.toBlob(b => res(b), 'image/jpeg', .9));
   }
 
+  /** 開閃光用後鏡頭：交給 iPhone 內建相機拍（真閃光、全畫質），照片只交給網頁，不會進相簿 */
+  const nativeRef = useRef<HTMLInputElement>(null);
+  const useNative = flash && facing === 'environment';
+  async function onNative(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f || cam.left - pending <= 0) return;
+    setBusy(true); setNote('沖洗中');
+    try {
+      const url = URL.createObjectURL(f);
+      const img = new Image(); img.src = url; await img.decode();
+      const blob = await develop(false, img);
+      URL.revokeObjectURL(url);
+      click();
+      await finish(blob, true);
+      setNote(n => n === '沖洗中' ? '' : n);
+    } catch { setNote('這張沒拍到，再按一次'); setBusy(false); }
+    revive();
+  }
+  /** 從 iPhone 相機回來時，取景框的畫面可能被系統停掉，重新接上 */
+  function revive() {
+    const tr = streamRef.current?.getVideoTracks()[0];
+    if (!tr || tr.readyState !== 'live' || tr.muted || videoRef.current?.paused) start(facing);
+  }
+  useEffect(() => {
+    const on = () => { if (document.visibilityState === 'visible' && stage === 'ready') revive(); };
+    document.addEventListener('visibilitychange', on); window.addEventListener('focus', on);
+    return () => { document.removeEventListener('visibilitychange', on); window.removeEventListener('focus', on); };
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function shoot() {
     if (busy || stage !== 'ready' || cam.left - pending <= 0) return;
+    if (useNative) { nativeRef.current?.click(); return; }
     setBusy(true);
     let lit = false;
     if (flash) {
@@ -156,6 +198,10 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     const blob = await develop(useFlash);
     if (lit) torch(false);
     setWhiteout(false);
+    await finish(blob, flash);
+  }
+
+  async function finish(blob: Blob | null, flashUsed: boolean) {
     setBlink(true); setTimeout(() => setBlink(false), 120);
     navigator.vibrate?.(20);
     if (blob && cam.test) {
@@ -164,7 +210,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
       setTimeout(() => setView(0), 450);
     }
     if (blob) {
-      queue.current.push({ blob, facing, flash, tries: 0 });
+      queue.current.push({ blob, facing, flash: flashUsed, tries: 0 });
       setPending(n => n + 1);
       drain();
     } else setNote('這張沒拍到，再按一次');
@@ -262,10 +308,11 @@ export default function CameraView({ initial }: { initial: CameraState }) {
           </div>
 
           <div className="cam-ctl">
-            <button className={`cam-sm${flash ? ' on' : ''}`} onClick={() => setFlash(f => !f)} aria-label="閃光燈" disabled={stage !== 'ready'}>
+            <button className={`cam-sm${flash ? ' on' : ''}`} onClick={() => { const on = !flash; setFlash(on); setNote(on && facing === 'environment' ? '開閃光會改用 iPhone 相機拍，拍完按「使用照片」' : ''); }} aria-label="閃光燈" disabled={stage !== 'ready'}>
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M10 1.5 3.5 10H9l-1 6.5L14.5 8H9l1-6.5Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" fill={flash ? 'currentColor' : 'none'} /></svg>
               <span>{flash ? 'Flash' : 'Off'}</span>
             </button>
+            <input ref={nativeRef} type="file" accept="image/*" capture="environment" onChange={onNative} hidden />
             <button className="shutter" onClick={shoot} disabled={stage !== 'ready' || busy || left <= 0} aria-label="按快門"><span /></button>
             <button className="cam-sm" onClick={flip} aria-label="切換前後鏡頭" disabled={stage !== 'ready'}>
               <svg width="20" height="18" viewBox="0 0 20 18" fill="none"><path d="M2 6.5V15a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6.5a1 1 0 0 0-1-1h-3L12.5 3h-5L6 5.5H3a1 1 0 0 0-1 1Z" stroke="currentColor" strokeWidth="1.2" /><path d="M7 11a3 3 0 0 0 5.5 1.5M13 10a3 3 0 0 0-5.5-1.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" /></svg>
