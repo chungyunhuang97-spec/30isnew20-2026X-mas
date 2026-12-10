@@ -14,7 +14,8 @@ const curve = (x: number) => {
  * 稍微降飽和、綠往青、紅往洋紅；黑位抬起、亮部柔；陰影偏青綠、亮部偏奶油暖。
  * 調色只改這裡。
  */
-export function fujiLut(size = 33): Lut {
+export function fujiLut(size = 33, opt: { wine?: number; matteLo?: number; matteHi?: number } = {}): Lut {
+  const { wine = 0, matteLo = 0, matteHi = 1 } = opt;
   const data = new Uint8Array(size * size * size * 4);
   for (let b = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) {
     let R = r / (size - 1), G = g / (size - 1), B = b / (size - 1);
@@ -30,6 +31,19 @@ export function fujiLut(size = 33): Lut {
     R += -lo * .035 + hi * .02;
     G += lo * .02 + hi * .012;
     B += lo * .03 - hi * .035;
+    if (wine) {
+      // 熱紅酒：暗部一點酒紅、中間調微粉、亮部奶油暖
+      R = Math.min(1, Math.max(0, R)); G = Math.min(1, Math.max(0, G)); B = Math.min(1, Math.max(0, B));
+      L = .299 * R + .587 * G + .114 * B;
+      const wl = 1 - ss(0, .45, L), wm = ss(.15, .5, L) * (1 - ss(.55, .9, L)), wh = ss(.6, 1, L);
+      R += wine * (wl * .045 + wm * .03 + wh * .012);
+      G -= wine * (wl * .03 + wm * .022 - wh * .004);
+      B += wine * (wl * .03 + wm * .012 - wh * .02);
+    }
+    // 霧黑：黑不到全黑、白不到全白
+    R = Math.min(1, Math.max(0, R)) * (matteHi - matteLo) + matteLo;
+    G = Math.min(1, Math.max(0, G)) * (matteHi - matteLo) + matteLo;
+    B = Math.min(1, Math.max(0, B)) * (matteHi - matteLo) + matteLo;
     const x = b * size + r, y = g, j = (y * size * size + x) * 4;
     data[j] = Math.round(Math.min(1, Math.max(0, R)) * 255);
     data[j + 1] = Math.round(Math.min(1, Math.max(0, G)) * 255);
