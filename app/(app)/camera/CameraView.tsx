@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FilmGL } from '@/lib/filmgl';
-import { addGrain, clarity, fujiLut } from './filmLook';
+import { addGrain, clarity } from './filmLook';
+import { partyLut } from '@/lib/partyLut';
 import { useLive } from '@/components/useLive';
 import type { CameraState } from '@/lib/camera';
 import BidStrip from './BidStrip';
@@ -14,7 +15,6 @@ const OUT_W = 1200, OUT_H = 1800;
  * 12/11 Joe 選「4 富士底片感」：富士負片調＋熱紅酒 .3＋霧黑，顆粒 .3、暗角 .45（對照 iPhone閃光-底片色調對照.jpg）。
  */
 const LOOK = { smooth: .15, lut: 1, film: .45, sharp: 0, glGrain: .2, clarity: 0, grain: .3 };
-const LUT_OPT = { wine: .3, matteLo: .05, matteHi: .92 };
 
 type Job = { blob: Blob; tries: number };
 
@@ -109,7 +109,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
       const c = document.createElement('canvas'); c.width = OUT_W; c.height = OUT_H;
       glCanvas.current = c;
       glRef.current = FilmGL.create(c);
-      glRef.current?.setLut(fujiLut(33, LUT_OPT));
+      glRef.current?.setLut(partyLut());
     }
     const out = document.createElement('canvas'); out.width = OUT_W; out.height = OUT_H;
     const x = out.getContext('2d')!;
