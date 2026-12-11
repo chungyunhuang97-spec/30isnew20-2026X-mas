@@ -15,6 +15,21 @@ const GOLD = new THREE.Color('#F2C98A');
 /** 光芯位置（body 座標，肚子中央） */
 const CORE = new THREE.Vector3(0, .295, .01), NECK_Y = .45;
 
+/** 把 NaN／無限大的像素換成黑色（iPhone GPU 偶爾算出 NaN，會讓泛光和透光整片發白閃爍）。可以疊在原本的 onBeforeCompile 後面 */
+export function guardNaN<T extends THREE.Material>(m: T): T {
+  if (m.userData.nanGuard) return m; m.userData.nanGuard = true;
+  const prev = m.onBeforeCompile.bind(m);
+  m.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      { uvec4 nb = floatBitsToUint(gl_FragColor) & 0x7f800000u; if (any(equal(nb, uvec4(0x7f800000u)))) gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor.rgb = clamp(gl_FragColor.rgb, 0.0, 8.0); }`);
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => key() + '|nan';
+  m.needsUpdate = true;
+  return m;
+}
+
 /** hideArm > 0：穿了有袖子的衣服，把藏在衣服裡的手臂和腋下不畫（舉手時才不會從縫裡露出來），數字是袖子蓋到手臂的哪裡（0 肩、1 手腕） */
 /** lining：衣服蓋住的軀幹改畫成布料內裡色，生成衣服側邊有縫時看起來像內裡而不是透出果凍身體。lo 是內裡從多低開始（0 不用） */
 export function figureMaterial(hideArm = 0, hideLeg = 0, lining?: { color: string, lo: number }) {
@@ -59,7 +74,7 @@ export function figureMaterial(hideArm = 0, hideLeg = 0, lining?: { color: strin
       #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'frost-gold';
-  return m;
+  return guardNaN(m);
 }
 
 /** 舊的芯（現在藏起來，光芯改由材質畫，保留給畫臉頁辨認用） */

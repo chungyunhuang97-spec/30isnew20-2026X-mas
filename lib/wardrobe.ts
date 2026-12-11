@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { figureMaterial, HEAD_Y, type FigureParts } from './figure';
+import { figureMaterial, guardNaN, HEAD_Y, type FigureParts } from './figure';
 import { buildFace, type FaceId } from './figureFace';
 
 /** 換裝：Blender 做好的衣服、頭髮（public/models），和程式做的五官 */
@@ -102,7 +102,7 @@ async function buildHair(id: string, color?: string | null) {
   src.traverse((o: any) => {
     if (!o.isMesh) return;
     const m = (o.material as THREE.MeshPhysicalMaterial).clone(); m.userData = { ...o.material.userData };
-    enableHairRecolor(m, color);
+    enableHairRecolor(m, color); guardNaN(m);
     const mesh = new THREE.Mesh(bakeGeometry(o), m); mesh.userData.noCore = true; g.add(mesh);
   });
   return g;
@@ -123,7 +123,7 @@ async function buildOutfit(id: string, f: FigureParts) {
     else for (let i = 0; i < n; i++) sw[i * 4] = 1; // 對不上就整件跟身體走
     geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
     geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-    const mesh = new THREE.SkinnedMesh(geo, o.material); mesh.frustumCulled = false; mesh.userData.noCore = true;
+    const mesh = new THREE.SkinnedMesh(geo, guardNaN(o.material as THREE.Material)); mesh.frustumCulled = false; mesh.userData.noCore = true;
     mesh.bind(f.skin.skeleton, f.skin.bindMatrix);
     g.add(mesh);
   });

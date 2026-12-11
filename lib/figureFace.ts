@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { headD } from './figureMesh';
+import { guardNaN } from './figure';
 
 /** 五官：貼在頭的正面（頭座標，頭中心為原點）。null 是沒有五官的原始小人 */
 export const FACES = [
@@ -48,6 +49,7 @@ function mats() {
     tongue: new THREE.MeshPhysicalMaterial({ color: '#e0707a', roughness: .35, clearcoat: .6 }),
     cheek: new THREE.MeshPhysicalMaterial({ color: '#ffa898', roughness: .6, sheen: .8, sheenColor: new THREE.Color('#ffd6cc'), emissive: new THREE.Color('#ff8f80'), emissiveIntensity: .25 }),
   };
+  for (const k in M) guardNaN(M[k]);
   return M;
 }
 
