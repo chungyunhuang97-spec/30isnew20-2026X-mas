@@ -42,9 +42,10 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
     const dom = R.domElement; dom.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;cursor:grab';
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(R);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
-    const key = new THREE.DirectionalLight('#fff1e6', 1.4); key.position.set(-1.5, 2.2, 2); scene.add(key);
-    const rim = new THREE.DirectionalLight('#ffb4a8', 1.1); rim.position.set(1.8, .6, -1.4); scene.add(rim);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .9;
+    scene.add(new THREE.HemisphereLight(0xfff0e0, 0x3a1219, .5));
+    const key = new THREE.DirectionalLight(0xfff2e0, 1.6); key.position.set(.6, 1.4, 1.4); scene.add(key);
+    const rim = new THREE.DirectionalLight(0xffc0a0, 1.2); rim.position.set(-.8, 1, -1.2); scene.add(rim);
     { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!; const g = x.createRadialGradient(140, 90, 0, 128, 128, 190); g.addColorStop(0, '#8a4a4e'); g.addColorStop(.35, '#561f27'); g.addColorStop(.75, '#2a0c13'); g.addColorStop(1, '#1e0a0f'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); const bt = new THREE.CanvasTexture(c); bt.colorSpace = THREE.SRGBColorSpace; scene.background = bt; }
     const mat = figureMaterial();
     const fig = buildFigure(mat, null); fig.face.visible = false; scene.add(fig.g);

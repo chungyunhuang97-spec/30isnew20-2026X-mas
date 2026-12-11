@@ -28,8 +28,8 @@
   },
   {
     "name": "hair_303",
-    "mainRefLuma": 0.1218,
-    "mainDefault": "#241e1b",
+    "mainRefLuma": 0.1274,
+    "mainDefault": "#291f19",
     "accentRefLuma": null,
     "accentDefault": null,
     "note": "baseColor alpha: 255 = main hair (tint slot 1), 128 = accent (tint slot 2), 0 = unused atlas space. alphaMode stays OPAQUE.",
@@ -46,12 +46,12 @@
   },
   {
     "name": "hair_305",
-    "mainRefLuma": 0.194,
-    "mainDefault": "#3b2f2b",
-    "accentRefLuma": 0.6256,
-    "accentDefault": "#de8d9e",
+    "mainRefLuma": 0.0798,
+    "mainDefault": "#181317",
+    "accentRefLuma": 0.7828,
+    "accentDefault": "#ffb6d3",
     "note": "baseColor alpha: 255 = main hair (tint slot 1), 128 = accent (tint slot 2), 0 = unused atlas space. alphaMode stays OPAQUE.",
-    "accentTexels": 199581
+    "accentTexels": 40079
   },
   {
     "name": "hair_306",
@@ -64,8 +64,8 @@
   },
   {
     "name": "hair_308",
-    "mainRefLuma": 0.8214,
-    "mainDefault": "#f2d085",
+    "mainRefLuma": 0.6344,
+    "mainDefault": "#bca066",
     "accentRefLuma": null,
     "accentDefault": null,
     "note": "baseColor alpha: 255 = main hair (tint slot 1), 128 = accent (tint slot 2), 0 = unused atlas space. alphaMode stays OPAQUE.",

@@ -161,9 +161,10 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
       const fade = new THREE.Mesh(new THREE.CircleGeometry(6.02, 64), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }));
       fade.rotation.x = -Math.PI / 2; fade.position.y = .002; scene.add(fade);
     }
-    scene.add(new THREE.AmbientLight('#ffe8dc', .12));
-    const key = new THREE.DirectionalLight('#fff0e2', 1.1); key.position.set(-3, 5, 4); scene.add(key);
-    const rimL = new THREE.DirectionalLight('#ff9c84', .7); rimL.position.set(3, 2, -4); scene.add(rimL);
+    // 打光（第六輪）：暖色天光＋主光＋背後輪廓光，讓頭髮邊緣亮起來、和深紅背景分開
+    scene.add(new THREE.HemisphereLight(0xfff0e0, 0x3a1219, .5));
+    const key = new THREE.DirectionalLight(0xfff2e0, 1.6); key.position.set(.6, 1.4, 1.4); scene.add(key);
+    const rimL = new THREE.DirectionalLight(0xffc0a0, 1.2); rimL.position.set(-.8, 1, -1.2); scene.add(rimL);
     const inner = new THREE.PointLight('#F2C98A', 0, 3, 2); inner.position.set(0, 1.5, 0); scene.add(inner);
 
     // 遠處失焦的暖色光斑：像酒吧深處的燈，只在樹的後方看得到

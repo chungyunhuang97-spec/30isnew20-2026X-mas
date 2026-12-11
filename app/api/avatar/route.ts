@@ -6,7 +6,7 @@ export const runtime = 'nodejs';
 
 const HAIR = ['300', '301', '302', '303', '304', '305', '306', '308'];
 const OUTFIT = ['307', '309', '310', '311', '312', '313', '314', '315'];
-const FACE = ['bean', 'round', 'lash', 'berry', 'smile', 'curious'];
+const FACE = ['bean', 'sparkle', 'wry', 'sleepy', 'berry', 'curious'];
 const pick = (v: unknown, list: string[]) => typeof v === 'string' && list.includes(v) ? v : null;
 
 /** 存自己的造型：髮型、髮色、衣服、五官 */
