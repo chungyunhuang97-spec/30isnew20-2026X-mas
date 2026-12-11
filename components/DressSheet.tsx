@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import Sheet from './Sheet';
 import { buildFigure, figureMaterial, type FigureParts } from '@/lib/figure';
-import { applyLook, preloadLook, setHairColor, HAIRS, HAIR_COLORS, OUTFITS, type Look } from '@/lib/wardrobe';
+import { applyLook, preloadAll, setHairColor, HAIRS, HAIR_COLORS, OUTFITS, type Look } from '@/lib/wardrobe';
 import { FACES, type FaceId } from '@/lib/figureFace';
 
 type Tab = 'hair' | 'color' | 'outfit' | 'face';
@@ -31,7 +31,7 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
     const start: Look = { hair: initial?.hair ?? '301', hairColor: initial?.hairColor ?? null, outfit: initial?.outfit ?? '311', face: initial?.face ?? 'bean' };
     setLook(start); setErr(''); setTab('hair');
     // 先在背景把全部模型抓下來，切換時比較快
-    const idle = setTimeout(() => { HAIRS.forEach(h => preloadLook({ hair: h.id })); OUTFITS.forEach(o => preloadLook({ outfit: o.id })); }, 800);
+    let stop = false; const idle = setTimeout(() => preloadAll(start, () => stop), 1200);
     const el = host.current; if (!el) return;
     const R = new THREE.WebGLRenderer({ antialias: true });
     R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -49,8 +49,8 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
     fig.g.traverse(o => { if (o.name === 'core') o.visible = false; });
     figRef.current = fig;
     setLoading(true); applyLook(fig, start).finally(() => setLoading(false));
-    const cam = new THREE.PerspectiveCamera(28, 1, .05, 10); cam.position.set(0, .42, 1.72); cam.lookAt(0, .37, 0);
-    const resize = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+    const cam = new THREE.PerspectiveCamera(28, 1, .05, 10); cam.position.set(0, .4, 1.5); cam.lookAt(0, .37, 0);
+    const resize = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; R.setSize(w, h, false); cam.aspect = w / h; cam.position.z = 1.5 / Math.min(1, cam.aspect / .72); cam.updateProjectionMatrix(); };
     const ro = new ResizeObserver(resize); ro.observe(el); resize();
 
     // 拖曳 360 度轉；放手後慢慢停
@@ -77,7 +77,7 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
     };
     raf = requestAnimationFrame(frame);
     return () => {
-      clearTimeout(idle); cancelAnimationFrame(raf); ro.disconnect();
+      stop = true; clearTimeout(idle); cancelAnimationFrame(raf); ro.disconnect();
       dom.removeEventListener('pointerdown', down); dom.removeEventListener('pointermove', move);
       dom.removeEventListener('pointerup', up); dom.removeEventListener('pointercancel', up);
       mat.dispose(); pmrem.dispose(); R.dispose(); dom.remove(); figRef.current = null;
@@ -106,48 +106,47 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
     onSaved();
   }
 
-  const pill = (on: boolean): React.CSSProperties => ({ all: 'unset', cursor: 'pointer', flex: 'none', fontSize: 12.5, letterSpacing: '.04em', padding: '7px 12px', borderRadius: 999, border: `1px solid ${on ? 'var(--candle)' : 'var(--hair)'}`, color: on ? 'var(--candle)' : 'var(--t2)', transition: 'all .15s' });
-  const row: React.CSSProperties = { display: 'flex', gap: 6, alignItems: 'center', overflowX: 'auto', scrollbarWidth: 'none', padding: '2px 1px 4px', minHeight: 38 };
+  const opt = (on: boolean): React.CSSProperties => ({ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', display: 'block', width: '100%', flex: 'none', fontSize: 13, letterSpacing: '.04em', padding: '8px 10px', borderRadius: 10, border: `1px solid ${on ? 'var(--candle)' : 'var(--hair)'}`, color: on ? 'var(--candle)' : 'var(--t2)', background: on ? 'rgba(242,201,138,.08)' : 'transparent', transition: 'all .15s', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' });
+  const sw = (c: string, on: boolean): React.CSSProperties => ({ all: 'unset', cursor: 'pointer', width: 30, height: 30, borderRadius: '50%', background: c, justifySelf: 'center', boxShadow: on ? '0 0 0 2px #1a0a0d, 0 0 0 3px var(--candle)' : '0 0 0 1px rgba(251,239,223,.25)' });
   const hairDef = HAIRS.find(h => h.id === look.hair)?.color;
+  const H = 'clamp(240px, calc(100dvh - 330px), 400px)';
 
   return (
-    <Sheet center open={open} onClose={onClose} label="換裝">
+    <Sheet center open={open} onClose={onClose} label="換裝" padBottom="calc(92px + env(safe-area-inset-bottom))">
       <span className="cap">Your little you</span>
-      <h2 className="disp" style={{ fontSize: 28, margin: '8px 0 4px' }}>Dress <span className="it brick">up</span></h2>
-      <p className="muted" style={{ fontSize: 13, margin: 0 }}>挑髮型、髮色、衣服和五官，拖曳可以轉一圈看。存好它會降落在聖誕樹前走來走去。</p>
-      <div style={{ display: 'grid', placeItems: 'center', margin: '14px 0 12px' }}>
-        <div style={{ position: 'relative', width: '100%', maxWidth: 396, aspectRatio: '1', borderRadius: 18, overflow: 'hidden' }}>
-          <div ref={host} style={{ position: 'absolute', inset: 0 }} />
-          <div className="cap" style={{ position: 'absolute', left: 0, right: 0, bottom: 12, textAlign: 'center', pointerEvents: 'none', color: 'rgba(251,239,223,.7)', opacity: loading ? 1 : 0, transition: 'opacity .3s' }}>Loading</div>
-        </div>
-      </div>
+      <h2 className="disp" style={{ fontSize: 24, margin: '4px 0 10px' }}>Dress <span className="it brick">up</span></h2>
       <div role="tablist" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', borderBottom: '1px solid var(--hair)', marginBottom: 10 }}>
         {TABS.map(x => (
-          <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)} style={{ all: 'unset', cursor: 'pointer', textAlign: 'center', padding: '8px 0 9px', fontSize: 13, letterSpacing: '.06em', color: tab === x.id ? 'var(--t1)' : 'var(--t3, rgba(251,239,223,.5))', borderBottom: `1px solid ${tab === x.id ? 'var(--candle)' : 'transparent'}`, marginBottom: -1 }}>{x.zh}</button>
+          <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)} style={{ all: 'unset', cursor: 'pointer', textAlign: 'center', padding: '7px 0 8px', fontSize: 13, letterSpacing: '.06em', color: tab === x.id ? 'var(--t1)' : 'rgba(251,239,223,.5)', borderBottom: `1px solid ${tab === x.id ? 'var(--candle)' : 'transparent'}`, marginBottom: -1 }}>{x.zh}</button>
         ))}
       </div>
-      {tab === 'hair' && <div style={row}>
-        {HAIRS.map(h => <button key={h.id} onClick={() => change({ hair: h.id })} style={pill(look.hair === h.id)}>{h.name}</button>)}
-        <button onClick={() => change({ hair: null })} style={pill(!look.hair)}>不要頭髮</button>
-      </div>}
-      {tab === 'color' && <div style={{ ...row, gap: 10 }}>
-        {look.hair ? <>
-          <button onClick={() => change({ hairColor: null })} aria-label="原色" style={{ all: 'unset', cursor: 'pointer', flex: 'none', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: !look.hairColor ? 'var(--candle)' : 'var(--t2)' }}>
-            <span style={{ width: 24, height: 24, borderRadius: '50%', background: hairDef, boxShadow: !look.hairColor ? '0 0 0 2px #1a0a0d, 0 0 0 3px var(--candle)' : '0 0 0 1px rgba(251,239,223,.25)' }} />原色
-          </button>
-          <span style={{ width: 1, height: 20, background: 'var(--hair)', flex: 'none' }} />
-          {HAIR_COLORS.map(c => <button key={c} aria-label={c} onClick={() => change({ hairColor: c })} style={{ all: 'unset', cursor: 'pointer', flex: 'none', width: 24, height: 24, borderRadius: '50%', background: c, boxShadow: look.hairColor === c ? '0 0 0 2px #1a0a0d, 0 0 0 3px var(--candle)' : '0 0 0 1px rgba(251,239,223,.25)' }} />)}
-        </> : <span className="muted" style={{ fontSize: 12.5 }}>先選一個髮型</span>}
-      </div>}
-      {tab === 'outfit' && <div style={row}>
-        {OUTFITS.map(o => <button key={o.id} onClick={() => change({ outfit: o.id })} style={pill(look.outfit === o.id)}>{o.name}</button>)}
-        <button onClick={() => change({ outfit: null })} style={pill(!look.outfit)}>不穿</button>
-      </div>}
-      {tab === 'face' && <div style={row}>
-        {FACES.map(x => <button key={x.id} onClick={() => change({ face: x.id as FaceId })} style={pill(look.face === x.id)}>{x.name}</button>)}
-      </div>}
-      {err && <p className="err" style={{ margin: '10px 0 0' }}>{err}</p>}
-      <button className="btn solid" style={{ marginTop: 16 }} disabled={busy} onClick={save}>{busy ? '降落中' : '好了，放我下去'}</button>
+      <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 10, height: H }}>
+        <div style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', minWidth: 0 }}>
+          <div ref={host} style={{ position: 'absolute', inset: 0 }} />
+          <div className="cap" style={{ position: 'absolute', left: 0, right: 0, bottom: 10, textAlign: 'center', pointerEvents: 'none', color: 'rgba(251,239,223,.6)', fontSize: 9 }}>{loading ? 'Loading' : '拖曳轉一圈'}</div>
+        </div>
+        <div style={{ minWidth: 0, overflowY: 'auto', scrollbarWidth: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {tab === 'hair' && <>
+            {HAIRS.map(h => <button key={h.id} onClick={() => change({ hair: h.id })} style={opt(look.hair === h.id)}>{h.name}</button>)}
+            <button onClick={() => change({ hair: null })} style={opt(!look.hair)}>不要頭髮</button>
+          </>}
+          {tab === 'color' && (look.hair ? <>
+            <button onClick={() => change({ hairColor: null })} style={{ ...opt(!look.hairColor), display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ width: 18, height: 18, borderRadius: '50%', background: hairDef, flex: 'none', boxShadow: '0 0 0 1px rgba(251,239,223,.25)' }} />原色
+            </button>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, padding: '8px 2px' }}>
+              {HAIR_COLORS.map(c => <button key={c} aria-label={c} onClick={() => change({ hairColor: c })} style={sw(c, look.hairColor === c)} />)}
+            </div>
+          </> : <span className="muted" style={{ fontSize: 12.5 }}>先選一個髮型</span>)}
+          {tab === 'outfit' && <>
+            {OUTFITS.map(o => <button key={o.id} onClick={() => change({ outfit: o.id })} style={opt(look.outfit === o.id)}>{o.name}</button>)}
+            <button onClick={() => change({ outfit: null })} style={opt(!look.outfit)}>不穿</button>
+          </>}
+          {tab === 'face' && FACES.map(x => <button key={x.id} onClick={() => change({ face: x.id as FaceId })} style={opt(look.face === x.id)}>{x.name}</button>)}
+        </div>
+      </div>
+      {err && <p className="err" style={{ margin: '8px 0 0' }}>{err}</p>}
+      <button className="btn solid" style={{ marginTop: 12 }} disabled={busy} onClick={save}>{busy ? '降落中' : '好了，放我下去'}</button>
     </Sheet>
   );
 }

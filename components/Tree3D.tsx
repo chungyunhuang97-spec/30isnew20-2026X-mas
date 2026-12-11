@@ -425,29 +425,13 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
       }
     }
 
-    // 飄雪：粒子池 N，平常顯示 BASE 顆；晃動手機會暫時增加
-    const N = 1800, BASE = 300, pos = new Float32Array(N * 3), spd = new Float32Array(N);
+    // 飄雪：固定下小雪
+    const N = 300, pos = new Float32Array(N * 3), spd = new Float32Array(N);
     for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - .5) * 9; pos[i * 3 + 1] = Math.random() * 6 - .5; pos[i * 3 + 2] = (Math.random() - .5) * 6; spd[i] = .14 + Math.random() * .22; }
-    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); sg.setDrawRange(0, BASE);
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); 
     const flake = document.createElement('canvas'); flake.width = flake.height = 32;
     { const x = flake.getContext('2d')!, g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.45, 'rgba(255,250,244,.55)'); g.addColorStop(1, 'rgba(255,250,244,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); }
     const snow = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#FBEFDF', size: .07, map: new THREE.CanvasTexture(flake), transparent: true, opacity: .75, depthWrite: false, sizeAttenuation: true })); scene.add(snow);
-    let shake = 0, lastAcc = -1, motionAsked = false;
-    const onMotion = (e: DeviceMotionEvent) => {
-      const a = e.accelerationIncludingGravity; if (!a) return;
-      const m = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
-      if (lastAcc >= 0) { const d = Math.abs(m - lastAcc); if (d > 1.2) shake = Math.min(1, shake + d / 14); }
-      lastAcc = m;
-    };
-    window.addEventListener('devicemotion', onMotion);
-    const anyTap = () => askMotion();
-    document.addEventListener('touchend', anyTap, { once: true }); document.addEventListener('click', anyTap, { once: true });
-    const askMotion = () => {
-      if (motionAsked) return; motionAsked = true;
-      const DME = (window as unknown as { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent;
-      if (DME?.requestPermission) DME.requestPermission().catch(() => { });
-    };
-
     const mkHalo = (sz: number, o: number) => { const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: o })); h.scale.setScalar(sz); return h; };
     const spark: THREE.Sprite[] = []; for (let i = 0; i < 10; i++) { const h = mkHalo(.42 - i * .03, 0); G.add(h); spark.push(h); }
     const starHalo = mkHalo(.9, 0); starHalo.position.copy(starMesh.position); G.add(starHalo);
@@ -484,7 +468,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
     const onDown = (e: PointerEvent) => { if (tryGrab(e)) { dom.setPointerCapture(e.pointerId); return; } drag = true; lx = e.clientX; ly = e.clientY; idle = 0; dom.setPointerCapture(e.pointerId); };
     const onUp = () => { drag = false; release(); };
     const onMove = (e: PointerEvent) => { if (held) { moveHeld(e); return; } if (!drag) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; vy = -dx * .0065; vp = dy * .004; yaw += vy; pitch = Math.max(-.12, Math.min(1.05, pitch + vp)); };
-    dom.addEventListener('pointerdown', onDown); dom.addEventListener('touchend', askMotion); dom.addEventListener('pointerup', onUp); dom.addEventListener('pointercancel', onUp); dom.addEventListener('pointermove', onMove);
+    dom.addEventListener('pointerdown', onDown); dom.addEventListener('pointerup', onUp); dom.addEventListener('pointercancel', onUp); dom.addEventListener('pointermove', onMove);
 
     // zoom 0→1：鏡頭往後拉、樹往畫面上方移（首頁往上滑時用），畫布本身不縮放所以不會有切邊
     let zp = 0; const look = new THREE.Vector3();
@@ -539,9 +523,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
       if (on && fin > 2.5 && fin < 12) { const a = dg.attributes.position; for (let i = 0; i < D; i++) { a.setY(i, a.getY(i) + dv[i] * dt); a.setX(i, a.getX(i) + Math.sin(t + i) * .0015); } a.needsUpdate = true; dust.material.opacity = Math.min(.8, (fin - 2.5) * .8) * Math.max(0, 1 - (fin - 9) / 3); }
       else if (!on || fin >= 12) { dust.material.opacity = 0; if (on && fin >= 12) { const a = dg.attributes.position; for (let i = 0; i < D; i++) a.setY(i, .25 + Math.random() * .4); a.needsUpdate = true; fin = -1; } }
       if (on && !drag && fin < 9) { yaw += dt * .35 * Math.min(1, fin); pitch += (.26 - pitch) * dt * .8; }
-      shake = Math.max(0, shake - dt * .18);
-      const active = Math.round(BASE + (N - BASE) * shake); sg.setDrawRange(0, active);
-      const p = sg.attributes.position, fall = 1 + shake * 2.4;
+      const active = N, p = sg.attributes.position, fall = 1;
       for (let i = 0; i < active; i++) { let y = p.getY(i) - dt * spd[i] * fall; if (y < -.5) { y = 5.5; p.setX(i, (Math.random() - .5) * 9); } p.setY(i, y); p.setX(i, p.getX(i) + Math.sin(t * .6 + i) * dt * .05); } p.needsUpdate = true;
       stepAvatars(dt, t);
       composer.render();
@@ -564,7 +546,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
     document.addEventListener('visibilitychange', vis);
 
     return () => {
-      document.removeEventListener('visibilitychange', vis); window.removeEventListener('devicemotion', onMotion); document.removeEventListener('touchend', anyTap); document.removeEventListener('click', anyTap);
+      document.removeEventListener('visibilitychange', vis);
       alive = false; ro.disconnect(); R.setAnimationLoop(null);
       dom.removeEventListener('pointerdown', onDown); dom.removeEventListener('pointerup', onUp); dom.removeEventListener('pointercancel', onUp); dom.removeEventListener('pointermove', onMove);
       scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach(x => x.dispose()); else mat?.dispose?.(); });
