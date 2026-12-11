@@ -7,11 +7,14 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { buildFigure, buildAccessory, breatheFigure, figureMaterial, loadFaceTexture, setAccessory, swayAccessory, ACCESSORIES, type FigureParts } from '@/lib/figure';
+import { buildFigure, breatheFigure, figureMaterial, type FigureParts } from '@/lib/figure';
+import { applyLook, type Look } from '@/lib/wardrobe';
 
 const GLASS_O = 1;
 
-export type Avatar = { id: string; face: string; name: string; acc?: string };
+export type Avatar = { id: string; name: string; hair?: string | null; hairColor?: string | null; outfit?: string | null; face?: string | null };
+const lookOf = (a: Avatar): Look => ({ hair: a.hair || null, hairColor: a.hairColor || null, outfit: a.outfit || null, face: (a.face || 'bean') as Look['face'] });
+const lookKey = (a: Avatar) => [a.hair, a.hairColor, a.outfit, a.face].join(',');
 type Props = { total: number; mask: boolean[]; star: boolean; avatars?: Avatar[]; gifts?: string[]; dropId?: string | null; giftDrop?: string | null; className?: string; finaleKey?: string; zoomRef?: { current: number } };
 
 /** 玻璃聖誕樹：可 360 度拖曳旋轉；每段影片點亮一顆燈；全亮時播一次全亮動畫；星星只有 star=true 才亮 */
@@ -186,7 +189,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
     type Mode = 'drop' | 'walk' | 'idle' | 'held' | 'fall' | 'act';
     type Goal = 'wander' | 'tree' | 'gift';
     type Act = 'look' | 'pat' | 'wave';
-    type Fig = FigureParts & { id: string; name: string; acc: string; tex: THREE.Texture; x: number; z: number; y: number; vy: number; vx: number; vz: number; hd: number; tx: number; tz: number; mode: Mode; goal: Goal; act: Act; actT: number; actLen: number; gift: Gift | null; greetCD: number; wait: number; ph: number; sq: number; sqv: number; tilt: THREE.Vector2; lastX: number; lastZ: number; seed: number; grabT: number; fight: number };
+    type Fig = FigureParts & { id: string; name: string; lk: string; dressed: boolean; x: number; z: number; y: number; vy: number; vx: number; vz: number; hd: number; tx: number; tz: number; mode: Mode; goal: Goal; act: Act; actT: number; actLen: number; gift: Gift | null; greetCD: number; wait: number; ph: number; sq: number; sqv: number; tilt: THREE.Vector2; lastX: number; lastZ: number; seed: number; grabT: number; fight: number };
     const figs = new Map<string, Fig>();
     let avInit = false;
     const RMIN = 2.0, RMAX = 3.05;
@@ -257,22 +260,21 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
 
     function setAvatars(list: Avatar[], drop: string | null) {
       const ids = new Set(list.map(a => a.id));
-      for (const [id, f] of figs) if (!ids.has(id)) { AV.remove(f.g); f.tex.dispose(); (f.face.material as THREE.Material).dispose(); figs.delete(id); }
+      for (const [id, f] of figs) if (!ids.has(id)) { AV.remove(f.g); figs.delete(id); }
       list.forEach(a => {
         let f = figs.get(a.id);
-        const tex = loadFaceTexture(a.face);
         if (f) {
-          const old = f.tex; (f.face.material as THREE.MeshPhysicalMaterial).map = tex; (f.face.material as THREE.Material).needsUpdate = true; f.tex = tex; old.dispose();
-          f.name = a.name; if ((a.acc || '') !== f.acc) { f.acc = a.acc || ''; setAccessory(f, f.acc); }
+          f.name = a.name;
+          const k = lookKey(a); if (k !== f.lk) { f.lk = k; const ff = f; f.dressed = !!a.outfit; applyLook(ff, lookOf(a)); }
           if (a.id === drop) { f.mode = 'drop'; f.y = 4.6; f.vy = 0; }
           return;
         }
-        const parts = buildFigure(figMat, tex);
+        const parts = buildFigure(figMat, null); parts.face.visible = false;
         parts.g.scale.setScalar(FS);
         const ang = yaw + (Math.random() - .5) * 1.8, r = RMIN + .15 + Math.random() * .8;
         const falling = avInit || a.id === drop;
-        f = { ...parts, id: a.id, name: a.name, acc: a.acc || '', tex, x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: falling ? 4.4 + Math.random() * .8 : 0, vy: 0, vx: 0, vz: 0, hd: ang + (Math.random() - .5), tx: 0, tz: 0, mode: falling ? 'drop' : 'idle', goal: 'wander', act: 'look', actT: 0, actLen: 0, gift: null, greetCD: 4 + Math.random() * 6, wait: Math.random() * 3, ph: Math.random() * 6, sq: 0, sqv: 0, tilt: new THREE.Vector2(), lastX: 0, lastZ: 0, seed: Math.random() * 10, grabT: 0, fight: 0 };
-        f.g.userData.fig = a.id; if (f.acc) setAccessory(f, f.acc);
+        f = { ...parts, id: a.id, name: a.name, lk: lookKey(a), dressed: !!a.outfit, x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: falling ? 4.4 + Math.random() * .8 : 0, vy: 0, vx: 0, vz: 0, hd: ang + (Math.random() - .5), tx: 0, tz: 0, mode: falling ? 'drop' : 'idle', goal: 'wander', act: 'look', actT: 0, actLen: 0, gift: null, greetCD: 4 + Math.random() * 6, wait: Math.random() * 3, ph: Math.random() * 6, sq: 0, sqv: 0, tilt: new THREE.Vector2(), lastX: 0, lastZ: 0, seed: Math.random() * 10, grabT: 0, fight: 0 };
+        f.g.userData.fig = a.id; applyLook(f, lookOf(a));
         AV.add(f.g); figs.set(a.id, f);
       });
       avInit = true;
@@ -402,10 +404,10 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
         let lk = walking ? Math.sin(f.ph) * .55 : air ? Math.sin(t * kick + f.seed) * (.45 + f.fight * .35) : 0;
         if (f.mode === 'act' && f.act === 'pat') lk = .15;
         f.legL.rotation.x += (lk - f.legL.rotation.x) * Math.min(1, dt * 14); f.legR.rotation.x += (-lk - f.legR.rotation.x) * Math.min(1, dt * 14);
-        let aL = air ? 2.1 + Math.sin(t * (7 + f.fight * 10) + f.seed) * (.25 + f.fight * .4) : .2, aR = aL, xL = walking ? -Math.sin(f.ph) * .4 : 0, xR = -xL;
+        let aL = air ? (f.dressed ? .5 + Math.sin(t * (7 + f.fight * 10) + f.seed) * (.12 + f.fight * .15) : 2.1 + Math.sin(t * (7 + f.fight * 10) + f.seed) * (.25 + f.fight * .4)) : .2, aR = aL, xL = walking ? -Math.sin(f.ph) * .4 : 0, xR = -xL;
         let headX = 0;
         if (f.mode === 'act') {
-          if (f.act === 'wave') { aR = 2.5 + Math.sin(f.actT * 14) * .4; aL = .2; }
+          if (f.act === 'wave') { aR = f.dressed ? .6 + Math.sin(f.actT * 14) * .12 : 2.5 + Math.sin(f.actT * 14) * .4; aL = .2; }
           else if (f.act === 'look') { headX = -.42; aL = aR = .7; xL = xR = -.5; }
           else if (f.act === 'pat') { aL = aR = .3; xL = -1.25 + Math.max(0, Math.sin(f.actT * 25)) * .35; xR = -1.25 + Math.max(0, Math.sin(f.actT * 25 + Math.PI)) * .35; headX = .25; }
         }
@@ -415,7 +417,6 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
         f.head.rotation.z = (f.mode === 'idle' ? Math.sin(t * .7 + f.seed) * .08 : f.mode === 'act' && f.act === 'wave' ? Math.sin(f.actT * 3) * .15 : 0) - f.tilt.y * .8;
         f.head.scale.set(1 + s * .5, 1 - s * .6, 1 + s * .5);
         f.body.position.y = walking ? Math.abs(Math.sin(f.ph)) * .025 : f.mode === 'idle' ? Math.sin(t * 2 + f.seed) * .004 : 0;
-        swayAccessory(f, t, f.mode === 'held' ? 1.6 + f.fight * 2 : walking ? .8 : .25, f.tilt.x, f.tilt.y + (walking ? Math.sin(f.ph) * .07 : 0));
         f.g.position.set(f.x, f.y, f.z); f.g.rotation.y = f.hd;
       }
       if (held) {
@@ -550,7 +551,6 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
     {
       const wc = document.createElement('canvas'); wc.width = wc.height = 2;
       const wf = buildFigure(figMat, new THREE.CanvasTexture(wc)); warm.add(wf.g);
-      ACCESSORIES.forEach(a => { const x = buildAccessory(a.id); if (x.head) warm!.add(x.head); if (x.body) warm!.add(x.body); });
       ['a', 'b', 'c', 'd'].forEach(id => warm!.add(buildGift(id)));
       warm.position.set(0, .2, 1.5); warm.scale.setScalar(.01); scene.add(warm);
     }
@@ -575,7 +575,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
   const gkey = gifts ? gifts.join('|') : '';
   useEffect(() => { if (gifts) api.current?.setGifts(gifts); }, [gkey]); // eslint-disable-line react-hooks/exhaustive-deps
   const key = mask.map(Number).join('');
-  const akey = avatars ? avatars.map(a => a.id + a.face.length + a.face.slice(-24) + (a.acc || '')).join('|') : '';
+  const akey = avatars ? avatars.map(a => a.id + lookKey(a) + a.name).join('|') : '';
   useEffect(() => { if (avatars) api.current?.setAvatars(avatars, dropId); }, [akey, dropId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { api.current?.setLit(mask, star); }, [key, star, total]); // eslint-disable-line react-hooks/exhaustive-deps
 
