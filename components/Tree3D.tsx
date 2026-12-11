@@ -500,7 +500,8 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
     composer.addPass(new ShaderPass({
       uniforms: { tDiffuse: { value: null } },
       vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);if(!(c.r==c.r)||!(c.g==c.g)||!(c.b==c.b))c=vec4(0.,0.,0.,1.);gl_FragColor=vec4(min(c.rgb,vec3(6.)),c.a);}',
+      // iPhone 的 GPU 會把 c.r==c.r 這種檢查優化掉，改用位元判斷 NaN／無限大，壞掉的像素換成黑色，泛光才不會整片發白閃爍
+      fragmentShader: 'uniform sampler2D tDiffuse;varying vec2 vUv;bool bad(float x){return (floatBitsToUint(x)&0x7f800000u)==0x7f800000u;}void main(){vec4 c=texture2D(tDiffuse,vUv);if(bad(c.r)||bad(c.g)||bad(c.b)||bad(c.a))c=vec4(0.,0.,0.,1.);gl_FragColor=vec4(clamp(c.rgb,vec3(0.),vec3(6.)),c.a);}',
     }));
     const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .6, .35, 2.4);
     composer.addPass(bloom); composer.addPass(new OutputPass());
