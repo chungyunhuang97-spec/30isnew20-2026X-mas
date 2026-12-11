@@ -8,7 +8,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { buildFigure, breatheFigure, figureMaterial, type FigureParts } from '@/lib/figure';
-import { applyLook, type Look } from '@/lib/wardrobe';
+import { applyLook, loadModel, MODEL_BASE, type Look } from '@/lib/wardrobe';
+import { guardNaN } from '@/lib/figure';
 
 const GLASS_O = 1;
 
@@ -199,6 +200,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
     // 禮物：填完小卡的人，禮物從天上掉到樹旁
     type Gift = { id: string; g: THREE.Group; x: number; z: number; y: number; vy: number; wob: number; wobv: number; sq: number; sqv: number };
     const gifts = new Map<string, Gift>();
+    const GIFT_COLORS = ['red', 'green', 'blue', 'pink', 'ivory', 'choco'];
     const WRAPS: [string, string][] = [['#5c0f1e', '#d8ae64'], ['#efe3d0', '#7a1426'], ['#1f4a34', '#d8ae64'], ['#17100f', '#d8ae64'], ['#d6a0a4', '#f6ece2'], ['#2a1a3a', '#e6c48a']];
     const hash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
     function buildGift(id: string) {
@@ -214,6 +216,13 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
       for (const sgn of [-1, 1]) { const l = new THREE.Mesh(loop, rib); l.position.set(sgn * .04, ht + .035, 0); l.rotation.set(0, Math.PI / 2, sgn * .6); l.scale.set(1, 1, .6); inner.add(l); }
       const knot = new THREE.Mesh(new THREE.SphereGeometry(.018, 10, 8), rib); knot.position.y = ht + .012; inner.add(knot);
       g.rotation.y = (h % 628) / 100; g.scale.setScalar(1.5);
+      // 絨毛禮物盒模型（6 色）：載好之前先放素面盒子
+      const color = GIFT_COLORS[h % GIFT_COLORS.length];
+      loadModel(`${MODEL_BASE.url}/gift/gift_${color}.glb`).then(src => {
+        const m = src.clone(true);
+        m.traverse((o: any) => { if (o.isMesh) { guardNaN(o.material); o.castShadow = false; } });
+        inner.clear(); inner.add(m);
+      }).catch(() => { });
       return g;
     }
     function setGifts(ids: string[]) {

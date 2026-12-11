@@ -91,8 +91,7 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
     setLook(next);
     const f = figRef.current; if (!f) return;
     if (Object.keys(patch).length === 1 && 'hairColor' in patch) {
-      const def = HAIRS.find(h => h.id === next.hair)?.color;
-      setHairColor(f, patch.hairColor || def || '#3b2a22');
+      setHairColor(f, patch.hairColor || null);
       return;
     }
     setLoading(true); withTimeout(applyLook(f, next)).finally(() => setLoading(false));
