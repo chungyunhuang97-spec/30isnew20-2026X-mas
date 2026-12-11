@@ -41,7 +41,7 @@ let loader: GLTFLoader | null = null;
 const gltfCache = new Map<string, Promise<THREE.Group>>();
 const skinCache = new Map<string, Promise<ArrayBuffer>>();
 function load(url: string) {
-  if (!loader) { loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); }
+  if (!loader) { loader = new GLTFLoader(); try { (MeshoptDecoder as any).useWorkers?.(2); } catch { } loader.setMeshoptDecoder(MeshoptDecoder); } // 解壓縮丟到背景執行緒，畫面才不會卡
   let p = gltfCache.get(url);
   if (!p) { p = loader.loadAsync(url).then(g => { g.scene.updateMatrixWorld(true); return g.scene; }); gltfCache.set(url, p); }
   return p;
@@ -96,6 +96,13 @@ export function setHairColor(f: FigureParts, hex: string) {
   f.head.traverse((o: any) => { const u = o.isMesh && o.material.userData; if (u && u.uMain) u.uMain.value.set(hex); });
 }
 
+/** 烘好的幾何每個模型只算一次，所有小人共用（換裝和樹上很多小人時才不會卡） */
+const bakedCache = new WeakMap<THREE.Mesh, THREE.BufferGeometry>();
+const skinned = new WeakMap<THREE.Mesh, THREE.BufferGeometry>();
+function baked(o: THREE.Mesh) { let g = bakedCache.get(o); if (!g) { g = bakeGeometry(o); bakedCache.set(o, g); } return g; }
+const wearMats = new Map<string, THREE.Material>();
+function wearMaterial(arm: number, leg: number) { const k = arm + ',' + leg; let m = wearMats.get(k); if (!m) { m = figureMaterial(arm, leg); wearMats.set(k, m); } return m; }
+
 async function buildHair(id: string, color?: string | null) {
   const src = await load(`${MODEL_BASE.url}/hair_${id}.glb`);
   const g = new THREE.Group(); g.name = 'hair'; g.position.y = -HEAD_Y; // 模型是身體座標，掛在頭底下要扣掉頭的高度
@@ -103,7 +110,7 @@ async function buildHair(id: string, color?: string | null) {
     if (!o.isMesh) return;
     const m = (o.material as THREE.MeshPhysicalMaterial).clone(); m.userData = { ...o.material.userData };
     enableHairRecolor(m, color); guardNaN(m);
-    const mesh = new THREE.Mesh(bakeGeometry(o), m); mesh.userData.noCore = true; g.add(mesh);
+    const mesh = new THREE.Mesh(baked(o), m); mesh.userData.noCore = true; g.add(mesh);
   });
   return g;
 }
@@ -117,12 +124,16 @@ async function buildOutfit(id: string, f: FigureParts) {
   const g = new THREE.Group(); g.name = 'outfit';
   src.traverse((o: any) => {
     if (!o.isMesh) return;
-    const geo = bakeGeometry(o), n = geo.attributes.position.count, s = skins.get(o.name);
-    const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
-    if (s && s.length === n * 8) for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { si[i * 4 + k] = s[i * 8 + k]; sw[i * 4 + k] = s[i * 8 + 4 + k] / 255; }
-    else for (let i = 0; i < n; i++) sw[i * 4] = 1; // 對不上就整件跟身體走
-    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+    let geo = skinned.get(o);
+    if (!geo) {
+      geo = baked(o).clone(); const n = geo.attributes.position.count, s = skins.get(o.name);
+      const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+      if (s && s.length === n * 8) for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { si[i * 4 + k] = s[i * 8 + k]; sw[i * 4 + k] = s[i * 8 + 4 + k] / 255; }
+      else for (let i = 0; i < n; i++) sw[i * 4] = 1; // 對不上就整件跟身體走
+      geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+      geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+      skinned.set(o, geo);
+    }
     const mesh = new THREE.SkinnedMesh(geo, guardNaN(o.material as THREE.Material)); mesh.frustumCulled = false; mesh.userData.noCore = true;
     mesh.bind(f.skin.skeleton, f.skin.bindMatrix);
     g.add(mesh);
@@ -148,11 +159,23 @@ export async function applyLook(f: FigureParts, look: Look) {
   if (outfit) {
     f.body.add(outfit);
     const [arm, leg] = HIDE[look.outfit!] || [.96, 0];
-    f.skin.material = figureMaterial(arm, leg);
+    f.skin.material = wearMaterial(arm, leg);
   } else f.skin.material = baseMat.get(f)!;
 }
 /** 先在背景下載，之後換裝不用等 */
 export function preloadLook(look: Look) {
-  if (look.hair) load(`${MODEL_BASE.url}/hair_${look.hair}.glb`).catch(() => {});
-  if (look.outfit) { load(`${MODEL_BASE.url}/outfit_${look.outfit}.glb`).catch(() => {}); loadSkin(look.outfit).catch(() => {}); }
+  if (look.hair) load(`${MODEL_BASE.url}/hair_${look.hair}.glb`).then(src => src.traverse((o: any) => { if (o.isMesh) baked(o); })).catch(() => {});
+  if (look.outfit) { load(`${MODEL_BASE.url}/outfit_${look.outfit}.glb`).then(src => src.traverse((o: any) => { if (o.isMesh) baked(o); })).catch(() => {}); loadSkin(look.outfit).catch(() => {}); }
+}
+/** 一件一件在背景下載全部模型，每件之間讓出時間給畫面，不會一次卡住 */
+export function preloadAll(first: Look, cancelled: () => boolean) {
+  const q: Look[] = ([...HAIRS.map(h => ({ hair: h.id })), ...OUTFITS.map(o => ({ outfit: o.id }))] as Look[])
+    .sort((a, b) => Number(b.hair === first.hair || b.outfit === first.outfit) - Number(a.hair === first.hair || a.outfit === first.outfit));
+  const idle = (cb: () => void) => ((window as any).requestIdleCallback ? (window as any).requestIdleCallback(cb, { timeout: 1500 }) : setTimeout(cb, 300));
+  const next = async () => {
+    const l = q.shift(); if (!l || cancelled()) return;
+    try { await Promise.all([l.hair ? load(`${MODEL_BASE.url}/hair_${l.hair}.glb`).then(src => src.traverse((o: any) => { if (o.isMesh) baked(o); })) : null, l.outfit ? load(`${MODEL_BASE.url}/outfit_${l.outfit}.glb`).then(src => src.traverse((o: any) => { if (o.isMesh) baked(o); })) : null, l.outfit ? loadSkin(l.outfit) : null]); } catch { }
+    idle(next);
+  };
+  idle(next);
 }
