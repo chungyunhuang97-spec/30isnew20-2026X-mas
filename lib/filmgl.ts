@@ -7,7 +7,7 @@ const VS = `attribute vec2 p;varying vec2 uv;varying vec2 sp;uniform vec2 crop;u
 void main(){vec2 t=p*.5+.5;t.y=1.-t.y;if(mirror>.5)t.x=1.-t.x;uv=off+t*crop;sp=p;gl_Position=vec4(p,0.,1.);}`;
 
 const FS = `precision mediump float;varying vec2 uv;uniform sampler2D src;uniform sampler2D lut;uniform vec2 texel;
-uniform float smoothAmt;uniform float lutAmt;uniform float N;uniform float time;uniform float filmAmt;varying vec2 sp;
+uniform float smoothAmt;uniform float lutAmt;uniform float N;uniform float time;uniform float filmAmt;uniform float sharpAmt;uniform float grainAmt;varying vec2 sp;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec3 lookup(vec3 c){
   c=clamp(c,0.,1.);
@@ -47,12 +47,12 @@ void main(){
   // 銳化：把細節拉回來，避免磨皮後糊糊的
   vec3 o4=(texture2D(src,uv+vec2(texel.x*1.3,0.)).rgb+texture2D(src,uv-vec2(texel.x*1.3,0.)).rgb+texture2D(src,uv+vec2(0.,texel.y*1.3)).rgb+texture2D(src,uv-vec2(0.,texel.y*1.3)).rgb)*.25;
   vec3 orig=texture2D(src,uv).rgb;
-  c+=(orig-o4)*.55*filmAmt;
+  c+=(orig-o4)*.55*sharpAmt;
   c=mix(c,lookup(clamp(c,0.,1.)),lutAmt);
   // 底片感：細顆粒（中間調最明顯）＋輕微暗角
   float L=dot(c,vec3(.299,.587,.114));
   float g=hash(gl_FragCoord.xy+fract(time)*vec2(97.,57.))-.5;
-  c+=g*.075*filmAmt*(1.-abs(L-.5)*1.2);
+  c+=g*.075*grainAmt*(1.-abs(L-.5)*1.2);
   float v=dot(sp,sp);
   c*=1.-.28*filmAmt*v;
   gl_FragColor=vec4(c,1.);
@@ -120,6 +120,9 @@ export class FilmGL {
   private lutSize = 2;
   smooth = .5;
   film = 1;
+  /** 銳化與畫面內顆粒，沒設就跟 film 一樣（錄影維持原本的效果） */
+  sharp: number | null = null;
+  grain: number | null = null;
   lutAmount = 1;
 
   static create(canvas: HTMLCanvasElement): FilmGL | null {
@@ -144,7 +147,7 @@ export class FilmGL {
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(p, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ['src', 'lut', 'texel', 'smoothAmt', 'lutAmt', 'N', 'crop', 'off', 'mirror', 'time', 'filmAmt']) this.u[n] = gl.getUniformLocation(p, n);
+    for (const n of ['src', 'lut', 'texel', 'smoothAmt', 'lutAmt', 'N', 'crop', 'off', 'mirror', 'time', 'filmAmt', 'sharpAmt', 'grainAmt']) this.u[n] = gl.getUniformLocation(p, n);
     const mk = () => {
       const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -185,6 +188,8 @@ export class FilmGL {
     gl.uniform1f(this.u.N, this.lutSize);
     gl.uniform1f(this.u.time, performance.now() / 1000);
     gl.uniform1f(this.u.filmAmt, this.film);
+    gl.uniform1f(this.u.sharpAmt, this.sharp ?? this.film);
+    gl.uniform1f(this.u.grainAmt, this.grain ?? this.film);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 }
