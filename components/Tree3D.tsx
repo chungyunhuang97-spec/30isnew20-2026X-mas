@@ -13,7 +13,7 @@ import { applyLook, type Look } from '@/lib/wardrobe';
 const GLASS_O = 1;
 
 export type Avatar = { id: string; name: string; hair?: string | null; hairColor?: string | null; outfit?: string | null; face?: string | null };
-const lookOf = (a: Avatar): Look => ({ hair: a.hair || null, hairColor: a.hairColor || null, outfit: a.outfit || null, face: (a.face || 'bean') as Look['face'] });
+const lookOf = (a: Avatar): Look => ({ hair: a.hair || null, hairColor: a.hairColor || null, outfit: a.outfit || null, face: 'berry' }); // 五官固定莓果鼻
 const lookKey = (a: Avatar) => [a.hair, a.hairColor, a.outfit, a.face].join(',');
 type Props = { total: number; mask: boolean[]; star: boolean; avatars?: Avatar[]; gifts?: string[]; dropId?: string | null; giftDrop?: string | null; className?: string; finaleKey?: string; zoomRef?: { current: number } };
 
