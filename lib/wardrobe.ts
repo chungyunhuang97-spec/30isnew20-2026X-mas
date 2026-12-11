@@ -17,10 +17,10 @@ export const OUTFITS = [
 ] as const;
 export const HAIRS = [
   { id: '300', name: '油頭', color: '#141111' },
-  { id: '301', name: '中分', color: '#8d5739' },
-  { id: '302', name: '齊瀏海鮑伯', color: '#462d20' },
+  { id: '301', name: '層次中長髮', color: '#392921' },
+  { id: '302', name: '狼尾短髮', color: '#1a1618' },
   { id: '303', name: '韓系瀏海短髮', color: '#291f19' },
-  { id: '304', name: '側馬尾', color: '#744126' },
+  { id: '304', name: '空氣瀏海長直髮', color: '#4a3022' },
   { id: '305', name: '波浪高馬尾', color: '#181317' },
   { id: '306', name: '奶油鮑伯', color: '#d8c29b' },
   { id: '308', name: '金色平頭', color: '#bca066' },
@@ -40,6 +40,7 @@ export const MODEL_BASE = { url: '/models' };
 let loader: GLTFLoader | null = null;
 const gltfCache = new Map<string, Promise<THREE.Group>>();
 const skinCache = new Map<string, Promise<ArrayBuffer>>();
+export function loadModel(url: string) { return load(url); }
 function load(url: string) {
   if (!loader) { loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); }
   let p = gltfCache.get(url);
@@ -70,7 +71,9 @@ function bakeGeometry(o: THREE.Mesh) {
 function enableHairRecolor(m: THREE.MeshPhysicalMaterial, color?: string | null) {
   const rc = m.userData.recolor; if (!rc) return;
   m.userData.uMain = { value: new THREE.Color(color || rc.mainDefault) };
-  m.userData.uAccent = { value: new THREE.Color(rc.accentDefault || rc.mainDefault) };
+  // 沒有第二色的髮型（例如 300、304），第二色跟著主色走：貼圖邊緣被濾成半透明的地方才不會留下原本的深色細紋
+  m.userData.uAccent = { value: new THREE.Color(rc.accentDefault || color || rc.mainDefault) };
+  m.userData.accentFollows = !rc.accentDefault;
   m.onBeforeCompile = sh => {
     sh.uniforms.uMain = m.userData.uMain; sh.uniforms.uAccent = m.userData.uAccent;
     sh.uniforms.uRefMain = { value: Math.pow(rc.mainRefLuma, 2.2) };
@@ -80,8 +83,9 @@ function enableHairRecolor(m: THREE.MeshPhysicalMaterial, color?: string | null)
         #include <map_fragment>
         #ifdef USE_MAP
           float mask = texture2D(map, vMapUv).a;
-          if (mask > 0.25) {
-            bool isMain = mask > 0.75;
+          {
+            // alpha 255 主色、128 第二色；UV 邊緣被濾到 0 的也當主色，才不會留下原本的深色細紋
+            bool isMain = mask > 0.75 || mask < 0.25;
             float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
             float k = clamp(l / max(isMain ? uRefMain : uRefAcc, 1e-3), 0.0, 3.0);
             k = pow(k, 1.35);
@@ -93,8 +97,13 @@ function enableHairRecolor(m: THREE.MeshPhysicalMaterial, color?: string | null)
   m.customProgramCacheKey = () => 'hair-recolor';
   m.needsUpdate = true;
 }
-export function setHairColor(f: FigureParts, hex: string) {
-  f.head.traverse((o: any) => { const u = o.isMesh && o.material.userData; if (u && u.uMain) u.uMain.value.set(hex); });
+/** 換髮色；hex 是 null 時每個材質回到自己的原色（300 有髮和髮殼兩個材質） */
+export function setHairColor(f: FigureParts, hex: string | null) {
+  f.head.traverse((o: any) => {
+    const u = o.isMesh && o.material.userData; if (!u || !u.uMain) return;
+    u.uMain.value.set(hex || u.recolor?.mainDefault || '#3b2a22');
+    if (u.accentFollows) u.uAccent.value.copy(u.uMain.value);
+  });
 }
 
 /** 烘好的幾何每個模型只算一次，所有小人共用（換裝和樹上很多小人時才不會卡） */
