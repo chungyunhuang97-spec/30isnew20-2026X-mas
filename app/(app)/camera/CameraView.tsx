@@ -13,38 +13,51 @@ const OUT_W = 1200, OUT_H = 1800;
 /**
  * 濾鏡。12/10 起改用 iPhone 內建相機拍（真閃光、全畫質），iPhone 照片本身已經銳化，所以不再額外銳化。
  * 12/11 Joe 選「4 富士底片感」：富士負片調＋熱紅酒 .3＋霧黑，顆粒 .3、暗角 .45（對照 iPhone閃光-底片色調對照.jpg）。
+ * 12/11 自拍試拍後改「A 富士提亮」：磨皮 .45＋去痘加強 1.6、暗角 .3、顆粒 .22（對照 自拍-色調與美肌對照.jpg）。
  */
-const LOOK = { smooth: .15, lut: 1, film: .45, sharp: 0, glGrain: .2, clarity: 0, grain: .3 };
+const LOOK = { smooth: .45, spot: 1.6, lut: 1, film: .3, sharp: 0, glGrain: .2, clarity: 0, grain: .22 };
 
 type Job = { blob: Blob; tries: number };
 
-/** 讀 JPEG 的 EXIF 方向（1 到 8），讀不到回 1 */
-async function exifOrientation(f: Blob): Promise<number> {
+/** 讀 JPEG 的 EXIF：方向（1 到 8）與是不是前鏡頭（LensModel 含 front），讀不到回 { 1, false } */
+async function exifInfo(f: Blob): Promise<{ orient: number; front: boolean }> {
+  const res = { orient: 1, front: false };
   try {
     const b = new DataView(await f.slice(0, 128 * 1024).arrayBuffer());
-    if (b.getUint16(0) !== 0xFFD8) return 1;
+    if (b.getUint16(0) !== 0xFFD8) return res;
     let o = 2;
     while (o + 4 < b.byteLength) {
       const marker = b.getUint16(o), len = b.getUint16(o + 2);
       if (marker === 0xFFE1 && b.getUint32(o + 4) === 0x45786966) {
         const t = o + 10, le = b.getUint16(t) === 0x4949;
-        const ifd = t + b.getUint32(t + 4, le), n = b.getUint16(ifd, le);
-        for (let i = 0; i < n; i++) {
-          const e = ifd + 2 + i * 12;
-          if (b.getUint16(e, le) === 0x0112) return b.getUint16(e + 8, le);
-        }
-        return 1;
+        const scan = (ifd: number, cb: (tag: number, e: number) => void) => {
+          const n = b.getUint16(ifd, le);
+          for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; cb(b.getUint16(e, le), e); }
+        };
+        let sub = 0;
+        scan(t + b.getUint32(t + 4, le), (tag, e) => {
+          if (tag === 0x0112) res.orient = b.getUint16(e + 8, le);
+          if (tag === 0x8769) sub = t + b.getUint32(e + 8, le);
+        });
+        if (sub) scan(sub, (tag, e) => {
+          if (tag !== 0xA434) return;
+          const cnt = b.getUint32(e + 4, le), at = cnt > 4 ? t + b.getUint32(e + 8, le) : e + 8;
+          let str = '';
+          for (let i = 0; i < cnt - 1 && at + i < b.byteLength; i++) str += String.fromCharCode(b.getUint8(at + i));
+          res.front = /front/i.test(str);
+        });
+        return res;
       }
       if ((marker & 0xFF00) !== 0xFF00) break;
       o += 2 + len;
     }
   } catch { /* ignore */ }
-  return 1;
+  return res;
 }
 
 /** 把 iPhone 照片轉正、裁成 2:3、縮到底片尺寸 */
 async function normalize(f: Blob): Promise<HTMLCanvasElement> {
-  const orient = await exifOrientation(f);
+  const { orient, front } = await exifInfo(f);
   const url = URL.createObjectURL(f);
   const img = new Image(); img.src = url; await img.decode();
   URL.revokeObjectURL(url);
@@ -56,7 +69,10 @@ async function normalize(f: Blob): Promise<HTMLCanvasElement> {
   const c = document.createElement('canvas'); c.width = OUT_W; c.height = OUT_H;
   const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high';
   const sc = Math.max(OUT_W / w, OUT_H / h);
-  x.translate(OUT_W / 2, OUT_H / 2); x.rotate(turn * Math.PI / 180); x.scale(sc, sc);
+  x.translate(OUT_W / 2, OUT_H / 2);
+  // 自拍：iPhone 前鏡頭存的是沒鏡像的版本，翻回跟拍的時候看到的一樣
+  if (front) x.scale(-1, 1);
+  x.rotate(turn * Math.PI / 180); x.scale(sc, sc);
   x.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
   return c;
 }
@@ -115,7 +131,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     const x = out.getContext('2d')!;
     const gl = glRef.current;
     if (gl && glCanvas.current) {
-      gl.smooth = LOOK.smooth; gl.lutAmount = LOOK.lut; gl.film = LOOK.film; gl.sharp = LOOK.sharp; gl.grain = LOOK.glGrain;
+      gl.smooth = LOOK.smooth; gl.spot = LOOK.spot; gl.lutAmount = LOOK.lut; gl.film = LOOK.film; gl.sharp = LOOK.sharp; gl.grain = LOOK.glGrain;
       gl.render(raw, false);
       x.drawImage(glCanvas.current, 0, 0);
     } else x.drawImage(raw, 0, 0);
