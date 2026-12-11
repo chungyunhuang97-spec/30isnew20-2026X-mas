@@ -19,11 +19,11 @@ export const HAIRS = [
   { id: '300', name: '油頭', color: '#141111' },
   { id: '301', name: '中分', color: '#8d5739' },
   { id: '302', name: '齊瀏海鮑伯', color: '#462d20' },
-  { id: '303', name: '長直髮', color: '#241e1b' },
+  { id: '303', name: '韓系瀏海短髮', color: '#291f19' },
   { id: '304', name: '側馬尾', color: '#744126' },
-  { id: '305', name: '長捲挑染', color: '#3b2f2b' },
+  { id: '305', name: '波浪高馬尾', color: '#181317' },
   { id: '306', name: '奶油鮑伯', color: '#d8c29b' },
-  { id: '308', name: '金色亂髮', color: '#f2d085' },
+  { id: '308', name: '金色平頭', color: '#bca066' },
 ] as const;
 /** 髮色色票（2026 秋冬：深咖啡、栗子、焦糖、蜂蜜金、灰米、酒紅、銅橘、墨黑） */
 export const HAIR_COLORS = ['#1a1414', '#3b2a22', '#6a4430', '#9a6a44', '#d9b26e', '#c9b9a0', '#6e2a32', '#a8552e'];
@@ -32,7 +32,7 @@ export type Look = { hair?: string | null; hairColor?: string | null; outfit?: s
 /** 穿上衣服後要藏起來的手臂（袖子蓋到哪：0 肩、1 手腕）、大腿（從多高開始藏） */
 const HIDE: Record<string, [number, number]> = {
   '307': [.96, .04], '309': [.96, .06], '310': [.96, .04], '311': [.96, .04],
-  '312': [.96, .1], '313': [.96, .04], '314': [.96, .07], '315': [.96, .16],
+  '312': [.96, .1], '313': [.96, .04], '314': [.96, .07], '315': [.4, .16],
 };
 
 /** 模型位置（測試時可改） */
@@ -84,6 +84,7 @@ function enableHairRecolor(m: THREE.MeshPhysicalMaterial, color?: string | null)
             bool isMain = mask > 0.75;
             float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
             float k = clamp(l / max(isMain ? uRefMain : uRefAcc, 1e-3), 0.0, 3.0);
+            k = pow(k, 1.35);
             diffuseColor.rgb = (isMain ? uMain : uAccent) * k;
           }
           diffuseColor.a = 1.0;

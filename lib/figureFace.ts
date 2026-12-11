@@ -5,10 +5,10 @@ import { guardNaN } from './figure';
 /** 五官：貼在頭的正面（頭座標，頭中心為原點）。null 是沒有五官的原始小人 */
 export const FACES = [
   { id: 'bean', name: '豆豆' },
-  { id: 'round', name: '圓圓' },
-  { id: 'lash', name: '睫毛紅唇' },
+  { id: 'sparkle', name: '大眼亮瞳' },
+  { id: 'wry', name: '瞇眼苦笑' },
+  { id: 'sleepy', name: '慵懶半眼' },
   { id: 'berry', name: '莓果鼻' },
-  { id: 'smile', name: '開心笑' },
   { id: 'curious', name: '好奇' },
 ] as const;
 export type FaceId = typeof FACES[number]['id'];
@@ -43,10 +43,11 @@ function mats() {
     berry: new THREE.MeshPhysicalMaterial({ color: '#c8122a', roughness: .3, clearcoat: .9, sheen: .4, sheenColor: new THREE.Color('#ff9aa6') }),
     shine: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
     blush: new THREE.MeshBasicMaterial({ color: '#ff7f73', map: bt, transparent: true, opacity: .55, depthWrite: false }),
-    ao: new THREE.MeshBasicMaterial({ color: '#6a2e22', map: bt, transparent: true, opacity: .32, depthWrite: false }),
     mouth: new THREE.MeshPhysicalMaterial({ color: '#4a1414', roughness: .35, clearcoat: .6 }),
     lip: new THREE.MeshPhysicalMaterial({ color: '#b3122a', roughness: .18, clearcoat: 1, clearcoatRoughness: .05, sheen: .5, sheenColor: new THREE.Color('#ff8a9a'), envMapIntensity: 1.3 }),
     tongue: new THREE.MeshPhysicalMaterial({ color: '#e0707a', roughness: .35, clearcoat: .6 }),
+    brown: new THREE.MeshPhysicalMaterial({ color: '#6b3a22', roughness: .12, clearcoat: 1, clearcoatRoughness: .04, envMapIntensity: 1.3 }),
+    lid: new THREE.MeshPhysicalMaterial({ color: '#2a1612', roughness: .4, clearcoat: .5 }),
     cheek: new THREE.MeshPhysicalMaterial({ color: '#ffa898', roughness: .6, sheen: .8, sheenColor: new THREE.Color('#ffd6cc'), emissive: new THREE.Color('#ff8f80'), emissiveIntensity: .25 }),
   };
   for (const k in M) guardNaN(M[k]);
@@ -60,6 +61,16 @@ function blob(g: THREE.Group, x: number, y: number, w: number, h: number, d: num
   s.scale.set(w * S, h * S, d * S);
   s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
   if (tilt) s.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), tilt));
+  s.position.copy(p);
+  g.add(s); return s;
+}
+/** 上緣被眼皮切平的橢球（半眼）：lidY 以上的部分不畫 */
+function lidBlob(g: THREE.Group, x: number, y: number, w: number, h: number, d: number, m: THREE.Material, lift: number, lidY: number) {
+  const { p, n } = onHead(x, y, lift);
+  const ts = Math.acos(Math.max(-.95, Math.min(.95, (lidY - y) / h)));
+  const s = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18, 0, Math.PI * 2, ts, Math.PI - ts), m);
+  s.scale.set(w * S, h * S, d * S);
+  s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
   s.position.copy(p);
   g.add(s); return s;
 }
@@ -93,76 +104,67 @@ function blushes(g: THREE.Group, x: number, y: number, r: number) {
     g.add(c);
   }
 }
-/** 眼窩陰影：貼在臉皮上的淡暗圈，讓鼓起來的眼睛有落地感 */
-function ao(g: THREE.Group, x: number, y: number, r: number, k = 1) {
-  const { p, n } = onHead(x, y, .0006);
-  const c = new THREE.Mesh(new THREE.CircleGeometry(r * S, 32), mats().ao);
-  c.position.copy(p); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); c.renderOrder = 1; (c.material as any).opacity; c.scale.setScalar(k);
-  g.add(c);
-}
 const arc = (cx: number, cy: number, w: number, h: number, n = 9): [number, number][] =>
   Array.from({ length: n }, (_, i) => { const t = i / (n - 1) * 2 - 1; return [cx + t * w, cy + h * (1 - t * t)] as [number, number]; });
 
-export function buildFace(id: FaceId | null | undefined): THREE.Group | null {
+export function buildFace(id: FaceId | string | null | undefined): THREE.Group | null {
   if (!id) return null;
   const g = new THREE.Group(); g.name = 'face';
   const m = mats();
+  if (!FACES.some(f => f.id === id)) id = 'bean'; // 已經停用的五官改成豆豆
   switch (id) {
     case 'bean': { // 直立的小膠囊眼（鼓起的黑樹脂），嘴巴是壓進臉皮的一小道凹痕
-      for (const s of [-1, 1]) { ao(g, .036 * s, -.008, .02); blob(g, .036 * s, -.006, .0085, .0135, .0075, m.ink); }
+      for (const s of [-1, 1]) { blob(g, .036 * s, -.006, .0085, .0135, .0075, m.ink); }
       stroke(g, [[-.007, -.047], [.007, -.047]], .0016, m.mouth, -.0004);
       break;
     }
-    case 'round': { // 鼓出來的白色眼球，黑瞳置中稍微往下
-      for (const s of [-1, 1]) {
-        ao(g, .038 * s, -.008, .034);
-        blob(g, .038 * s, -.004, .021, .021, .014, m.white);
-        blob(g, .0375 * s, -.007, .0128, .0135, .0068, m.ink, .0108);
-      }
-      break;
-    }
-    case 'lash': { // 杏仁白眼、藍綠瞳、立體上翹睫毛、腮紅、立體紅唇
-      for (const s of [-1, 1]) {
-        ao(g, .037 * s, -.006, .03);
-        blob(g, .037 * s, -.002, .019, .016, .011, m.white, 0, -.12 * s);
-        blob(g, .036 * s, -.004, .0108, .0118, .005, m.iris, .0092);
-        blob(g, .036 * s, -.004, .0052, .006, .003, m.ink, .0128);
-        // 三根睫毛從上眼瞼往外上方彎出去，根部粗、尖端細
-        for (const k of [0, 1, 2]) {
-          const bx = (.03 + k * .009) * s, by = .012 - k * .0035;
-          const { p, n } = onHead(bx, by, .0075);
-          const up = new THREE.Vector3(0, 1, 0), out = new THREE.Vector3(s, 0, 0);
-          const l = (.009 + k * .002) * S;
-          taper(g, [p, p.clone().addScaledVector(up, l * .55).addScaledVector(n, l * .45).addScaledVector(out, l * .25 * (k + 1) / 2),
-            p.clone().addScaledVector(up, l * .95).addScaledVector(n, l * .35).addScaledVector(out, l * .6 * (k + 1) / 2)], .0014, m.ink);
-        }
-      }
-      blushes(g, .066, -.032, .016);
-      // 紅唇：上唇兩瓣、下唇一瓣，置中
-      for (const s of [-1, 1]) blob(g, .0033 * s, -.0462, .0066, .0036, .0042, m.lip, .0002, .12 * s);
-      blob(g, 0, -.0506, .0092, .0047, .0048, m.lip, .0002);
-      break;
-    }
     case 'berry': { // 兩顆靠近的小黑豆眼，下面一顆鼓鼓的紅莓果鼻
-      for (const s of [-1, 1]) { ao(g, .016 * s, -.006, .013); blob(g, .016 * s, -.004, .0055, .0055, .0055, m.ink); }
-      ao(g, 0, -.03, .02);
+      for (const s of [-1, 1]) { blob(g, .016 * s, -.004, .0055, .0055, .0055, m.ink); }
       blob(g, 0, -.026, .0105, .0095, .0115, m.berry);
       break;
     }
-    case 'smile': { // 開心：隆起的月牙眼、鼓鼓的蘋果肌、張開的笑嘴和小舌頭
-      for (const s of [-1, 1]) {
-        const pts = arc(.038 * s, -.006, .0125, .0075, 9).map(([x, y]) => onHead(x, y, .0022).p);
-        taper(g, pts, .0034, m.ink, true);
-        blob(g, .06 * s, -.031, .011, .0078, .003, m.cheek);
+    case 'sparkle': { // 大眼亮瞳：大白眼、深棕大瞳孔、兩顆反光、粗上眼線，小小張開的笑嘴
+      for (const sg of [-1, 1]) {
+        blob(g, .038 * sg, -.004, .0175, .02, .0075, m.white);
+        blob(g, .037 * sg, -.006, .0125, .0158, .0055, m.brown, .0042);
+        blob(g, .037 * sg, -.007, .0062, .0078, .0032, m.ink, .0074);
+        blob(g, (.037 + .0045 * sg * -1) * sg + 0, .0015, .0034, .0038, .002, m.shine, .0098);
+        blob(g, (.037 - .004) * sg + .0062 * sg, -.0125, .0016, .0016, .0012, m.shine, .0094);
+        const pts = arc(.038 * sg, .0115, .0185, .0045, 9).map(([x, y]) => onHead(x, y, .0052).p);
+        taper(g, pts, .0026, m.lid, true);
       }
-      blushes(g, .06, -.031, .022);
-      blob(g, 0, -.042, .0115, .0075, .0035, m.mouth, 0);
-      blob(g, 0, -.0465, .0068, .0036, .0028, m.tongue, .0026);
+      blushes(g, .064, -.034, .014);
+      blob(g, 0, -.046, .0078, .0052, .0026, m.mouth, 0);
+      blob(g, 0, -.0488, .0046, .0024, .0022, m.tongue, .0018);
+      break;
+    }
+    case 'wry': { // 瞇眼苦笑：彎成 ∩ 的閉眼、往中間抬高的八字眉、張開笑嘴
+      for (const sg of [-1, 1]) {
+        const pts = arc(.038 * sg, -.009, .0135, .0085, 9).map(([x, y]) => onHead(x, y, .0018).p);
+        taper(g, pts, .0028, m.ink, true);
+        const br = [[.026 * sg, .03], [.038 * sg, .025], [.05 * sg, .0215]].map(([x, y]) => onHead(x, y, .0014).p);
+        taper(g, br, .0018, m.lid, true);
+      }
+      blushes(g, .062, -.03, .015);
+      blob(g, 0, -.043, .011, .0068, .003, m.mouth, 0);
+      blob(g, 0, -.0466, .0064, .0032, .0024, m.tongue, .0022);
+      break;
+    }
+    case 'sleepy': { // 慵懶半眼：上半被平平的眼皮蓋住的大棕眼，一點反光，很短的小嘴
+      for (const sg of [-1, 1]) {
+        const lidY = .004;
+        lidBlob(g, .038 * sg, -.006, .0175, .0165, .0072, m.white, 0, lidY);
+        lidBlob(g, .036 * sg, -.009, .012, .0125, .0052, m.brown, .004, lidY);
+        lidBlob(g, .036 * sg, -.009, .0058, .0062, .003, m.ink, .007, lidY);
+        blob(g, .032 * sg, .0005, .0026, .0022, .0016, m.shine, .0094);
+        const pts = [[.019, .0055], [.03, .0058], [.042, .0055], [.056, .0035]].map(([x, y]) => onHead(x * sg, y, .0058).p);
+        taper(g, pts, .0026, m.lid, true);
+      }
+      stroke(g, [[-.0045, -.047], [.0045, -.047]], .0013, m.mouth, -.0004);
       break;
     }
     case 'curious': { // 大顆鼓起的黑眼、雀斑
       for (const s of [-1, 1]) {
-        ao(g, .039 * s, -.009, .03);
         blob(g, .039 * s, -.006, .016, .019, .012, m.ink);
         for (const [fx, fy] of [[.06, -.026], [.067, -.032], [.058, -.036]]) blob(g, fx * s, fy, .0017, .0017, .0007, mats().berry);
       }
