@@ -15,6 +15,8 @@ const TABS: { id: Tab; en: string; zh: string }[] = [
   { id: 'face', en: 'Face', zh: '五官' },
 ];
 
+const withTimeout = (p: Promise<unknown>) => Promise.race([p, new Promise(r => setTimeout(r, 20000))]);
+
 /** 換裝：髮型、髮色、衣服、五官。預覽可以 360 度轉 */
 export default function DressSheet({ open, onClose, onSaved, initial }: { open: boolean; onClose: () => void; onSaved: () => void; initial?: Look }) {
   const host = useRef<HTMLDivElement>(null);
@@ -48,7 +50,7 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
     const fig = buildFigure(mat, null); fig.face.visible = false; scene.add(fig.g);
     fig.g.traverse(o => { if (o.name === 'core') o.visible = false; });
     figRef.current = fig;
-    setLoading(true); applyLook(fig, start).finally(() => setLoading(false));
+    setLoading(true); withTimeout(applyLook(fig, start)).finally(() => setLoading(false));
     const cam = new THREE.PerspectiveCamera(28, 1, .05, 10); cam.position.set(0, .4, 1.5); cam.lookAt(0, .37, 0);
     const resize = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; R.setSize(w, h, false); cam.aspect = w / h; cam.position.z = 1.5 / Math.min(1, cam.aspect / .72); cam.updateProjectionMatrix(); };
     const ro = new ResizeObserver(resize); ro.observe(el); resize();
@@ -95,7 +97,7 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
       setHairColor(f, patch.hairColor || def || '#3b2a22');
       return;
     }
-    setLoading(true); applyLook(f, next).finally(() => setLoading(false));
+    setLoading(true); withTimeout(applyLook(f, next)).finally(() => setLoading(false));
   };
 
   async function save() {

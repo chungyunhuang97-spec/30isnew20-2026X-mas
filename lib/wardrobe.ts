@@ -41,7 +41,7 @@ let loader: GLTFLoader | null = null;
 const gltfCache = new Map<string, Promise<THREE.Group>>();
 const skinCache = new Map<string, Promise<ArrayBuffer>>();
 function load(url: string) {
-  if (!loader) { loader = new GLTFLoader(); try { (MeshoptDecoder as any).useWorkers?.(2); } catch { } loader.setMeshoptDecoder(MeshoptDecoder); } // 解壓縮丟到背景執行緒，畫面才不會卡
+  if (!loader) { loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); }
   let p = gltfCache.get(url);
   if (!p) { p = loader.loadAsync(url).then(g => { g.scene.updateMatrixWorld(true); return g.scene; }); gltfCache.set(url, p); }
   return p;
