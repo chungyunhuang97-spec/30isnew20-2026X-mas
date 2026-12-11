@@ -1,24 +1,78 @@
 import * as THREE from 'three';
+import { bodyGeometry, headGeometry, SHOULDER, HIP } from './figureMesh';
 
-/** 小人：大頭、圓身、短手短腳，果凍質感。臉畫在頭的表面（球面 UV，2:1 貼圖，正面在 u=.25） */
-export const HEAD_R = .21;
-export const HEAD_Y = .5;
+/** 小人：像小孩比例的霧面果凍人（大頭、小耳朵、手自然垂下、圓腳掌），肚子裡有一顆暖金光芯。
+ *  臉畫在頭的表面（球面 UV，2:1 貼圖，正面在 u=.25） */
+export const HEAD_R = .125;
+export const HEAD_Y = .555;
 export const FACE_W = 1024, FACE_H = 512;
+/** 頭是略高的橢球：x、y、z 各自的比例（乘 HEAD_R） */
+const HEAD_S = new THREE.Vector3(1, .134 / .125, 1);
 
-export function figureMaterial() {
-  // 果凍：高透射、帶粉色的吸收、很亮的表面反光
-  return new THREE.MeshPhysicalMaterial({
-    color: '#ffffff', roughness: .1, metalness: 0,
-    transmission: 1, thickness: .3, ior: 1.34, dispersion: .4,
-    attenuationColor: new THREE.Color('#ffb3c0'), attenuationDistance: .55,
-    clearcoat: 1, clearcoatRoughness: .04, specularIntensity: 1,
-    emissive: new THREE.Color('#ffc2c8'), emissiveIntensity: .06,
+/** 光芯呼吸：0 到 1，Tree3D 每格呼叫 breatheFigure 更新 */
+export const glowU = { value: 1 };
+const GOLD = new THREE.Color('#F2C98A');
+/** 光芯位置（body 座標，肚子中央） */
+const CORE = new THREE.Vector3(0, .295, .01), NECK_Y = .45;
+
+/** hideArm > 0：穿了有袖子的衣服，把藏在衣服裡的手臂和腋下不畫（舉手時才不會從縫裡露出來），數字是袖子蓋到手臂的哪裡（0 肩、1 手腕） */
+/** lining：衣服蓋住的軀幹改畫成布料內裡色，生成衣服側邊有縫時看起來像內裡而不是透出果凍身體。lo 是內裡從多低開始（0 不用） */
+export function figureMaterial(hideArm = 0, hideLeg = 0, lining?: { color: string, lo: number }) {
+  // 霧面果凍：像磨砂樹脂，表面柔霧沒有硬高光，光在體內散開；離光芯越近越暖越亮
+  const m = new THREE.MeshPhysicalMaterial({
+    color: '#ecbf9c', roughness: .6, metalness: 0, envMapIntensity: .45,
+    transmission: .3, thickness: .8, ior: 1.4,
+    attenuationColor: new THREE.Color('#efc596'), attenuationDistance: .6,
+    clearcoat: .12, clearcoatRoughness: .5, specularIntensity: .35,
+    sheen: .25, sheenRoughness: .8, sheenColor: new THREE.Color('#ffe6cc'),
   });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uGold = { value: GOLD }; sh.uniforms.uGlow = glowU; sh.uniforms.uHideArm = { value: hideArm }; sh.uniforms.uHideLeg = { value: hideLeg };
+    sh.uniforms.uLining = { value: new THREE.Color(lining?.color || '#000') }; sh.uniforms.uLineLo = { value: lining?.lo || 0 };
+    sh.vertexShader = 'attribute float aCore;\nattribute float aHot;\nvarying float vCore;\nvarying float vHot;\nvarying vec3 vBP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCore = aCore; vHot = aHot; vBP = position;');
+    sh.fragmentShader = 'uniform float uHideArm;\nuniform float uHideLeg;\nvarying vec3 vBP;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (uHideArm > 0.0 && abs(vBP.x) > .056 && vBP.y > .2) {
+        float at = ((abs(vBP.x) - .064) * .084 + (vBP.y - .366) * -.144) / .027792;
+        float pd = ((abs(vBP.x) - .064) * -.144 - (vBP.y - .366) * .084) / .16671;
+        if (at < uHideArm && pd < .028) discard;
+      }
+      // 裙子、長大衣裡面的大腿不畫：踢腿時大腿才不會從裙子穿出來
+      if (uHideLeg > 0.0 && vBP.y > uHideLeg && vBP.y < .27 && abs(vBP.x) < .115) discard;`);
+    sh.fragmentShader = 'uniform vec3 uGold;\nuniform float uGlow;\nuniform vec3 uLining;\nuniform float uLineLo;\nvarying float vCore;\nvarying float vHot;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float nvF = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+      float edge = pow(1.0 - nvF, 2.4);
+      float br = .72 + .28 * uGlow;
+      float g = vCore * br;
+      float hot = vHot * br;
+      // 體內散射：整體透出一層淺奶油桃色
+      outgoingLight += vec3(1.0, .6, .36) * (pow(nvF, 1.3) * .14 + .2);
+      // 光芯附近把表面打光的藍綠壓掉，金色才不會被 ACES 沖成奶油白
+      outgoingLight *= mix(vec3(1.0), vec3(1.0, .8, .32), clamp(g * .9 + hot, 0.0, 1.0));
+      // 暖金光芯：大範圍淡淡的金，加上肚子正中央一小團亮黃
+      outgoingLight += vec3(1.0, .5, .14) * g * pow(nvF, 1.2) * .2;
+      outgoingLight += vec3(1.0, .2, 0.0) * hot * 2.6;
+      outgoingLight += vec3(1.0, .3, .02) * pow(g, 2.5) * pow(nvF, 1.5) * .7;
+      // 透光的輪廓：邊緣比較薄，光透出來變亮；越靠近光芯越金
+      float rim = pow(1.0 - nvF, 1.4);
+      outgoingLight += mix(vec3(1.0, .74, .54), vec3(1.0, .5, .1), clamp(g * 1.4, 0.0, 1.0)) * rim * (.85 + g * .8);
+      if (uLineLo > 0.0 && vBP.y > uLineLo && vBP.y < .405 && abs(vBP.x) < .125) outgoingLight = uLining * (.18 + .3 * nvF);
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'frost-gold';
+  return m;
 }
 
-/** 果凍裡面霧霧的芯，讓它看起來有厚度、會透光 */
+/** 舊的芯（現在藏起來，光芯改由材質畫，保留給畫臉頁辨認用） */
 export function coreMaterial() {
-  return new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: new THREE.Color('#fff0ec'), emissiveIntensity: .3, roughness: .8, transparent: false });
+  return new THREE.MeshStandardMaterial({ color: '#000000', emissive: GOLD.clone(), emissiveIntensity: .9, roughness: 1 });
+}
+
+let coreMatRef: THREE.MeshStandardMaterial | null = null;
+/** 光芯慢慢呼吸（約 4 秒一次） */
+export function breatheFigure(t: number) {
+  const k = .5 + .5 * Math.sin(t * 1.55);
+  glowU.value = k;
+  if (coreMatRef) coreMatRef.emissiveIntensity = .7 + k * .5;
 }
 
 /** 臉的筆畫層：比頭大一點點的球，透明底，筆畫有亮面 */
@@ -27,42 +81,67 @@ export function faceMaterial(map: THREE.Texture | null) {
 }
 
 export type FigureParts = {
-  g: THREE.Group; root: THREE.Group; body: THREE.Group; head: THREE.Mesh; face: THREE.Mesh;
-  armL: THREE.Group; armR: THREE.Group; legL: THREE.Group; legR: THREE.Group;
+  g: THREE.Group; root: THREE.Group; body: THREE.Group; head: THREE.Mesh; face: THREE.Mesh; skin: THREE.SkinnedMesh;
+  armL: THREE.Object3D; armR: THREE.Object3D; legL: THREE.Object3D; legR: THREE.Object3D;
 };
 
-let shared: { head: THREE.SphereGeometry; face: THREE.SphereGeometry; torso: THREE.SphereGeometry; limb: THREE.CapsuleGeometry; leg: THREE.CapsuleGeometry } | null = null;
-function geos() {
-  if (!shared) shared = {
-    head: new THREE.SphereGeometry(HEAD_R, 48, 32),
-    face: new THREE.SphereGeometry(HEAD_R * 1.006, 48, 32),
-    torso: new THREE.SphereGeometry(1, 32, 24),
-    limb: new THREE.CapsuleGeometry(.04, .06, 6, 12),
-    leg: new THREE.CapsuleGeometry(.047, .05, 6, 12),
-  };
+function faceGeo(r: number) { const g = new THREE.SphereGeometry(r, 56, 40); g.scale(HEAD_S.x, HEAD_S.y, HEAD_S.z); return g; }
+
+type Geos = { body: THREE.BufferGeometry; head: THREE.BufferGeometry; face: THREE.BufferGeometry; core: THREE.BufferGeometry };
+let shared: Geos | null = null;
+function geos(): Geos {
+  if (!shared) shared = { body: bodyGeometry(), head: headGeometry(), face: faceGeo(HEAD_R * 1.006), core: new THREE.SphereGeometry(1, 16, 12) };
   return shared;
 }
 
+/** 把每個頂點離光芯多近烤進 aCore（站姿下算一次，之後所有小人共用） */
+function bakeCore(body: THREE.Object3D) {
+  body.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
+  body.traverse(o => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || mesh.userData.noCore) return;
+    const geo = mesh.geometry; if (geo.getAttribute('aCore')) return;
+    m.multiplyMatrices(inv, mesh.matrixWorld);
+    const p = geo.attributes.position, a = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m);
+      const d = Math.hypot(v.x - CORE.x, (v.y - CORE.y) * .9, (v.z - CORE.z) * 1.1);
+      const dn = Math.hypot(v.x * .8, (v.y - NECK_Y) * 1.3, (v.z - .045) * .9); // 下巴一帶也透一點光
+      a[i] = Math.min(1, Math.max(Math.exp(-(d - .06) / .045), .95 * Math.exp(-Math.max(0, dn - .05) / .045)));
+    }
+    geo.setAttribute('aCore', new THREE.BufferAttribute(a, 1));
+    // 肚子正中央一小團最亮的光（前後都看得到）
+    const hot = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); const r2 = v.x * v.x + ((v.y - CORE.y) * .9) ** 2; hot[i] = mesh.userData.isBody ? Math.exp(-r2 / (2 * .03 * .03)) : 0; }
+    geo.setAttribute('aHot', new THREE.BufferAttribute(hot, 1));
+  });
+}
+
 let coreMat: THREE.Material | null = null;
+/** 手臂站姿的角度（Tree3D 待機時也轉到這個角度） */
+export const ARM_REST = .2;
 export function buildFigure(mat: THREE.Material, faceTex: THREE.Texture | null): FigureParts {
   const G = geos();
-  if (!coreMat) coreMat = coreMaterial();
+  if (!coreMat) coreMat = coreMatRef = coreMaterial() as THREE.MeshStandardMaterial;
   const g = new THREE.Group();          // 位置、朝向
   const root = new THREE.Group(); g.add(root); // 擠壓伸展、搖晃
   const body = new THREE.Group(); root.add(body);
-  const torso = new THREE.Mesh(G.torso, mat); torso.scale.set(.118, .125, .102); torso.position.y = .215; body.add(torso);
-  const tc = new THREE.Mesh(G.torso, coreMat); tc.scale.set(.05, .055, .044); tc.position.y = .215; tc.name = 'core'; body.add(tc);
-  const mkLimb = (x: number, y: number, geo: THREE.BufferGeometry, off: number) => {
-    const pivot = new THREE.Group(); pivot.position.set(x, y, 0);
-    const m = new THREE.Mesh(geo, mat); m.position.y = -off; pivot.add(m); body.add(pivot); return pivot;
-  };
-  const legL = mkLimb(-.055, .12, G.leg, .05), legR = mkLimb(.055, .12, G.leg, .05);
-  const armL = mkLimb(-.098, .275, G.limb, .055), armR = mkLimb(.098, .275, G.limb, .055);
-  armL.rotation.z = -.95; armR.rotation.z = .95;
+  // 身體：一整塊網格，手腳靠骨頭轉
+  const rootBone = new THREE.Bone(); body.add(rootBone);
+  const bone = (x: number, y: number, z: number) => { const b = new THREE.Bone(); b.position.set(x, y, z); rootBone.add(b); return b; };
+  const armL = bone(-SHOULDER[0], SHOULDER[1], SHOULDER[2]), armR = bone(SHOULDER[0], SHOULDER[1], SHOULDER[2]);
+  const legL = bone(-HIP[0], HIP[1], HIP[2]), legR = bone(HIP[0], HIP[1], HIP[2]);
+  armL.rotation.z = -ARM_REST; armR.rotation.z = ARM_REST;
+  const skin = new THREE.SkinnedMesh(G.body, mat); skin.userData.isBody = true; body.add(skin);
+  body.updateMatrixWorld(true);
+  skin.bind(new THREE.Skeleton([rootBone, armL, armR, legL, legR]));
+  const tc = new THREE.Mesh(G.core, coreMat); tc.position.copy(CORE); tc.scale.setScalar(.04); tc.name = 'core'; tc.visible = false; tc.userData.noCore = true; body.add(tc);
   const head = new THREE.Mesh(G.head, mat); head.position.y = HEAD_Y; body.add(head);
-  const hc = new THREE.Mesh(G.torso, coreMat); hc.scale.setScalar(HEAD_R * .3); hc.name = 'core'; head.add(hc);
-  const face = new THREE.Mesh(G.face, faceMaterial(faceTex)); head.add(face);
-  return { g, root, body, head, face, armL, armR, legL, legR };
+  const hc = new THREE.Mesh(G.core, coreMat); hc.scale.setScalar(HEAD_R * .3); hc.name = 'core'; hc.visible = false; hc.userData.noCore = true; head.add(hc);
+  const face = new THREE.Mesh(G.face, faceMaterial(faceTex)); face.userData.noCore = true; head.add(face);
+  bakeCore(body);
+  return { g, root, body, head, face, skin, armL, armR, legL, legR };
 }
 
 /** 把存下來的臉（data URL）做成球面貼圖。舊版正方形的臉會被放到正面 */
@@ -185,9 +264,12 @@ function hollyLeaf() {
   g.computeVertexNormals(); return g;
 }
 
+/** 配件原本是照舊的大頭（半徑 .21）做的，掛上去時再縮放到現在的頭與脖子 */
+const ACC_R = .21;
+
 /** 回傳要掛在 head（頭中心為原點）或 body 上的配件。名字是 sway 的子群組會跟著動作晃 */
 export function buildAccessory(kind: string): { head?: THREE.Group; body?: THREE.Group } {
-  const M = mats(), R = HEAD_R;
+  const M = mats(), R = ACC_R;
   const add = (g: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
   const sway = (parent: THREE.Object3D, x: number, y: number, z: number, amp = 1) => { const p = new THREE.Group(); p.name = 'sway'; p.position.set(x, y, z); p.userData.amp = amp; p.userData.base = p.rotation.clone(); parent.add(p); return p; };
   if (kind === 'hat') {
@@ -289,6 +371,6 @@ export function swayAccessory(parts: FigureParts, t: number, energy: number, til
 export function setAccessory(parts: FigureParts, kind: string) {
   for (const o of [parts.head, parts.body]) { const old = o.getObjectByName('acc'); if (old) o.remove(old); }
   const a = buildAccessory(kind);
-  if (a.head) { a.head.name = 'acc'; parts.head.add(a.head); }
-  if (a.body) { a.body.name = 'acc'; parts.body.add(a.body); }
+  if (a.head) { a.head.name = 'acc'; const k = HEAD_R / ACC_R; a.head.scale.multiplyScalar(k); a.head.position.y -= .035; parts.head.add(a.head); }
+  if (a.body) { a.body.name = 'acc'; a.body.scale.multiplyScalar(.6); a.body.position.y += .236; parts.body.add(a.body); }
 }

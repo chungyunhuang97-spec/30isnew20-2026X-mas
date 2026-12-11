@@ -4,16 +4,20 @@ import { me } from '@/lib/state';
 import { ping } from '@/lib/live';
 export const runtime = 'nodejs';
 
-/** 存自己畫的臉 */
+const HAIR = ['300', '301', '302', '303', '304', '305', '306', '308'];
+const OUTFIT = ['307', '309', '310', '311', '312', '313', '314', '315'];
+const FACE = ['bean', 'round', 'lash', 'berry', 'smile', 'curious'];
+const pick = (v: unknown, list: string[]) => typeof v === 'string' && list.includes(v) ? v : null;
+
+/** 存自己的造型：髮型、髮色、衣服、五官 */
 export async function PUT(req: Request) {
   const p = await me();
   if (!p) return bad('未登入', 401);
-  const { face, acc } = await body<{ face?: string; acc?: string }>(req);
-  const ACC = ['', 'hat', 'antler', 'scarf', 'bell', 'holly'];
-  if (!face || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(face)) return bad('圖片格式不對');
-  if (face.length > 300_000) return bad('圖片太大');
+  const b = await body<{ hair?: string; hairColor?: string; outfit?: string; face?: string }>(req);
+  const hair_color = typeof b.hairColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(b.hairColor) ? b.hairColor.toLowerCase() : null;
   await rest('xmas_avatars?on_conflict=participant_id', {
-    method: 'POST', body: { participant_id: p.id, face, acc: ACC.includes(acc || '') ? (acc || null) : null, updated_at: new Date().toISOString() }, prefer: 'resolution=merge-duplicates',
+    method: 'POST', prefer: 'resolution=merge-duplicates',
+    body: { participant_id: p.id, face: '', acc: null, hair: pick(b.hair, HAIR), hair_color, outfit: pick(b.outfit, OUTFIT), face_style: pick(b.face, FACE), updated_at: new Date().toISOString() },
   });
   await ping();
   return ok();

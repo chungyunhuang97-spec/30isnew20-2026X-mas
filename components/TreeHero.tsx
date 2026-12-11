@@ -1,7 +1,7 @@
 'use client';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import FaceSheet from './FaceSheet';
+import DressSheet from './DressSheet';
 import Sheet from './Sheet';
 import type { Avatar } from './Tree3D';
 
@@ -83,7 +83,7 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
   }, [full]);
   const mask = t.days.map((d, i) => d && i + 1 !== hold);
   const litNow = mask.filter(Boolean).length;
-  const myAv = meId ? av?.find(a => a.id === meId) : undefined, myFace = myAv?.face;
+  const myAv = meId ? av?.find(a => a.id === meId) : undefined;
   return (<>
     <div style={{ position: full ? 'sticky' : 'relative', top: 0, zIndex: 0, ...style, ...(celebrate ? { animation: 'heroIn .9s ease both' } : null) }}>
       <div ref={inner} style={{ position: 'absolute', inset: 0, }}>
@@ -94,7 +94,7 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
       </div>
       <div ref={chrome}>
         {meId && av && (
-          <button onClick={() => setFace(true)} className="cap glassbtn" style={{ all: 'unset', position: 'absolute', right: 'max(16px, calc((100% - 480px) / 2 + 16px))', top: 4, cursor: 'pointer', fontSize: 10, letterSpacing: '.2em', textTransform: 'uppercase', color: mine ? 'var(--t1)' : 'var(--candle)', zIndex: 2, padding: '9px 14px', borderRadius: 99, background: 'linear-gradient(180deg,rgba(251,239,223,.16),rgba(251,239,223,.05))', border: '1px solid rgba(251,239,223,.22)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.18), 0 6px 18px rgba(0,0,0,.25)', backdropFilter: 'blur(14px) saturate(1.4)', WebkitBackdropFilter: 'blur(14px) saturate(1.4)' }}>{mine ? 'Edit face' : 'Draw your face'}</button>
+          <button onClick={() => setFace(true)} className="cap glassbtn" style={{ all: 'unset', position: 'absolute', right: 'max(16px, calc((100% - 480px) / 2 + 16px))', top: 4, cursor: 'pointer', fontSize: 10, letterSpacing: '.2em', textTransform: 'uppercase', color: mine ? 'var(--t1)' : 'var(--candle)', zIndex: 2, padding: '9px 14px', borderRadius: 99, background: 'linear-gradient(180deg,rgba(251,239,223,.16),rgba(251,239,223,.05))', border: '1px solid rgba(251,239,223,.22)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.18), 0 6px 18px rgba(0,0,0,.25)', backdropFilter: 'blur(14px) saturate(1.4)', WebkitBackdropFilter: 'blur(14px) saturate(1.4)' }}>{mine ? 'Dress up' : 'Make your little you'}</button>
         )}
         {showTicks && (
           <div className="wrap" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, pointerEvents: 'none' }}>
@@ -112,6 +112,6 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
       <p className="muted" style={{ fontSize: 13, margin: '6px 0 0' }}>{litHint}</p>
       <button className="btn solid" style={{ marginTop: 22 }} onClick={closeDone}>好</button>
     </Sheet>
-    {meId && <FaceSheet open={face} initial={myFace} initialAcc={myAv?.acc || ''} onClose={() => setFace(false)} onSaved={async () => { setFace(false); setDrop(null); await loadAv(); setDrop(meId); }} />}
+    {meId && <DressSheet open={face} initial={myAv ? { hair: myAv.hair ?? null, hairColor: myAv.hairColor ?? null, outfit: myAv.outfit ?? null, face: (myAv.face || 'bean') as 'bean' } : undefined} onClose={() => setFace(false)} onSaved={async () => { setFace(false); setDrop(null); await loadAv(); setDrop(meId); }} />}
   </>);
 }

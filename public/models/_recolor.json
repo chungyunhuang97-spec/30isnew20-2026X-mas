@@ -1,0 +1,74 @@
+[
+  {
+    "name": "hair_300",
+    "mainRefLuma": 0.0695,
+    "mainDefault": "#141111",
+    "accentRefLuma": null,
+    "accentDefault": null,
+    "note": "baseColor alpha: 255 = main hair (tint slot 1), 128 = accent (tint slot 2), 0 = unused atlas space. alphaMode stays OPAQUE.",
+    "accentTexels": 0
+  },
+  {
+    "name": "hair_301",
+    "mainRefLuma": 0.3777,
+    "mainDefault": "#8d5739",
+    "accentRefLuma": null,
+    "accentDefault": null,
+    "note": "baseColor alpha: 255 = main hair (tint slot 1), 128 = accent (tint slot 2), 0 = unused atlas space. alphaMode stays OPAQUE.",
+    "accentTexels": 0
+  },
+  {
+    "name": "hair_302",
+    "mainRefLuma": 0.1936,
+    "mainDefault": "#462d20",
+    "accentRefLuma": null,
+    "accentDefault": null,
+    "note": "baseColor alpha: 255 = main hair (tint slot 1), 128 = accent (tint slot 2), 0 = unused atlas space. alphaMode stays OPAQUE.",
+    "accentTexels": 0
+  },
+  {
+    "name": "hair_303",
+    "mainRefLuma": 0.1218,
+    "mainDefault": "#241e1b",
+    "accentRefLuma": null,
+    "accentDefault": null,
+    "note": "baseColor alpha: 255 = main hair (tint slot 1), 128 = accent (tint slot 2), 0 = unused atlas space. alphaMode stays OPAQUE.",
+    "accentTexels": 0
+  },
+  {
+    "name": "hair_304",
+    "mainRefLuma": 0.2898,
+    "mainDefault": "#744126",
+    "accentRefLuma": 0.8079,
+    "accentDefault": "#e3cbae",
+    "note": "baseColor alpha: 255 = main hair (tint slot 1), 128 = accent (tint slot 2), 0 = unused atlas space. alphaMode stays OPAQUE.",
+    "accentTexels": 29476
+  },
+  {
+    "name": "hair_305",
+    "mainRefLuma": 0.194,
+    "mainDefault": "#3b2f2b",
+    "accentRefLuma": 0.6256,
+    "accentDefault": "#de8d9e",
+    "note": "baseColor alpha: 255 = main hair (tint slot 1), 128 = accent (tint slot 2), 0 = unused atlas space. alphaMode stays OPAQUE.",
+    "accentTexels": 199581
+  },
+  {
+    "name": "hair_306",
+    "mainRefLuma": 0.7681,
+    "mainDefault": "#d8c29b",
+    "accentRefLuma": null,
+    "accentDefault": null,
+    "note": "baseColor alpha: 255 = main hair (tint slot 1), 128 = accent (tint slot 2), 0 = unused atlas space. alphaMode stays OPAQUE.",
+    "accentTexels": 0
+  },
+  {
+    "name": "hair_308",
+    "mainRefLuma": 0.8214,
+    "mainDefault": "#f2d085",
+    "accentRefLuma": null,
+    "accentDefault": null,
+    "note": "baseColor alpha: 255 = main hair (tint slot 1), 128 = accent (tint slot 2), 0 = unused atlas space. alphaMode stays OPAQUE.",
+    "accentTexels": 0
+  }
+]
