@@ -94,7 +94,7 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
       </div>
       <div ref={chrome}>
         {meId && av && (
-          <button onClick={() => setFace(true)} className="cap glassbtn" style={{ all: 'unset', position: 'absolute', right: 'max(16px, calc((100% - 480px) / 2 + 16px))', top: 4, cursor: 'pointer', fontSize: 10, letterSpacing: '.2em', textTransform: 'uppercase', color: mine ? 'var(--t1)' : 'var(--candle)', zIndex: 2, padding: '9px 14px', borderRadius: 99, background: 'linear-gradient(180deg,rgba(251,239,223,.16),rgba(251,239,223,.05))', border: '1px solid rgba(251,239,223,.22)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.18), 0 6px 18px rgba(0,0,0,.25)', backdropFilter: 'blur(14px) saturate(1.4)', WebkitBackdropFilter: 'blur(14px) saturate(1.4)' }}>{mine ? 'Dress up' : 'Make your little you'}</button>
+          <button onClick={() => setFace(true)} className="cap glassbtn" style={{ all: 'unset', position: 'absolute', right: 'max(20px, calc((100% - 480px) / 2 + 20px))', top: 146, cursor: 'pointer', fontSize: 10, letterSpacing: '.2em', textTransform: 'uppercase', color: mine ? 'var(--t1)' : 'var(--candle)', zIndex: 2, padding: '9px 14px', borderRadius: 99, background: 'linear-gradient(180deg,rgba(251,239,223,.16),rgba(251,239,223,.05))', border: '1px solid rgba(251,239,223,.22)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.18), 0 6px 18px rgba(0,0,0,.25)', backdropFilter: 'blur(14px) saturate(1.4)', WebkitBackdropFilter: 'blur(14px) saturate(1.4)' }}>{mine ? 'Dress up' : 'Make your little you'}</button>
         )}
         {showTicks && (
           <div className="wrap" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, pointerEvents: 'none' }}>

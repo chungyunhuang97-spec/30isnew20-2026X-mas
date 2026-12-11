@@ -45,27 +45,27 @@ function cardFaces(name: string, fee: number) {
     x.lineWidth = 1.2; x.strokeRect(46, 46, S - 92, Hh - 92);
   };
   const cap = (x: CanvasRenderingContext2D, t: string, y: number, style: string | CanvasGradient, size = 24) => {
-    x.fillStyle = style; x.font = `600 ${size}px "Inter Tight", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = style; x.font = `600 ${size}px "Raleway", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
     (x as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${size * .34}px`; x.fillText(t.toUpperCase(), S / 2 + size * .17, y);
     (x as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px';
   };
   const mark = (x: CanvasRenderingContext2D, y: number, ink: string, accent: string | CanvasGradient) => {
     x.textBaseline = 'alphabetic'; x.textAlign = 'left';
     const a = '30 ', b = 'is the', c = ' NEW 20';
-    x.font = '700 92px "Inter Tight", sans-serif'; const wa = x.measureText(a).width, wc = x.measureText(c).width;
-    x.font = 'italic 96px "Instrument Serif", serif'; const wb = x.measureText(b).width;
+    x.font = '700 92px "Syne", sans-serif'; const wa = x.measureText(a).width, wc = x.measureText(c).width;
+    x.font = '400 96px "Raleway", sans-serif'; const wb = x.measureText(b).width;
     let px = S / 2 - (wa + wb + wc) / 2;
-    x.font = '700 92px "Inter Tight", sans-serif'; x.fillStyle = ink; x.fillText(a, px, y); px += wa;
-    x.font = 'italic 96px "Instrument Serif", serif'; x.fillStyle = accent; x.fillText(b, px, y); px += wb;
-    x.font = '700 92px "Inter Tight", sans-serif'; x.fillStyle = ink; x.fillText(c, px, y);
+    x.font = '700 92px "Syne", sans-serif'; x.fillStyle = ink; x.fillText(a, px, y); px += wa;
+    x.font = '400 96px "Raleway", sans-serif'; x.fillStyle = accent; x.fillText(b, px, y); px += wb;
+    x.font = '700 92px "Syne", sans-serif'; x.fillStyle = ink; x.fillText(c, px, y);
   };
   const amount = (x: CanvasRenderingContext2D, ink: string | CanvasGradient, unit: string) => {
     const t = fee.toLocaleString('en-US');
     x.textBaseline = 'alphabetic'; x.textAlign = 'left';
-    x.font = 'italic 300px "Instrument Serif", serif'; const wn = x.measureText(t).width;
+    x.font = '400 300px "Raleway", sans-serif'; const wn = x.measureText(t).width;
     x.font = '300 46px "Noto Sans TC", sans-serif'; const wu = x.measureText('萬').width;
     const px = S / 2 - (wn + 18 + wu) / 2, y = Hh * .76;
-    x.font = 'italic 300px "Instrument Serif", serif'; x.fillStyle = ink; x.fillText(t, px, y);
+    x.font = '400 300px "Raleway", sans-serif'; x.fillStyle = ink; x.fillText(t, px, y);
     x.font = '300 46px "Noto Sans TC", sans-serif'; x.fillStyle = unit; x.fillText('萬', px + wn + 18, y);
   };
   const nameLine = (x: CanvasRenderingContext2D, style: string) => {
@@ -100,24 +100,24 @@ function propFaces(prop: Prop) {
   };
   const frame = (x: CanvasRenderingContext2D, st: string | CanvasGradient) => { x.strokeStyle = st; x.lineWidth = 3; x.strokeRect(30, 30, S - 60, Hh - 60); x.lineWidth = 1.2; x.strokeRect(42, 42, S - 84, Hh - 84); };
   const cap = (x: Ctx2, t: string, cx: number, y: number, st: string | CanvasGradient, size = 24, align: CanvasTextAlign = 'center') => {
-    x.fillStyle = st; x.font = `600 ${size}px "Inter Tight", sans-serif`; x.textAlign = align; x.textBaseline = 'middle'; x.letterSpacing = `${size * .34}px`;
+    x.fillStyle = st; x.font = `600 ${size}px "Raleway", sans-serif`; x.textAlign = align; x.textBaseline = 'middle'; x.letterSpacing = `${size * .34}px`;
     x.fillText(t.toUpperCase(), cx + (align === 'center' ? size * .17 : 0), y); x.letterSpacing = '0px';
   };
   const T = PROP_TXT[prop];
   // 背面：漆黑酒紅＋燙金，提示翻開
   const [bc, bx] = mk(); lacquer(bx); frame(bx, goldG(bx));
   cap(bx, 'Prop card', S / 2, Hh * .2, goldG(bx));
-  bx.font = 'italic 150px "Instrument Serif", serif'; bx.textAlign = 'center'; bx.textBaseline = 'alphabetic'; bx.fillStyle = goldG(bx); bx.fillText('One more', S / 2, Hh * .58);
+  bx.font = '400 150px "Raleway", sans-serif'; bx.textAlign = 'center'; bx.textBaseline = 'alphabetic'; bx.fillStyle = goldG(bx); bx.fillText('One more', S / 2, Hh * .58);
   bx.font = '400 40px "Noto Sans TC", sans-serif'; bx.fillStyle = '#f3e3cc'; bx.letterSpacing = '8px'; bx.fillText('你還有一張道具卡', S / 2 + 4, Hh * .72); bx.letterSpacing = '0px';
   cap(bx, 'Tap to open', S / 2, Hh * .85, goldG(bx), 20);
   const [bm, bmx] = mk(); bmx.fillStyle = '#000'; bmx.fillRect(0, 0, S, Hh); frame(bmx, '#fff'); cap(bmx, 'Prop card', S / 2, Hh * .2, '#fff');
-  bmx.font = 'italic 150px "Instrument Serif", serif'; bmx.textAlign = 'center'; bmx.textBaseline = 'alphabetic'; bmx.fillStyle = '#fff'; bmx.fillText('One more', S / 2, Hh * .58); cap(bmx, 'Tap to open', S / 2, Hh * .85, '#fff', 20);
+  bmx.font = '400 150px "Raleway", sans-serif'; bmx.textAlign = 'center'; bmx.textBaseline = 'alphabetic'; bmx.fillStyle = '#fff'; bmx.fillText('One more', S / 2, Hh * .58); cap(bmx, 'Tap to open', S / 2, Hh * .85, '#fff', 20);
   // 正面：規則
   const [fc, fx] = mk(); lacquer(fx); frame(fx, goldG(fx));
   const L = 84;
   fx.textBaseline = 'alphabetic'; fx.textAlign = 'left';
-  fx.font = '700 84px "Inter Tight", sans-serif'; fx.fillStyle = '#fbefdf'; fx.fillText(T.en, L, 150); const we = fx.measureText(T.en).width;
-  fx.font = 'italic 90px "Instrument Serif", serif'; fx.fillStyle = goldG(fx); fx.fillText(' card', L + we, 150);
+  fx.font = '700 84px "Raleway", sans-serif'; fx.fillStyle = '#fbefdf'; fx.fillText(T.en, L, 150); const we = fx.measureText(T.en).width;
+  fx.font = '400 90px "Raleway", sans-serif'; fx.fillStyle = goldG(fx); fx.fillText(' card', L + we, 150);
   cap(fx, T.zh, S - L, 118, goldG(fx), 26, 'right');
   fx.fillStyle = 'rgba(242,201,138,.35)'; fx.fillRect(L, 186, S - L * 2, 1.5);
   fx.textAlign = 'left'; fx.textBaseline = 'alphabetic'; fx.font = '300 38px "Noto Sans TC", sans-serif'; fx.fillStyle = '#f3e3cc'; fx.letterSpacing = '2px';
@@ -131,7 +131,7 @@ function propFaces(prop: Prop) {
   fx.letterSpacing = '0px';
   cap(fx, 'Tap to put it away', S / 2, Hh - 70, 'rgba(242,201,138,.7)', 18);
   const [fm, fmx] = mk(); fmx.fillStyle = '#000'; fmx.fillRect(0, 0, S, Hh); frame(fmx, '#fff');
-  fmx.textBaseline = 'alphabetic'; fmx.textAlign = 'left'; fmx.font = 'italic 90px "Instrument Serif", serif'; fmx.fillStyle = '#fff'; fmx.fillText(' card', L + we, 150); cap(fmx, T.zh, S - L, 118, '#fff', 26, 'right');
+  fmx.textBaseline = 'alphabetic'; fmx.textAlign = 'left'; fmx.font = '400 90px "Raleway", sans-serif'; fmx.fillStyle = '#fff'; fmx.fillText(' card', L + we, 150); cap(fmx, T.zh, S - L, 118, '#fff', 26, 'right');
   const tex = (c: HTMLCanvasElement, srgb = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   return { back: tex(bc), backM: tex(bm, false), front: tex(fc), frontM: tex(fm, false) };
 }
@@ -140,12 +140,12 @@ function textPlane(text: string, w: number, h: number) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w); const x = c.getContext('2d')!;
   x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
   x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.font = '600 34px "Inter Tight", sans-serif'; (x as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '12px';
+  x.font = '600 34px "Raleway", sans-serif'; (x as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '12px';
   const lw = x.measureText('FOR ').width;
   x.font = 'italic 92px "Instrument Serif", "Noto Sans TC", serif'; (x as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px';
   const nw = x.measureText(text).width;
   let px = c.width / 2 - (lw + nw) / 2;
-  x.textAlign = 'left'; x.font = '600 34px "Inter Tight", sans-serif'; (x as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '12px'; x.fillText('FOR', px, c.height / 2 + 6); px += lw;
+  x.textAlign = 'left'; x.font = '600 34px "Raleway", sans-serif'; (x as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '12px'; x.fillText('FOR', px, c.height / 2 + 6); px += lw;
   x.font = 'italic 92px "Instrument Serif", "Noto Sans TC", serif'; (x as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px'; x.fillText(text, px, c.height / 2);
   const t = new THREE.CanvasTexture(c); return t;
 }
@@ -252,7 +252,7 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal, prop = null, 
     const rg = sx.createRadialGradient(128, 128, 90, 128, 128, 128); rg.addColorStop(0, '#000'); rg.addColorStop(.7, '#000'); rg.addColorStop(.85, '#fff'); rg.addColorStop(1, '#666');
     sx.fillStyle = rg; sx.beginPath(); sx.arc(128, 128, 128, 0, 7); sx.fill();
     sx.strokeStyle = '#fff'; sx.lineWidth = 3; sx.beginPath(); sx.arc(128, 128, 100, 0, 7); sx.stroke();
-    sx.fillStyle = '#fff'; sx.font = 'italic 120px "Instrument Serif", serif'; sx.textAlign = 'center'; sx.textBaseline = 'middle'; sx.fillText('30', 124, 136);
+    sx.fillStyle = '#fff'; sx.font = '400 120px "Raleway", sans-serif'; sx.textAlign = 'center'; sx.textBaseline = 'middle'; sx.fillText('30', 124, 136);
     const sealBump = new THREE.CanvasTexture(sealC);
     const sealM = new THREE.MeshPhysicalMaterial({ color: '#d4a862', metalness: 1, roughness: .3, bumpMap: sealBump, bumpScale: 3, clearcoat: .3 });
     const SR = .3;

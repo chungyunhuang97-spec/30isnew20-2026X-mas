@@ -38,12 +38,18 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
     <main className="home-fixed">
       {/* 這頁整頁固定：只轉樹，不上下捲 */}
       <style>{`html,body{overflow:hidden;overscroll-behavior:none;height:100%}.page{padding-bottom:0!important}.home-fixed{position:fixed;inset:0;overflow:hidden;touch-action:none}`}</style>
-      <div className="wrap row" style={{ position: 'relative', zIndex: 3, paddingTop: 22, alignItems: 'center' }}>
-        <span className="cap">Day {dayNo}{t.simulated ? ' · 模擬' : ''}{p.kind === 'guest' ? ` · ${p.name}` : ''}</span>
-        <LogoutLink />
+      <div style={{ position: 'relative', zIndex: 3, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, background: 'linear-gradient(180deg,#000 0%,rgba(0,0,0,.55) 55%,rgba(0,0,0,0) 100%)', paddingBottom: 6 }}>
+        <div style={{ width: '100%', maxWidth: 480, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', padding: '16px 16px 8px', gap: 12 }}>
+          {(t.simulated || p.kind === 'guest') && <span style={{ marginRight: 'auto', fontSize: 12, color: '#808080', letterSpacing: '.6px' }}>{t.simulated ? `模擬 ${dayNo} 日` : ''}{p.kind === 'guest' ? `${t.simulated ? ' · ' : ''}${p.name}` : ''}</span>}
+          <LogoutLink />
+        </div>
+        <div style={{ width: '100%', maxWidth: 480, padding: '0 17px', display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--en)', fontWeight: 500, fontSize: 10, lineHeight: '18.5px', letterSpacing: '3.2px', textTransform: 'uppercase', color: 'rgba(251,239,223,.88)', whiteSpace: 'nowrap' }}>
+          <span>{tree.days.filter(Boolean).length} / {tree.total} days lit{tree.star ? ' · Star on' : ''}</span>
+          <span>{t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'}</span>
+        </div>
       </div>
-      <TreeHero litHint={litHint} redo={sp.redo === '1'} giftFor={sp.gift === '1' && p.kind === 'player' ? p.id : null} tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0} showTicks right={t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'}
-        style={{ position: 'absolute', left: 0, right: 0, top: 52, bottom: `calc${bar}` }} />
+      <TreeHero litHint={litHint} redo={sp.redo === '1'} giftFor={sp.gift === '1' && p.kind === 'player' ? p.id : null} tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0}
+        style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: `calc${bar}` }} />
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: `calc${bar.replace('(', '(34px + ')}`, zIndex: 3, display: 'flex', justifyContent: 'center', gap: 8, padding: '0 16px', pointerEvents: 'none' }}>
         {isLive && <Link href="/live" className="pill hot">Live now · 回到現場</Link>}
         {p.kind === 'player' && !isLive && <Link href="/chorus" className={`pill ${t.canRecord && !done.has(t.line!) ? 'hot' : ''}`}>{status}</Link>}

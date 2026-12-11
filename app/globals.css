@@ -3,8 +3,9 @@
   --t1:rgba(251,239,223,.92);--t2:rgba(251,239,223,.62);--t3:rgba(251,239,223,.38);--hair:rgba(251,239,223,.14);
   --grad:linear-gradient(180deg,#0B0708 0%,#140809 45%,#2a0b13 78%,#3B0E1B 100%);
   --zh:'Noto Sans TC',system-ui,-apple-system,'PingFang TC','Heiti TC',sans-serif;
-  --en:'Inter Tight','Noto Sans TC',system-ui,sans-serif;
-  --it:'Instrument Serif',Georgia,serif;
+  --en:'Raleway','Noto Sans TC',system-ui,sans-serif;
+  --it:'Raleway','Noto Sans TC',system-ui,sans-serif;
+  --syne:'Syne','Raleway',system-ui,sans-serif;
   --safe-b:env(safe-area-inset-bottom,0px);
 }
 *{box-sizing:border-box}
@@ -17,9 +18,9 @@ input,textarea,select{font:inherit;color:var(--t1)}
 ::selection{background:var(--brick);color:var(--cream)}
 
 .cap{font-family:var(--en);font-weight:500;font-size:10px;letter-spacing:.32em;text-transform:uppercase;color:var(--t3)}
-.disp{font-family:var(--en);font-weight:700;letter-spacing:-.035em;line-height:.95}
+.disp{font-family:var(--syne);font-weight:700;letter-spacing:-.035em;line-height:.95}
 .thin{font-family:var(--en);font-weight:200;letter-spacing:-.04em;line-height:.9}
-.it{font-family:var(--it);font-style:italic;font-weight:400;letter-spacing:-.01em;line-height:1;font-size:1.08em}
+.it{font-family:var(--it);font-style:normal;font-weight:400;letter-spacing:-.01em;line-height:1;font-size:1em}
 .brick{color:var(--brick)}
 .candle{color:var(--candle)}
 .muted{color:var(--t2)}

@@ -9,19 +9,24 @@ export default async function Landing() {
   if (await me()) redirect('/home');
   const tree = await treeState(await getSettings());
   return (
-    <main style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column' }}>
-      <div className="wrap row" style={{ paddingTop: 22 }}>
-        <span className="cap">2026 Xmas Premiere</span>
-      </div>
-      <TreeHero tree={tree} style={{ flex: 1, minHeight: 340 }} />
-      <div className="wrap" style={{ paddingBottom: 'calc(28px + var(--safe-b))' }}>
-        <h1 className="disp" style={{ fontSize: 'clamp(40px,12vw,56px)', margin: 0, whiteSpace: 'nowrap' }}>
-          30 is the <span className="it neon">New 20</span>
+    <main style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: '#0b0708' }}>
+      <header style={{ height: 41, padding: '12px', borderBottom: '1px solid var(--hair)', background: '#0b0708', position: 'relative', zIndex: 3 }}>
+        <span style={{ fontFamily: 'var(--en)', fontWeight: 400, fontSize: 10, lineHeight: '18.5px', letterSpacing: '3.2px', textTransform: 'uppercase', color: 'rgba(251,239,223,.38)' }}>2026 Xmas Premiere</span>
+      </header>
+      <div style={{ position: 'relative', flex: 1, minHeight: 340 }}>
+        <TreeHero tree={tree} style={{ position: 'absolute', inset: 0 }} />
+        <h1 style={{ position: 'absolute', left: 24, bottom: 6, margin: 0, display: 'flex', flexDirection: 'column', gap: 20, fontSize: 'clamp(44px, 14.4vw, 57px)', whiteSpace: 'nowrap', zIndex: 2, pointerEvents: 'none' }}>
+          <span style={{ fontFamily: 'var(--syne)', fontWeight: 700, lineHeight: .6, letterSpacing: '-.022em', color: 'rgba(251,239,223,.92)' }}>30 is the</span>
+          <span style={{ fontFamily: 'var(--en)', fontWeight: 400, lineHeight: .68, letterSpacing: '-.0068em', color: 'var(--candle)' }}>New 20</span>
         </h1>
-        <p className="muted" style={{ fontSize: 13, margin: '12px 0 26px' }}>聖誕首映夜・活動前一週，每天唱一句，一起把樹點亮。交換者和來賓都用 LINE 登入。</p>
-        <a className="btn solid" href="/liff">用 LINE 登入</a>
-        <div style={{ textAlign: 'center', marginTop: 16, fontSize: 12 }}>
-          <Link href="/claim" className="faint" style={{ borderBottom: '1px solid var(--hair)', paddingBottom: 2 }}>LINE 登不進去？手動選名字</Link>
+      </div>
+      <div style={{ background: 'linear-gradient(180deg,#0b0708 0%,#140809 45%,#2a0b13 78%,#3b0e1b 100%)', padding: '20px 24px calc(20px + var(--safe-b))', display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: 246, justifyContent: 'center' }}>
+        <div style={{ width: '100%', maxWidth: 432 }}>
+          <p style={{ fontSize: 13, lineHeight: '24.05px', letterSpacing: '.6px', color: 'rgba(251,239,223,.62)', margin: 0 }}>聖誕首映夜・活動前一週，每天唱一句，一起把樹點亮。交換者和來賓都用 LINE 登入。</p>
+          <a className="btn solid" href="/liff" style={{ marginTop: 26 }}>用 LINE 登入</a>
+          <div style={{ textAlign: 'center', marginTop: 16, fontSize: 12, letterSpacing: '.6px' }}>
+            <Link href="/claim" className="faint" style={{ borderBottom: '1px solid var(--hair)', paddingBottom: 2 }}>LINE 登不進去？手動選名字</Link>
+          </div>
         </div>
       </div>
     </main>
