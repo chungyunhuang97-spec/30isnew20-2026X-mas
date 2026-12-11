@@ -13,8 +13,9 @@ const OUT_W = 1200, OUT_H = 1800;
 /**
  * 濾鏡。12/10 起改用 iPhone 內建相機拍（真閃光、全畫質），iPhone 照片本身已經銳化，所以不再額外銳化。
  * 12/11 Joe 選「4 富士底片感」：富士負片調＋熱紅酒 .3＋霧黑，顆粒 .3、暗角 .45（對照 iPhone閃光-底片色調對照.jpg）。
+ * 12/11 自拍試拍後改「A 富士提亮」：磨皮 .45＋去痘加強 1.6、暗角 .3、顆粒 .22（對照 自拍-色調與美肌對照.jpg）。
  */
-const LOOK = { smooth: .15, lut: 1, film: .45, sharp: 0, glGrain: .2, clarity: 0, grain: .3 };
+const LOOK = { smooth: .45, spot: 1.6, lut: 1, film: .3, sharp: 0, glGrain: .2, clarity: 0, grain: .22 };
 
 type Job = { blob: Blob; tries: number };
 
@@ -130,7 +131,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     const x = out.getContext('2d')!;
     const gl = glRef.current;
     if (gl && glCanvas.current) {
-      gl.smooth = LOOK.smooth; gl.lutAmount = LOOK.lut; gl.film = LOOK.film; gl.sharp = LOOK.sharp; gl.grain = LOOK.glGrain;
+      gl.smooth = LOOK.smooth; gl.spot = LOOK.spot; gl.lutAmount = LOOK.lut; gl.film = LOOK.film; gl.sharp = LOOK.sharp; gl.grain = LOOK.glGrain;
       gl.render(raw, false);
       x.drawImage(glCanvas.current, 0, 0);
     } else x.drawImage(raw, 0, 0);

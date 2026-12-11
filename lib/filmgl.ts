@@ -7,7 +7,7 @@ const VS = `attribute vec2 p;varying vec2 uv;varying vec2 sp;uniform vec2 crop;u
 void main(){vec2 t=p*.5+.5;t.y=1.-t.y;if(mirror>.5)t.x=1.-t.x;uv=off+t*crop;sp=p;gl_Position=vec4(p,0.,1.);}`;
 
 const FS = `precision mediump float;varying vec2 uv;uniform sampler2D src;uniform sampler2D lut;uniform vec2 texel;
-uniform float smoothAmt;uniform float lutAmt;uniform float N;uniform float time;uniform float filmAmt;uniform float sharpAmt;uniform float grainAmt;varying vec2 sp;
+uniform float smoothAmt;uniform float lutAmt;uniform float N;uniform float time;uniform float filmAmt;uniform float sharpAmt;uniform float grainAmt;uniform float spotAmt;varying vec2 sp;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec3 lookup(vec3 c){
   c=clamp(c,0.,1.);
@@ -38,7 +38,7 @@ void main(){
   wide/=wn;
   // 痘疤：比周圍暗、比周圍紅的小點，往周圍平均拉
   float Yw=dot(wide,vec3(.299,.587,.114));
-  float spot=clamp((Yw-Y)*7.,0.,1.)+clamp(((c.r-c.g)-(wide.r-wide.g))*6.,0.,1.);
+  float spot=clamp((Yw-Y)*7.*spotAmt,0.,1.)+clamp(((c.r-c.g)-(wide.r-wide.g))*6.*spotAmt,0.,1.);
   vec3 cleaned=mix(sm,wide,clamp(spot,0.,1.)*.85);
   // 只在膚色上做，保留一點原本的紋理，不會變塑膠臉
   vec3 outc=mix(c,cleaned,smoothAmt*skin);
@@ -119,6 +119,8 @@ export class FilmGL {
   private u: Record<string, WebGLUniformLocation | null> = {};
   private lutSize = 2;
   smooth = .5;
+  /** 去痘強度倍數（1 是原本） */
+  spot = 1;
   film = 1;
   /** 銳化與畫面內顆粒，沒設就跟 film 一樣（錄影維持原本的效果） */
   sharp: number | null = null;
@@ -147,7 +149,7 @@ export class FilmGL {
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(p, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ['src', 'lut', 'texel', 'smoothAmt', 'lutAmt', 'N', 'crop', 'off', 'mirror', 'time', 'filmAmt', 'sharpAmt', 'grainAmt']) this.u[n] = gl.getUniformLocation(p, n);
+    for (const n of ['src', 'lut', 'texel', 'smoothAmt', 'lutAmt', 'N', 'crop', 'off', 'mirror', 'time', 'filmAmt', 'sharpAmt', 'grainAmt', 'spotAmt']) this.u[n] = gl.getUniformLocation(p, n);
     const mk = () => {
       const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -184,6 +186,7 @@ export class FilmGL {
     gl.uniform1f(this.u.mirror, mirror ? 1 : 0);
     gl.uniform2f(this.u.texel, 1 / vw, 1 / vh);
     gl.uniform1f(this.u.smoothAmt, this.smooth);
+    gl.uniform1f(this.u.spotAmt, this.spot);
     gl.uniform1f(this.u.lutAmt, this.lutAmount);
     gl.uniform1f(this.u.N, this.lutSize);
     gl.uniform1f(this.u.time, performance.now() / 1000);
