@@ -14,7 +14,8 @@ export const dynamic = 'force-dynamic';
 
 /** 合唱：倒數日曆、今天這句、錄影（從首頁拆出來） */
 export default async function Chorus() {
-  const p = (await me())!;
+  const p = await me();
+  if (!p) redirect('/'); // 帳號被刪或解綁時，版面和頁面同時渲染，這裡要自己擋
   if (p.kind !== 'player') redirect('/home');
   const s = await getSettings();
   const t = today(s, p);

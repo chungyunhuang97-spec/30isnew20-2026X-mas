@@ -16,14 +16,16 @@ const GLASS_O = 1;
 export type Avatar = { id: string; name: string; hair?: string | null; hairColor?: string | null; outfit?: string | null; face?: string | null };
 const lookOf = (a: Avatar): Look => ({ hair: a.hair || null, hairColor: a.hairColor || null, outfit: a.outfit || null, face: 'berry' }); // 五官固定莓果鼻
 const lookKey = (a: Avatar) => [a.hair, a.hairColor, a.outfit, a.face].join(',');
-type Props = { total: number; mask: boolean[]; star: boolean; avatars?: Avatar[]; gifts?: string[]; dropId?: string | null; giftDrop?: string | null; className?: string; finaleKey?: string; zoomRef?: { current: number } };
+type Props = { total: number; mask: boolean[]; star: boolean; avatars?: Avatar[]; gifts?: string[]; giftColors?: Record<string, string>; dropId?: string | null; giftDrop?: string | null; className?: string; finaleKey?: string; zoomRef?: { current: number } };
 
 /** 玻璃聖誕樹：可 360 度拖曳旋轉；每段影片點亮一顆燈；全亮時播一次全亮動畫；星星只有 star=true 才亮 */
-export default function Tree3D({ total, mask, star, avatars, gifts, dropId = null, giftDrop = null, className, finaleKey = 'xmas-finale-v3', zoomRef }: Props) {
+export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, dropId = null, giftDrop = null, className, finaleKey = 'xmas-finale-v3', zoomRef }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const giftDropRef = useRef<string | null>(giftDrop);
   giftDropRef.current = giftDrop;
   const latest = useRef<{ avatars?: Avatar[]; gifts?: string[] }>({});
+  const colorsRef = useRef<Record<string, string>>({});
+  colorsRef.current = giftColors || {};
   const api = useRef<{ setLit: (m: boolean[], star: boolean) => void; setAvatars: (a: Avatar[], drop: string | null) => void; setGifts: (ids: string[]) => void } | null>(null);
 
   useEffect(() => {
@@ -217,7 +219,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, dropId = nul
       const knot = new THREE.Mesh(new THREE.SphereGeometry(.018, 10, 8), rib); knot.position.y = ht + .012; inner.add(knot);
       g.rotation.y = (h % 628) / 100; g.scale.setScalar(1.5);
       // 絨毛禮物盒模型（6 色）：載好之前先放素面盒子
-      const color = GIFT_COLORS[h % GIFT_COLORS.length];
+      const color = colorsRef.current[id] || GIFT_COLORS[h % GIFT_COLORS.length];
       loadModel(`${MODEL_BASE.url}/gift/gift_${color}.glb`).then(src => {
         const m = src.clone(true);
         m.traverse((o: any) => { if (o.isMesh) { guardNaN(o.material); o.castShadow = false; } });

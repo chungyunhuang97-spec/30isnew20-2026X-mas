@@ -107,7 +107,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   function draw() {
     const v = videoRef.current, c = canvasRef.current; if (!v || !c) return;
     const gl = ensureGL();
-    if (gl) { gl.smooth = lookRef.current ? .5 : 0; gl.lutAmount = lookRef.current ? 1 : 0; gl.film = lookRef.current ? 1 : 0; gl.render(v, true); return; }
+    if (gl) { gl.smooth = lookRef.current ? .5 : 0; gl.lutAmount = 0; gl.film = 0; gl.render(v, true); return; } // 錄影只留美肌，濾鏡等成片時再選
     const x = c.getContext('2d')!;
     const vw = v.videoWidth || W, vh = v.videoHeight || H;
     const scale = Math.max(W / vw, H / vh), dw = vw * scale, dh = vh * scale;
@@ -265,7 +265,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
               引導旋律 <span className={guide ? 'candle' : 'faint'}>{guide ? '開' : '關'}</span>
             </button>
             <button onClick={() => setLook(!look)} style={{ all: 'unset', cursor: 'pointer', color: 'var(--t2)' }}>
-              濾鏡 <span className={look ? 'candle' : 'faint'}>{look ? '開' : '關'}</span>
+              美肌 <span className={look ? 'candle' : 'faint'}>{look ? '開' : '關'}</span>
             </button>
           </div>
         </>}

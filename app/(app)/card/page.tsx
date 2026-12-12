@@ -7,7 +7,8 @@ import { me, getSettings, cardLocked, type Card } from '@/lib/state';
 export const dynamic = 'force-dynamic';
 
 export default async function CardPage() {
-  const p = (await me())!;
+  const p = await me();
+  if (!p) redirect('/'); // 帳號被刪或解綁時，版面和頁面同時渲染，這裡要自己擋
   if (p.kind !== 'player') redirect('/home');
   const s = await getSettings();
   const [card] = await rest<Card[]>(`xmas_cards?participant_id=eq.${enc(p.id)}&select=*`);

@@ -12,7 +12,7 @@ export type Participant = {
 export type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4: string; line: string; updated_at: string };
 export type Clip = { id: string; participant_id: string; line_no: number; storage_path: string; mime: string | null; is_test: boolean; created_at: string; offset_ms?: number };
 export type Settings = {
-  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_font: string | null;
+  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_font: string | null; film_look: string | null;
 };
 
 export const getSettings = cache(async function getSettings(): Promise<Settings> {
@@ -26,6 +26,7 @@ export const getSettings = cache(async function getSettings(): Promise<Settings>
     star_lit: !!m.star_lit,
     film_path: (m.film_path as string | null) ?? null,
     film_font: (m.film_font as string | null) ?? null,
+    film_look: (m.film_look as string | null) ?? null,
   };
 });
 export async function setSetting(key: keyof Settings, value: unknown) {
@@ -53,6 +54,12 @@ export function today(s: Settings, p?: { kind: string; name: string } | null) {
     daysToEvent: daysBetween(date, EVENT_DATE),
     beforeStart: date < SCHEDULE[0].date,
   };
+}
+
+/** 當晚功能（LIVE 分頁、首頁 Live now）要「日期到 12/25（含模擬日期）」而且主辦已開放報到才出現。
+ *  只看 phase 的話，之前測試跑完的流程會讓模擬 12/19 時前台也顯示交換完禮物。 */
+export function liveOpenFor(phase: string, s: Settings, p?: { kind: string; name: string } | null) {
+  return phase !== 'pre' && today(s, p).date >= EVENT_DATE;
 }
 
 export async function getParticipant(id: string): Promise<Participant | null> {

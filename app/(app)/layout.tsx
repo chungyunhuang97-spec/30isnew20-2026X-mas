@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import TabBar from '@/components/TabBar';
-import { me, getSettings, today } from '@/lib/state';
+import { me, getSettings, today, liveOpenFor } from '@/lib/state';
 import { EVENT_DATE } from '@/lib/config';
 import { getLive } from '@/lib/live';
 
@@ -13,6 +13,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const eventDay = p.kind === 'player' && today(settings, p).date >= EVENT_DATE;
   return (<>
     <div className={p.kind === 'guest' ? '' : 'page'} style={p.kind === 'guest' ? { paddingBottom: 40 } : undefined}>{children}</div>
-    {p.kind === 'player' && <TabBar eventDay={eventDay} liveOpen={live.phase !== 'pre'} />}
+    {p.kind === 'player' && <TabBar eventDay={eventDay} liveOpen={liveOpenFor(live.phase, settings, p)} />}
   </>);
 }
