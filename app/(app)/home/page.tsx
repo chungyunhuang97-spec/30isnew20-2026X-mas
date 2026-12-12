@@ -6,16 +6,17 @@ import { SCHEDULE } from '@/lib/config';
 import { fmtMD } from '@/lib/time';
 import { redirect } from 'next/navigation';
 import { getLive } from '@/lib/live';
-import { me, getSettings, treeState, today, type Clip } from '@/lib/state';
+import { me, getSettings, treeState, today, liveOpenFor, type Clip } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ lit?: string; gift?: string; redo?: string }> }) {
   const sp = await searchParams, celebrate = sp.lit === '1';
-  const p = (await me())!;
+  const p = await me();
+  if (!p) redirect('/'); // 帳號被刪或解綁時，版面和頁面同時渲染，這裡要自己擋
   const [s, live] = await Promise.all([getSettings(), getLive()]);
   const t = today(s, p);
-  const isLive = live.phase !== 'pre';
+  const isLive = liveOpenFor(live.phase, s, p);
   if (isLive && p.kind === 'guest') redirect('/live');
   const [tree, clips] = await Promise.all([
     treeState(s, p.id),
