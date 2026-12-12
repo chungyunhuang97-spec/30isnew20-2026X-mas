@@ -52,6 +52,15 @@ export default function AdminDashboard() {
   const [view, setView] = useState<Clip | null>(null);
   const [showTest, setShowTest] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [edit, setEdit] = useState<{ id: string; name: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  async function saveName() {
+    if (!edit) return;
+    const v = edit.name.trim(); if (!v) return;
+    setSaving(true);
+    const okd = await post('/api/admin/roster', { action: 'rename', id: edit.id, name: v }, '已儲存');
+    setSaving(false); if (okd) setEdit(null);
+  }
   async function seed() {
     setSeeding(true); setMsg('');
     try {
@@ -82,9 +91,10 @@ export default function AdminDashboard() {
   async function post(url: string, body: object, ok?: string) {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { setMsg(j.error || '失敗了'); } else if (ok) setMsg(ok);
-    setTimeout(() => setMsg(''), 2500);
+    if (!r.ok) { setMsg(j.error || `失敗了（${r.status}）`); } else if (ok) setMsg(ok);
+    setTimeout(() => setMsg(''), r.ok ? 2500 : 6000);
     await load();
+    return r.ok;
   }
   const roster = (b: object, ok?: string) => post('/api/admin/roster', b, ok);
   const setting = (key: string, value: unknown) => post('/api/admin/settings', { key, value }, '已更新');
@@ -182,11 +192,18 @@ export default function AdminDashboard() {
                 <span className="cap" style={{ width: 18 }}>{String(i + 1).padStart(2, '0')}</span>
                 {p.avatar_url ? <img src={p.avatar_url} alt="" width={26} height={26} style={{ borderRadius: 99 }} /> : <span style={{ width: 26, height: 26, borderRadius: 99, border: '1px solid var(--hair)' }} />}
                 <div style={{ flex: 1, minWidth: 120 }}>
-                  <div style={{ fontSize: 15, letterSpacing: '.1em' }}>{p.name}</div>
+                  {edit?.id === p.id
+                    ? <form onSubmit={e => { e.preventDefault(); saveName(); }} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <input autoFocus value={edit.name} maxLength={16} onChange={e => setEdit({ id: p.id, name: e.target.value })} onKeyDown={e => e.key === 'Escape' && setEdit(null)}
+                          style={{ flex: 1, minWidth: 0, fontSize: 15, letterSpacing: '.1em', background: 'transparent', color: 'inherit', border: '1px solid var(--candle)', borderRadius: 6, padding: '4px 8px' }} />
+                        <button className="btn small solid" disabled={saving || !edit.name.trim()}>{saving ? '儲存中' : '儲存'}</button>
+                        <button type="button" className="btn small line" onClick={() => setEdit(null)}>取消</button>
+                      </form>
+                    : <div style={{ fontSize: 15, letterSpacing: '.1em' }}>{p.name}</div>}
                   <div className="faint" style={{ fontSize: 11 }}>{p.line_user_id ? `LINE ${p.line_name || '已綁定'}` : '尚未綁定 LINE'}・小卡{filled ? '已填' : c ? '未完成' : '未填'}・影片 {n}/6</div>
                 </div>
                 <span style={{ display: 'flex', gap: 6 }}>
-                  <button className="btn small line" onClick={() => { const v = prompt('改名', p.name); if (v) roster({ action: 'rename', id: p.id, name: v }); }}>改名</button>
+                  {edit?.id !== p.id && <button className="btn small line" onClick={() => setEdit({ id: p.id, name: p.name })}>改名</button>}
                   {p.line_user_id && <button className="btn small line" onClick={() => confirm(`解除 ${p.name} 的 LINE 綁定？`) && roster({ action: 'unbind', id: p.id }, '已解除')}>解綁</button>}
                   <button className="btn small line" onClick={() => confirm(`刪除 ${p.name}？小卡和影片也會一起刪掉。`) && roster({ action: 'delete', id: p.id }, '已刪除')}>刪除</button>
                 </span>

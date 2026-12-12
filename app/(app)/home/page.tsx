@@ -6,7 +6,7 @@ import { SCHEDULE } from '@/lib/config';
 import { fmtMD } from '@/lib/time';
 import { redirect } from 'next/navigation';
 import { getLive } from '@/lib/live';
-import { me, getSettings, treeState, today, type Clip } from '@/lib/state';
+import { me, getSettings, treeState, today, liveOpenFor, type Clip } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +15,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   const p = (await me())!;
   const [s, live] = await Promise.all([getSettings(), getLive()]);
   const t = today(s, p);
-  const isLive = live.phase !== 'pre';
+  const isLive = liveOpenFor(live.phase, s, p);
   if (isLive && p.kind === 'guest') redirect('/live');
   const [tree, clips] = await Promise.all([
     treeState(s, p.id),

@@ -55,6 +55,12 @@ export function today(s: Settings, p?: { kind: string; name: string } | null) {
   };
 }
 
+/** 當晚功能（LIVE 分頁、首頁 Live now）要「日期到 12/25（含模擬日期）」而且主辦已開放報到才出現。
+ *  只看 phase 的話，之前測試跑完的流程會讓模擬 12/19 時前台也顯示交換完禮物。 */
+export function liveOpenFor(phase: string, s: Settings, p?: { kind: string; name: string } | null) {
+  return phase !== 'pre' && today(s, p).date >= EVENT_DATE;
+}
+
 export async function getParticipant(id: string): Promise<Participant | null> {
   const r = await rest<Participant[]>(`xmas_participants?id=eq.${enc(id)}&select=*`);
   return r[0] || null;

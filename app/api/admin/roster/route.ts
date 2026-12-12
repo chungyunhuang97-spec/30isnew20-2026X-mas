@@ -9,6 +9,16 @@ type Req = { action: 'add' | 'rename' | 'delete' | 'unbind' | 'reorder'; id?: st
 export async function POST(req: Request) {
   if (!(await isAdmin())) return bad('未登入', 401);
   const b = await body<Req>(req);
+  try { return await run(b); }
+  catch (e) {
+    const m = e instanceof Error ? e.message : String(e);
+    console.error('roster', b.action, m);
+    if (/23505|duplicate/i.test(m)) return bad('名單裡已經有這個名字', 409);
+    return bad(`儲存失敗：${m.slice(0, 120)}`, 500);
+  }
+}
+
+async function run(b: Req) {
   switch (b.action) {
     case 'add': {
       const name = clean(b.name, 16);
@@ -19,8 +29,9 @@ export async function POST(req: Request) {
     case 'rename': {
       const name = clean(b.name, 16);
       if (!b.id || !name) return bad('缺少資料');
-      await rest(`xmas_participants?id=eq.${enc(b.id)}`, { method: 'PATCH', body: { name } });
-      return ok();
+      const r = await rest<{ id: string; name: string }[]>(`xmas_participants?id=eq.${enc(b.id)}&select=id,name`, { method: 'PATCH', body: { name }, prefer: 'return=representation' });
+      if (!r?.length) return bad('找不到這個人，可能已被刪除', 404);
+      return ok({ ok: true, name: r[0].name });
     }
     case 'unbind': {
       if (!b.id) return bad('缺少資料');
