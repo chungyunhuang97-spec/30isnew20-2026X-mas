@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useCountdown } from '@/components/useLive';
+import { useConfirm } from '@/components/ConfirmDialog';
 import type { LiveState } from '@/lib/live';
 
 const GiftFloat3D = dynamic(() => import('@/components/GiftFloat3D'), { ssr: false });
@@ -25,12 +26,12 @@ const SWATCH: Record<string, string> = { red: '#7a1a24', green: '#1f4a34', blue:
  * 首映夜分頁：整個畫面直接給大家看。主辦專屬資訊（誰準備的、換物卡在誰手上、片酬）
  * 只在「按住查看」和「名單與報到」裡出現。
  */
-export default function TonightPane({ s, now, online, load }: { s: LiveState | null; now: () => number; online: boolean; load: () => Promise<void> }) {
+export default function TonightPane({ s, now, online, load, eventOpen, today, simulated }: { s: LiveState | null; now: () => number; online: boolean; load: () => Promise<void>; eventOpen: boolean; today: string; simulated: boolean }) {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [peek, setPeek] = useState(false);
   const [drawer, setDrawer] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const { ask, node: confirmNode } = useConfirm();
   const lot = s?.lot;
   const endsAt = lot?.state === 'open' ? lot.endsAt : s?.phase === 'endgame' ? s.endgame?.endsAt : null;
   const left = useCountdown(endsAt, now);
@@ -45,6 +46,27 @@ export default function TonightPane({ s, now, online, load }: { s: LiveState | n
   };
 
   if (!s) return <section className="pane on"><div className="t s12"><span className="cap">Loading</span></div></section>;
+
+  // 日期還沒到 12/25：不顯示資料庫裡之前測試留下的狀態，前台也看不到
+  if (!eventOpen) {
+    const left = s.phase !== 'pre';
+    return (
+      <section className="pane lv on">
+        <div className="t" style={{ gridColumn: '1/13', gridRow: '1/5', justifyContent: 'center', alignItems: 'center', textAlign: 'center', gap: 14 }}>
+          <div className="en">Tonight</div>
+          <div className="brand" style={{ flex: 'none', alignItems: 'center' }}><div className="ttl">30 is the</div><div className="neon">NEW 20</div></div>
+          <p className="mut" style={{ fontSize: 16 }}>首映夜 12/25 才開始。今天是 {today.slice(5).replace('-', '/')}{simulated ? '（模擬）' : ''}，前台的 LIVE 分頁也還鎖著。</p>
+          <p className="fnt">要測當晚流程，到設定把模擬日期改成 12/25。</p>
+          {left && <>
+            <p className="fnt" style={{ maxWidth: 520 }}>資料庫裡還留著之前測試跑到「{phaseZh(s.phase)}」的紀錄，不影響前台。12/25 前記得重設，當晚才會從開場前開始。</p>
+            <button className="btn" disabled={busy} onClick={async () => { if (await ask({ title: '重設整場競標？', body: '會刪掉報到、片酬、出價和得標紀錄，回到開場前。小卡和影片不受影響。', ok: '重設' })) act('reset'); }}>重設整場競標</button>
+          </>}
+          {msg && <span className="err">{msg}</span>}
+        </div>
+        {confirmNode}
+      </section>
+    );
+  }
 
   const idx = STEPS.findIndex(x => x.phase === (s.phase === 'done' ? 'unwrap' : s.phase));
   const secs = Math.ceil(left / 1000);
@@ -178,16 +200,13 @@ export default function TonightPane({ s, now, online, load }: { s: LiveState | n
               ))}
             </div>
             <div style={{ marginTop: 'auto', paddingTop: 14, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              {!confirmReset
-                ? <button className="btn" onClick={() => setConfirmReset(true)}>重設整場競標（彩排後用）</button>
-                : <><span className="fnt" style={{ flexBasis: '100%' }}>會刪掉報到、片酬、出價和得標紀錄，回到開場前。小卡和影片不受影響。</span>
-                  <button className="btn" onClick={async () => { setConfirmReset(false); await act('reset'); }}>確定重設</button>
-                  <button className="btn" onClick={() => setConfirmReset(false)}>取消</button></>}
+              <button className="btn" disabled={busy} onClick={async () => { if (await ask({ title: '重設整場競標？', body: '彩排後用。會刪掉報到、片酬、出價和得標紀錄，回到開場前。小卡和影片不受影響。', ok: '重設' })) act('reset'); }}>重設整場競標（彩排後用）</button>
               <button className="btn s" style={{ marginLeft: 'auto' }} onClick={() => setDrawer(false)}>關閉</button>
             </div>
           </div>
         </div>
       )}
+      {confirmNode}
     </section>
   );
 }
