@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: '30 is the New 20',
   description: '2026 聖誕首映夜',
   robots: { index: false, follow: false },
+  appleWebApp: { title: '30 is New 20', statusBarStyle: 'black-translucent' },
 };
 export const viewport: Viewport = {
   width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0B0708',

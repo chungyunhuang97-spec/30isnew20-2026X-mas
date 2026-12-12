@@ -2,9 +2,9 @@
 /** 登出：icon（heroicons outline logout）＋中文 */
 export default function LogoutLink() {
   return (
-    <button style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, lineHeight: '22.2px', letterSpacing: '.6px', color: '#808080' }}
+    <button style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, lineHeight: '22.2px', letterSpacing: '.6px', color: '#808080', fontWeight: 300 }}
       onClick={async () => { await fetch('/api/auth/logout', { method: 'POST' }); window.location.replace('/'); }}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden><path d="M11.333 5.335L14 8l-2.667 2.668M14 8H4.667M8.667 10.668v.667a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4.668a2 2 0 0 1 2-2h2.667a2 2 0 0 1 2 2v.667" /></svg>
       登出
     </button>
   );
