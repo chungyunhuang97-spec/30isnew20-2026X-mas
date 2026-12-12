@@ -124,6 +124,7 @@ export class FilmGL {
   sharp: number | null = null;
   grain: number | null = null;
   lutAmount = 1;
+  get canvas() { return this.gl.canvas as HTMLCanvasElement; }
 
   static create(canvas: HTMLCanvasElement): FilmGL | null {
     try {

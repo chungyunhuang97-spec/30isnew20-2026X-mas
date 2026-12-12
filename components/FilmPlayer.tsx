@@ -1,4 +1,6 @@
 'use client';
+import { FILM_LOOKS, lookOf, type FilmLook } from '@/lib/filmLooks';
+import { FilmGL } from '@/lib/filmgl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LINES, timeline } from '@/lib/lyrics';
 import { CLIP_SECONDS } from '@/lib/config';
@@ -213,13 +215,16 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
   const [lineNow, setLineNow] = useState(-1);
   const [fontId, setFontId] = useState<string>(FILM_FONTS[0].id);
   const fontRef = useRef<FilmFont>(FILM_FONTS[0]);
+  const [lookId, setLookId] = useState<string>(FILM_LOOKS[0].id);
+  const lookRef = useRef<FilmLook>(FILM_LOOKS[0]);
+  const grader = useRef<{ gl: FilmGL; look: string } | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const lastLine = useRef(-1);
   const lastTick = useRef(-1);
 
   useEffect(() => {
     if (!document.querySelector('link[data-film-fonts]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = EXTRA_FONTS; l.dataset.filmFonts = '1'; document.head.appendChild(l); }
-    if (admin) fetch('/api/admin/film').then(r => r.json()).then(j => { if (j.url) setFilm(j.url); if (j.font) pickFont(j.font, false); }).catch(() => { });
+    if (admin) fetch('/api/admin/film').then(r => r.json()).then(j => { if (j.url) setFilm(j.url); if (j.font) pickFont(j.font, false); if (j.look) pickLook(j.look, false); }).catch(() => { });
     return () => { stopFn.current?.(); ac.current?.close().catch(() => { }); };
   }, [admin]);
 
@@ -230,6 +235,25 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
     if (save && admin) fetch('/api/admin/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ font: f.id }) }).catch(() => { });
   }
 
+  function pickLook(id: string, save = true) {
+    const l = lookOf(id); lookRef.current = l; setLookId(l.id);
+    if (save && admin) fetch('/api/admin/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ look: l.id }) }).catch(() => { });
+  }
+  /** 套成片濾鏡：只調影片畫面，在歌詞與字之前做，字不會被調色 */
+  function grade(x: CanvasRenderingContext2D) {
+    const l = lookRef.current; if (!l.amount && !l.film) return;
+    if (!grader.current) {
+      const gl = FilmGL.create(Object.assign(document.createElement('canvas'), { width: W, height: H })); if (!gl) return;
+      grader.current = { gl, look: '' };
+    }
+    const gr = grader.current;
+    if (gr.look !== l.id) {
+      const lut = l.lut(); if (lut) gr.gl.setLut(lut);
+      gr.gl.smooth = 0; gr.gl.lutAmount = lut ? l.amount : 0; gr.gl.film = l.film; gr.look = l.id;
+    }
+    gr.gl.render(x.canvas, false);
+    x.drawImage(gr.gl.canvas, 0, 0, W, H);
+  }
   function sans() { return getComputedStyle(document.documentElement).getPropertyValue('--en').trim() || 'system-ui'; }
   function spacing(x: CanvasRenderingContext2D, px: number) { if ('letterSpacing' in x) (x as unknown as { letterSpacing: string }).letterSpacing = `${px}px`; }
 
@@ -422,6 +446,7 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
         else if (sh.kind === 'solo') { const s = p.srcs[sh.who[0]]; drawFocus(x, s.v, s.face, 0, 0, W, H, zoom); }
         else if (sh.kind === 'duo') sh.who.forEach((w, k) => drawFocus(x, p.srcs[w].v, p.srcs[w].face, k * (W / 2 + 2), 0, W / 2 - 2, H, zoom));
         else gridRects(sh.who.length).forEach((r, k) => { const s = p.srcs[sh.who[k]]; drawFocus(x, s.v, s.face, r[0], r[1], r[2], r[3], zoom); });
+        if (p.srcs.length) grade(x);
         drawAnchors(x, li);
         drawLyric(x, li, lt, !p.srcs.length);
         vignette(x);
@@ -497,6 +522,14 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
           {FILM_FONTS.map(f => (
             <button key={f.id} className={`btn small ${fontId === f.id ? 'solid' : 'line'}`} disabled={busy} onClick={() => pickFont(f.id)}
               style={{ fontFamily: f.family, fontStyle: f.style, fontWeight: f.weight, textTransform: 'none', letterSpacing: 0 }}>{f.label}</button>
+          ))}
+        </div>
+      )}
+      {admin && (
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+          <span className="cap" style={{ marginRight: 4 }}>濾鏡</span>
+          {FILM_LOOKS.map(l => (
+            <button key={l.id} title={l.note} className={`btn small ${lookId === l.id ? 'solid' : 'line'}`} disabled={busy} onClick={() => pickLook(l.id)}>{l.label}</button>
           ))}
         </div>
       )}
