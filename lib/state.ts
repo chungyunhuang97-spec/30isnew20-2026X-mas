@@ -30,6 +30,8 @@ export const getSettings = cache(async function getSettings(): Promise<Settings>
   };
 });
 export async function setSetting(key: keyof Settings, value: unknown) {
+  // value 欄位不允許空值：要「清掉」就刪除那筆，讀取時會回到預設值（例如關閉模擬日期、小卡鎖定改回自動）
+  if (value === null || value === undefined) { await rest(`xmas_settings?key=eq.${enc(key)}`, { method: 'DELETE' }); return; }
   await rest(`xmas_settings?on_conflict=key`, {
     method: 'POST', body: { key, value, updated_at: new Date().toISOString() },
     prefer: 'resolution=merge-duplicates',
