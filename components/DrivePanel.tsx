@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { useConfirm } from './ConfirmDialog';
 
 type St = { configured: boolean; connected: boolean; email: string | null; folderUrl: string | null; pending: number };
 const NOTE: Record<string, string> = { ok: '已連結 Google 雲端', cancel: '取消了授權', state: '授權逾時，請再按一次', fail: '連結失敗，請再試一次', login: '請先登入後台' };
@@ -9,6 +10,7 @@ export default function DrivePanel() {
   const [s, setS] = useState<St | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const { ask, node: confirmNode } = useConfirm();
   const load = () => fetch('/api/admin/google', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"action":"status"}' }).then(r => r.json()).then(setS).catch(() => { });
   useEffect(() => {
     const q = new URLSearchParams(location.search).get('drive');
@@ -26,6 +28,7 @@ export default function DrivePanel() {
   const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--hair)' };
   return (
     <div>
+      {confirmNode}
       <div style={row}>
         <div style={{ flex: 1 }}>
           <div>Google 雲端自動存檔</div>
@@ -42,7 +45,7 @@ export default function DrivePanel() {
         <div style={row}>
           <div style={{ flex: 1 }}><div>還沒上雲端的短片</div><div className="faint" style={{ fontSize: 11 }}>{s.pending} 段。通常是連結之前交的，或上傳時網路斷掉。</div></div>
           {s.pending > 0 && <button className="btn small line" disabled={busy} onClick={() => act('sync')}>{busy ? '上傳中' : '補傳'}</button>}
-          <button className="btn small line" disabled={busy} onClick={() => confirm('中斷 Google 雲端連結？已上傳的檔案會留著。') && act('disconnect')}>中斷</button>
+          <button className="btn small line" disabled={busy} onClick={async () => (await ask({ title: '中斷 Google 雲端連結？', body: '已上傳的檔案會留著。', ok: '中斷' })) && act('disconnect')}>中斷</button>
         </div>
       )}
       {msg && <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>{msg}</p>}

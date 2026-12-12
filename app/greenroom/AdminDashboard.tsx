@@ -6,6 +6,7 @@ import { LINES } from '@/lib/lyrics';
 import FilmPlayer from '@/components/FilmPlayer';
 import DrivePanel from '@/components/DrivePanel';
 import { useLive } from '@/components/useLive';
+import { useConfirm } from '@/components/ConfirmDialog';
 import CameraTile from './CameraTile';
 import TonightPane, { phaseZh } from './TonightPane';
 import { ADMIN_CSS } from './adminCss';
@@ -45,6 +46,7 @@ export default function AdminDashboard() {
   const [edit, setEdit] = useState<{ id: string; name: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const live = useLive(true);
+  const { ask, node: confirmNode } = useConfirm();
 
   const load = useCallback(async () => {
     const r = await fetch('/api/admin/data', { cache: 'no-store' });
@@ -60,10 +62,11 @@ export default function AdminDashboard() {
     return () => window.removeEventListener('hashchange', read);
   }, []);
   const [autoed, setAutoed] = useState(false);
+  const eventOpen = !!d && d.today.date >= EVENT_DATE; // 日期（含模擬日期）到 12/25 才算首映夜
   useEffect(() => {
-    if (autoed || !live.s) return; setAutoed(true);
-    if (!location.hash && live.s.phase !== 'pre') setTab('tonight');
-  }, [live.s, autoed]);
+    if (autoed || !live.s || !d) return; setAutoed(true);
+    if (!location.hash && eventOpen && live.s.phase !== 'pre') setTab('tonight');
+  }, [live.s, autoed, d, eventOpen]);
   const go = (t: Tab) => { setTab(t); history.replaceState(null, '', `#${t}`); };
 
   async function post(url: string, body: object, ok?: string) {
@@ -153,7 +156,7 @@ export default function AdminDashboard() {
       <header className="hd">
         <div className="logo">Back<span>stage</span></div>
         <nav className="nav" aria-label="後台分頁">
-          {TABS.map(t => <button key={t.id} className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>{t.zh}{t.id === 'tonight' && phase && phase !== 'pre' && phase !== 'done' && <i className="live" aria-hidden />}</button>)}
+          {TABS.map(t => <button key={t.id} className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>{t.zh}{t.id === 'tonight' && eventOpen && phase && phase !== 'pre' && phase !== 'done' && <i className="live" aria-hidden />}</button>)}
         </nav>
         <div className="r">
           {sim && <span className="chip">模擬 {d.settings.sim_date!.slice(5).replace('-', '/')}</span>}
@@ -234,8 +237,8 @@ export default function AdminDashboard() {
                       <td>{n}/6</td>
                       <td className="act">
                         {edit?.id !== p.id && <button className="btn sm" onClick={() => setEdit({ id: p.id, name: p.name })}>改名</button>}
-                        {p.line_user_id && <button className="btn sm" onClick={() => confirm(`解除 ${p.name} 的 LINE 綁定？`) && roster({ action: 'unbind', id: p.id }, '已解除')}>解綁</button>}
-                        <button className="btn sm" onClick={() => confirm(`刪除 ${p.name}？小卡和影片也會一起刪掉。`) && roster({ action: 'delete', id: p.id }, '已刪除')}>刪除</button>
+                        {p.line_user_id && <button className="btn sm" onClick={async () => (await ask({ title: `解除 ${p.name} 的 LINE 綁定？`, body: '對方下次登入要重新選名字。', ok: '解除' })) && roster({ action: 'unbind', id: p.id }, '已解除')}>解綁</button>}
+                        <button className="btn sm" onClick={async () => (await ask({ title: `刪除 ${p.name}？`, body: '小卡和影片也會一起刪掉，無法復原。', ok: '刪除' })) && roster({ action: 'delete', id: p.id }, '已刪除')}>刪除</button>
                       </td>
                     </tr>); })}
                   {guests.map(g => (
@@ -243,7 +246,7 @@ export default function AdminDashboard() {
                       <td>{g.name}<span className="tg">來賓</span></td>
                       <td>{g.line_user_id ? (g.line_name || '已綁定') : '未綁定'}</td>
                       <td className="no">最後上線 {fmt(g.last_seen_at) || '－'}</td><td className="no">－</td>
-                      <td className="act"><button className="btn sm" onClick={() => confirm(`刪除來賓 ${g.name}？`) && roster({ action: 'delete', id: g.id }, '已刪除')}>刪除</button></td>
+                      <td className="act"><button className="btn sm" onClick={async () => (await ask({ title: `刪除來賓 ${g.name}？`, body: '對方重新登入可以再選身分。', ok: '刪除' })) && roster({ action: 'delete', id: g.id }, '已刪除')}>刪除</button></td>
                     </tr>))}
                 </tbody></table>
             </div>
@@ -252,8 +255,8 @@ export default function AdminDashboard() {
               <button className="btn s" disabled={!name.trim()}>新增</button>
             </form></div>
           <div className="t g2"><h3><span>Tonight</span><i>首映夜進度</i></h3>
-            <div className="big md">{phaseZh(phase)}</div>
-            <p className="fnt" style={{ marginTop: 8 }}>{live.s ? `${live.s.roster.filter(r => r.checkedIn).length} / ${live.s.roster.length} 已報到・${live.s.results.length} 件已開` : ''}</p>
+            <div className="big md">{eventOpen ? phaseZh(phase) : '12/25 開始'}</div>
+            <p className="fnt" style={{ marginTop: 8 }}>{live.s && eventOpen ? `${live.s.roster.filter(r => r.checkedIn).length} / ${live.s.roster.length} 已報到・${live.s.results.length} 件已開` : ''}</p>
             <button className="btn g" style={{ marginTop: 'auto' }} onClick={() => go('tonight')}>前往首映夜</button></div>
           <div className="t g3"><h3><span>Guests</span><i>來賓入場</i></h3>
             <div className="qrw">{qr && <img src={qr} alt="來賓入場 QR" />}<p className="fnt">來賓掃 QR 用 LINE 登入，第一次按「我是來賓」。來賓會出現在左邊名單，選錯身分就刪除，重新登入可再選。</p></div></div>
@@ -261,7 +264,7 @@ export default function AdminDashboard() {
         </section>
       )}
 
-      {tab === 'tonight' && <TonightPane s={live.s} now={live.now} online={live.online} load={live.load} />}
+      {tab === 'tonight' && <TonightPane s={live.s} now={live.now} online={live.online} load={live.load} eventOpen={eventOpen} today={d.today.date} simulated={sim} />}
 
       {tab === 'settings' && (
         <section className="pane st on">
@@ -288,9 +291,9 @@ export default function AdminDashboard() {
               <div><div>預覽用假影片</div><div className="fnt">名字開頭是「測試」的人才會放</div>
                 <button className="btn" disabled={seeding || !testers.length} onClick={seed}>{seeding ? '放入中' : '放入'}</button></div>
               <div><div>測試影片</div><div className="fnt">共 {d.clips.filter(c => c.is_test).length} 段</div>
-                <button className="btn" disabled={!d.clips.some(c => c.is_test)} onClick={() => confirm('清除所有測試影片？') && post('/api/admin/clip', { clearTest: true }, '已清除')}>清除</button></div>
+                <button className="btn" disabled={!d.clips.some(c => c.is_test)} onClick={async () => (await ask({ title: '清除所有測試影片？', body: '模擬日期錄的影片會全部刪掉，正式影片不受影響。', ok: '清除' })) && post('/api/admin/clip', { clearTest: true }, '已清除')}>清除</button></div>
               <div><div>清空測試資料</div><div className="fnt">刪掉所有影片、小卡、來賓，解除 LINE 綁定，只留名單</div>
-                <button className="btn danger" onClick={() => { const v = prompt('輸入「清空」確認'); if (v === '清空') post('/api/admin/reset', { confirm: v }, '已清空'); }}>清空，無法復原</button></div>
+                <button className="btn danger" onClick={async () => { if (await ask({ title: '清空測試資料？', body: '會刪掉所有影片、照片、小卡、小人和來賓，解除所有 LINE 綁定，關掉模擬日期，並重設首映夜。只留交換者名單。無法復原。', type: '清空', ok: '清空' })) post('/api/admin/reset', { confirm: '清空' }, '已清空'); }}>清空，無法復原</button></div>
             </div></div>
         </section>
       )}
@@ -302,7 +305,7 @@ export default function AdminDashboard() {
             <div className="row" style={{ marginTop: 12 }}>
               <span>{nameOf(view.participant_id)}<span className="fnt" style={{ marginLeft: 10 }}>第 {view.line_no} 句・{fmt(view.created_at)}{view.is_test ? '・測試' : ''}</span></span>
               <span style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
-                <button className="btn" onClick={() => { if (confirm('刪除這段？')) { post('/api/admin/clip', { id: view.id }, '已刪除'); setView(null); } }}>刪除</button>
+                <button className="btn" onClick={async () => { if (await ask({ title: '刪除這段影片？', body: '無法復原。', ok: '刪除' })) { post('/api/admin/clip', { id: view.id }, '已刪除'); setView(null); } }}>刪除</button>
                 <button className="btn s" onClick={() => setView(null)}>關閉</button>
               </span>
             </div>
@@ -310,6 +313,7 @@ export default function AdminDashboard() {
         </div>
       )}
       {msg && <div className="toast">{msg}</div>}
+      {confirmNode}
     </main>
   );
 }
