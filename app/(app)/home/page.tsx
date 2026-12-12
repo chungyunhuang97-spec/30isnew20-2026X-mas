@@ -12,7 +12,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ lit?: string; gift?: string; redo?: string }> }) {
   const sp = await searchParams, celebrate = sp.lit === '1';
-  const p = (await me())!;
+  const p = await me();
+  if (!p) redirect('/'); // 帳號被刪或解綁時，版面和頁面同時渲染，這裡要自己擋
   const [s, live] = await Promise.all([getSettings(), getLive()]);
   const t = today(s, p);
   const isLive = liveOpenFor(live.phase, s, p);
