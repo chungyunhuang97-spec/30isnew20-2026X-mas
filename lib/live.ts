@@ -2,6 +2,7 @@ import 'server-only';
 import { rest, enc } from './db';
 import { SUPABASE_URL } from './config';
 import type { Card, Participant } from './state';
+import { giftColorOf } from './giftColor';
 
 export const LOT_SECONDS = 30;
 export const ENDGAME_SECONDS = 60;
@@ -193,6 +194,8 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
   const admin = viewer.kind === 'admin';
   const reveal = admin || live.phase === 'unwrap' || live.phase === 'done';
   const nameOf = (id: string | null | undefined) => people.find(p => p.id === id)?.name || '';
+  const order = people.map(p => p.id);
+  const colorOf = (id: string | null | undefined) => admin && id ? giftColorOf(id, order) : null;
   const cardOf = (owner: string) => {
     const c = cards.find(x => x.participant_id === owner);
     return { kws: [c?.kw1 || '', c?.kw2 || '', c?.kw3 || ''], line: c?.line || '' };
@@ -209,6 +212,7 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
       no: live.lot_no, state: live.lot_state, endsAt: live.lot_ends_at, extended: l?.extended || 0, round: l?.round || 1,
       card: cardOf(live.lot_owner),
       owner: admin ? nameOf(live.lot_owner) : null,
+      color: colorOf(live.lot_owner),
       isMine: viewer.id === live.lot_owner,
       bids: bids.map(b => ({ name: nameOf(b.bidder_id), amount: b.amount, mine: b.bidder_id === viewer.id, at: b.created_at })),
     };
@@ -250,6 +254,7 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
   const results = lots.filter(l => l.lot_no !== null && l.status !== 'open' && l.status !== 'pending').map(l => ({
     no: l.lot_no, status: l.status, round: l.round || 1, winner: nameOf(l.winner_id), price: l.price, card: cardOf(l.owner_id),
     owner: reveal ? nameOf(l.owner_id) : null,
+    color: colorOf(l.owner_id),
   }));
   const pendingCount = lots.filter(l => l.status === 'pending').length;
   const rerunCount = live.phase === 'auction' ? rerunnable(lots, seats).length : 0;
@@ -280,7 +285,7 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
 
   return {
     serverNow: Date.now(), version: live.version, phase: live.phase,
-    lot, me, roster, results, pendingCount, rerunCount, totalLots: lots.length, endgame, unwrap,
+    lot, me, roster, results, pendingCount, lotColors: admin ? lots.map(l => ({ no: l.lot_no, status: l.status, color: colorOf(l.owner_id) })) : [], rerunCount, totalLots: lots.length, endgame, unwrap,
     lastResult: live.lot_state === 'closed' && live.last_result
       ? { no: live.last_result.lot_no, sold: live.last_result.sold, winner: nameOf(live.last_result.winner), price: live.last_result.price ?? null, winnerIsMe: live.last_result.winner === viewer.id }
       : null,
