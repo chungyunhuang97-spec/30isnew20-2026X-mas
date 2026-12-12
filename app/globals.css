@@ -7,6 +7,8 @@
   --it:'Raleway','Noto Sans TC',system-ui,sans-serif;
   --syne:'Syne','Raleway',system-ui,sans-serif;
   --safe-b:env(safe-area-inset-bottom,0px);
+  --nav-b:max(16px,calc(var(--safe-b) - 10px)); /* 導覽列離底部 */
+  --nav-clear:calc(var(--nav-b) + 84px);         /* 導覽列加上凸出的聖誕樹，內容要留的空間 */
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;background:var(--black)}

@@ -94,7 +94,10 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
       </div>
       <div ref={chrome}>
         {meId && av && (
-          <button onClick={() => setFace(true)} className="cap glassbtn" style={{ all: 'unset', position: 'absolute', right: 'max(20px, calc((100% - 480px) / 2 + 20px))', top: 146, cursor: 'pointer', fontSize: 10, letterSpacing: '.2em', textTransform: 'uppercase', color: mine ? 'var(--t1)' : 'var(--candle)', zIndex: 2, padding: '9px 14px', borderRadius: 99, background: 'linear-gradient(180deg,rgba(251,239,223,.16),rgba(251,239,223,.05))', border: '1px solid rgba(251,239,223,.22)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.18), 0 6px 18px rgba(0,0,0,.25)', backdropFilter: 'blur(14px) saturate(1.4)', WebkitBackdropFilter: 'blur(14px) saturate(1.4)' }}>{mine ? 'Dress up' : 'Make your little you'}</button>
+          <button onClick={() => setFace(true)} aria-label={mine ? '換裝' : '建立你的小人'} className="dressbtn" style={{ right: 'max(20px, calc((100% - 480px) / 2 + 20px))' }}>
+            <svg width="38" height="38" viewBox="0 0 38 38" fill="none" aria-hidden><path d="M18.47 7.44c2.58-.1 5.11.72 7.14 2.32a10.5 10.5 0 0 1 3.76 5.55c.13.46.24.83.3 1.31.37-.35.81-.82 1.21-1.12.64-.5 1.72-1.85 2.57-1.09.19.17.31.42.31.68.04.85-1.91 5.14-2.31 6.17-.37.96-1.38 2.23-2.32 2.69-.19.09-.58 1.04-.72 1.21-1.8 2.93-5.33 5.22-8.77 5.37-3.55.2-6.99-1.31-9.24-4.07-.28-.35-.57-.72-.81-1.1-.27-.43-.5-1-.85-1.37-.2-.22-.52-.38-.76-.56-.54-.41-.88-.91-1.21-1.49-.53-.95-2.38-5.81-2.48-6.7-.03-.26.02-.57.2-.78.14-.18.35-.26.57-.27.21-.02.39.03.58.13.77.4 1.85 1.6 2.55 2.22.2-1.76 1.57-4.32 2.77-5.6 2.02-2.15 4.62-3.3 7.51-3.49z" stroke="currentColor" /><path fill="currentColor" d="M18.6 21.12c.6-.05 1.27.18 1.47.8.09.26.06.54-.07.77-.2.37-.54.52-.92.63-.65.07-1.37-.2-1.53-.89-.06-.26-.01-.54.14-.77.22-.33.54-.46.91-.54z" /><circle cx="16.13" cy="19.55" r=".87" fill="currentColor" /><circle cx="21.5" cy="19.55" r=".87" fill="currentColor" /></svg>
+            {!mine && <span className="dressdot" aria-hidden />}
+          </button>
         )}
         {showTicks && (
           <div className="wrap" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, pointerEvents: 'none' }}>
@@ -102,7 +105,7 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
           </div>
         )}
       </div>
-      <style>{`@keyframes heroIn{from{opacity:0}}@keyframes noteIn{0%{opacity:0;transform:translateY(6px)}15%,75%{opacity:1;transform:none}100%{opacity:0}}`}</style>
+      <style>{`@keyframes heroIn{from{opacity:0}}.dressbtn{all:unset;box-sizing:border-box;position:absolute;top:146px;z-index:2;width:48px;height:48px;border-radius:99px;display:grid;place-items:center;cursor:pointer;color:#FBEFDF;-webkit-tap-highlight-color:transparent;border:1px solid rgba(251,239,223,.22);background:linear-gradient(180deg,rgba(251,239,223,.16),rgba(251,239,223,.05));box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 6px 18px rgba(0,0,0,.25);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform .15s}.dressbtn:active{transform:scale(.92)}.dressdot{position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:99px;background:var(--candle);box-shadow:0 0 8px var(--candle);animation:pulse 1.6s ease-in-out infinite}@keyframes noteIn{0%{opacity:0;transform:translateY(6px)}15%,75%{opacity:1;transform:none}100%{opacity:0}}`}</style>
       <style>{`.tree-canvas{position:absolute!important;inset:0}.tree-canvas canvas{display:block;width:100%!important;height:100%!important;cursor:grab}`}</style>
     </div>
     <Sheet center open={done} onClose={closeDone} label="今天已完成點燈">

@@ -1,15 +1,20 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 
-/** 懸浮玻璃導覽列：合唱、小卡、聖誕樹（中間）、LIVE、CAMERA。LIVE 與 CAMERA 開放前鎖住 */
+/**
+ * 懸浮導覽列（Figma 2275-1013）：合唱、小卡、聖誕樹（中間凸出）、LIVE、CAMERA。
+ * 玻璃 A 曜石、中間選中呼吸光暈、兩側選中燭光微暈。LIVE 與 CAMERA 開放前上鎖。
+ */
 export default function TabBar({ eventDay = false, liveOpen = false }: { eventDay?: boolean; liveOpen?: boolean }) {
   const path = usePathname();
   const router = useRouter();
   const [cam, setCam] = useState(false);
   const [fresh, setFresh] = useState(false);
   const [note, setNote] = useState('');
+  const [tap, setTap] = useState<string | null>(null);
+  useEffect(() => { setTap(null); }, [path]);
 
   useEffect(() => {
     if (!eventDay) return;
@@ -33,48 +38,47 @@ export default function TabBar({ eventDay = false, liveOpen = false }: { eventDa
     if (path === '/camera' && fresh) { localStorage.setItem('xmas-cam-seen', '1'); setFresh(false); }
   }, [path, fresh]);
 
-  // 液態指示：兩顆水滴，前緣先到、後緣慢慢跟上並融合
-  const navRef = useRef<HTMLElement>(null);
-  const [tap, setTap] = useState<string | null>(null);
-  useEffect(() => { setTap(null); }, [path]);
-  const [pos, setPos] = useState<{ x: number; dir: number } | null>(null);
   const activeHref = tap || (path === '/record' ? '/chorus' : path);
-  useLayoutEffect(() => {
-    const nav = navRef.current; if (!nav) return;
-    const el = nav.querySelector<HTMLElement>(`[data-href="${activeHref}"]`);
-    if (!el) { setPos(null); return; }
-    const x = el.offsetLeft + el.offsetWidth / 2;
-    setPos(p => ({ x, dir: p ? Math.sign(x - p.x) : 0 }));
-  }, [activeHref]);
-
   const say = (m: string) => { setNote(m); setTimeout(() => setNote(''), 2200); };
-  const items: { href: string; label: string; icon: React.ReactNode; locked?: boolean; lockMsg?: string; center?: boolean }[] = [
+
+  type Item = { href: string; label: string; icon: React.ReactNode; locked?: boolean; lockMsg?: string };
+  const left: Item[] = [
     { href: '/chorus', label: '合唱', icon: <IcChorus /> },
-    { href: '/card', label: '小卡', icon: <IcCard /> },
-    { href: '/home', label: '聖誕樹', icon: <IcTree />, center: true },
+    { href: '/card', label: '小卡', icon: <IcGift /> },
+  ];
+  const right: Item[] = [
     { href: '/live', label: '首映夜現場', icon: <IcLive />, locked: !liveOpen, lockMsg: '12/25 首映夜開場後解鎖' },
     { href: '/camera', label: '底片相機', icon: <IcCamera />, locked: !(cam || path === '/camera'), lockMsg: '12/25 報到後解鎖，每人 16 張' },
   ];
 
+  const tab = (i: Item) => {
+    const on = activeHref === i.href;
+    const inner = (<>
+      <span className="ic">{i.icon}</span>
+      {i.locked && <IcLock />}
+      {i.href === '/camera' && fresh && !i.locked && <span className="tab-dot" aria-hidden />}
+    </>);
+    return i.locked
+      ? <button key={i.href} type="button" className="tab" aria-label={`${i.label}（未解鎖）`} aria-disabled onClick={() => { say(i.lockMsg || '還沒解鎖'); try { navigator.vibrate?.(12); } catch { /* ignore */ } }}>{inner}</button>
+      : <Link key={i.href} href={i.href} onClick={() => setTap(i.href)} className={`tab${on ? ' on' : ''}`} aria-label={i.label} aria-current={on ? 'page' : undefined} onMouseEnter={() => router.prefetch(i.href)}>{inner}</Link>;
+  };
+  const homeOn = activeHref === '/home';
+
   return (
     <div className="gtabs">
-      <nav aria-label="主選單" ref={navRef}>
-        <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden><filter id="goo"><feGaussianBlur in="SourceGraphic" stdDeviation="6" result="b" /><feColorMatrix in="b" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" /></filter></svg>
-        {pos && <div className="goo" aria-hidden data-dir={pos.dir}>
-          {[0, 1, 2, 3, 4, 5].map(k => <i key={k} className={`drop d${k}`} style={{ transform: `translateX(${pos.x}px)` }} />)}
-        </div>}
-        {items.map(i => {
-          const on = activeHref === i.href;
-          const cls = `${i.center ? 'ctr' : ''} ${i.locked ? 'lk' : ''}`;
-          const inner = (<>
-            <span className="ic">{i.icon}</span>
-            {i.locked && <span className="lock" aria-hidden><IcLock /></span>}
-            {i.href === '/camera' && fresh && !i.locked && <span className="tab-dot" aria-hidden />}
-          </>);
-          return i.locked
-            ? <button key={i.href} data-href={i.href} type="button" className={cls} aria-label={`${i.label}（未解鎖）`} aria-disabled onClick={() => { say(i.lockMsg || '還沒解鎖'); try { navigator.vibrate?.(12); } catch { /* ignore */ } }}>{inner}</button>
-            : <Link key={i.href} data-href={i.href} href={i.href} onClick={() => setTap(i.href)} className={cls} aria-label={i.label} aria-current={on ? 'page' : undefined} onMouseEnter={() => router.prefetch(i.href)}>{inner}</Link>;
-        })}
+      <nav aria-label="主選單">
+        <span className="glass" aria-hidden />
+        <div className="side">{left.map(tab)}</div>
+        <Link href="/home" onClick={() => setTap('/home')} className={`ctr${homeOn ? ' on' : ''}`} aria-label="聖誕樹" aria-current={homeOn ? 'page' : undefined} onMouseEnter={() => router.prefetch('/home')}>
+          <span className="press"><span className="lift">
+            <i className="halo" aria-hidden />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="off" src="/nav/tree-off.webp" alt="" draggable={false} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="onimg" src="/nav/tree-on.webp" alt="" draggable={false} />
+          </span></span>
+        </Link>
+        <div className="side">{right.map(tab)}</div>
       </nav>
       {note && <div className="gnote" role="status">{note}</div>}
       {fresh && path !== '/camera' && !note && <Link href="/camera" className="gnote cam">底片相機已解鎖，每人 16 張</Link>}
@@ -83,55 +87,77 @@ export default function TabBar({ eventDay = false, liveOpen = false }: { eventDa
   );
 }
 
+const NOISE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
+
 const CSS = `
-.gtabs{position:fixed;left:8px;right:8px;bottom:calc(8px + var(--safe-b));z-index:50;pointer-events:none}
-.gtabs nav{pointer-events:auto;max-width:464px;margin:0 auto;height:64px;display:flex;align-items:center;justify-content:space-around;padding:0 6px;border-radius:24px;
-  background:linear-gradient(180deg,rgba(251,239,223,.13),rgba(251,239,223,.05));
-  border:1px solid rgba(251,239,223,.18);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(255,255,255,.04),0 12px 32px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.25);
-  backdrop-filter:blur(22px) saturate(1.7);-webkit-backdrop-filter:blur(22px) saturate(1.7)}
-.gtabs nav>a,.gtabs nav>button{all:unset;position:relative;z-index:1;flex:1;height:100%;display:grid;place-items:center;cursor:pointer;color:rgba(251,239,223,.55);-webkit-tap-highlight-color:transparent;transition:color .2s}
-.gtabs .ic{display:grid;place-items:center;width:44px;height:44px;border-radius:16px;transition:background .25s,transform .2s}
-.gtabs nav>a:active .ic,.gtabs nav>button:active .ic{transform:scale(.92)}
-.gtabs nav>a[aria-current=page]{color:var(--candle)}
-.gtabs nav{position:relative}
-.gtabs nav>a,.gtabs nav>button{z-index:1}
-.gtabs .goo{position:absolute;inset:0;filter:url(#goo);opacity:.2;pointer-events:none}
-.gtabs .drop{position:absolute;left:-26px;top:calc(50% - 26px);width:52px;height:52px;border-radius:50%;background:var(--candle)}
-.gtabs .drop.d0{width:52px;height:52px;left:-26.0px;top:calc(50% - 26.0px);transition:transform 0.46s cubic-bezier(.3,1.3,.5,1) 0.000s}
-.gtabs .drop.d1{width:47px;height:47px;left:-23.5px;top:calc(50% - 23.5px);transition:transform 0.53s cubic-bezier(.55,0,.25,1) 0.035s}
-.gtabs .drop.d2{width:42px;height:42px;left:-21.0px;top:calc(50% - 21.0px);transition:transform 0.60s cubic-bezier(.55,0,.25,1) 0.070s}
-.gtabs .drop.d3{width:37px;height:37px;left:-18.5px;top:calc(50% - 18.5px);transition:transform 0.67s cubic-bezier(.55,0,.25,1) 0.105s}
-.gtabs .drop.d4{width:32px;height:32px;left:-16.0px;top:calc(50% - 16.0px);transition:transform 0.74s cubic-bezier(.55,0,.25,1) 0.140s}
-.gtabs .drop.d5{width:27px;height:27px;left:-13.5px;top:calc(50% - 13.5px);transition:transform 0.81s cubic-bezier(.55,0,.25,1) 0.175s}
-.gtabs nav>a[aria-current=page] .ic{color:var(--candle)}
-@media (prefers-reduced-motion:reduce){.gtabs .drop{transition:none!important}}
-.gtabs .ctr .ic{width:50px;height:50px;border-radius:18px}
-.gtabs .ctr .ic svg{width:30px;height:30px}
-.gtabs .ic svg{width:25px;height:25px}
-.gtabs .lk{color:rgba(251,239,223,.26)}
-.gtabs .lock{position:absolute;left:calc(50% + 6px);top:calc(50% - 2px);width:18px;height:18px;border-radius:7px;display:grid;place-items:center;color:#1a0a0d;background:linear-gradient(180deg,#f6dca6,#c99a52);box-shadow:0 2px 6px rgba(0,0,0,.45),0 0 0 2px rgba(20,8,10,.85)}
-.gtabs .tab-dot{position:absolute;top:12px;left:calc(50% + 12px);width:6px;height:6px;border-radius:99px;background:var(--candle);box-shadow:0 0 10px var(--candle);animation:pulse 1.4s ease-in-out infinite}
-.gnote{pointer-events:auto;position:absolute;left:50%;bottom:76px;transform:translateX(-50%);white-space:nowrap;padding:10px 16px;border-radius:14px;background:rgba(28,11,15,.86);border:1px solid rgba(242,201,138,.35);color:var(--candle);font-size:12px;letter-spacing:.08em;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);animation:gIn .3s cubic-bezier(.2,.8,.2,1)}
+.gtabs{position:fixed;left:0;right:0;bottom:var(--nav-b);z-index:50;pointer-events:none;display:flex;justify-content:center}
+.gtabs nav{pointer-events:auto;position:relative;isolation:isolate;width:334px;max-width:calc(100% - 16px);height:50px;border-radius:64px;display:flex;align-items:center;justify-content:space-between;padding:0 20px}
+
+/* A 曜石：深色煙燻玻璃、上亮下暗的漸層細邊、極淡顆粒 */
+.gtabs .glass{position:absolute;inset:0;z-index:-1;border-radius:inherit;
+  background:linear-gradient(180deg,rgba(40,29,30,.60),rgba(11,7,8,.76));
+  box-shadow:0 18px 38px rgba(0,0,0,.62),0 3px 10px rgba(0,0,0,.45),inset 0 10px 18px -12px rgba(255,238,220,.16);
+  backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6)}
+.gtabs .glass::before,.gtabs .glass::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+.gtabs .glass::before{padding:1px;background:linear-gradient(180deg,rgba(255,240,222,.46),rgba(255,240,222,.05) 42%,rgba(255,240,222,.03) 70%,rgba(255,240,222,.16));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.gtabs .glass::after{opacity:.11;mix-blend-mode:overlay;background:${NOISE}}
+
+/* 兩側：未選灰、選中米白＋燭光微暈 */
+.gtabs .side{width:88px;display:flex;justify-content:space-between}
+.gtabs .tab{all:unset;position:relative;width:32px;height:32px;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.gtabs .tab::after{content:'';position:absolute;inset:-9px -12px}
+.gtabs .tab::before{content:'';position:absolute;inset:-9px;border-radius:50%;background:radial-gradient(closest-side,rgba(242,201,138,.30),rgba(242,201,138,0));opacity:0;transform:scale(.5);transition:opacity .3s,transform .45s cubic-bezier(.3,1.4,.5,1)}
+.gtabs .tab.on::before{opacity:1;transform:none}
+.gtabs .ic{display:grid;color:rgba(172,172,172,.8);transition:color .28s}
+.gtabs .ic svg{width:24px;height:24px;overflow:visible}
+.gtabs .tab.on .ic{color:#FBEFDF;animation:tabPop .46s cubic-bezier(.3,1.5,.5,1)}
+.gtabs .tab:active .ic{transform:scale(.9)}
+@keyframes tabPop{0%{transform:scale(.8)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+.gtabs .lock{position:absolute;left:4px;top:4px;width:25px;height:25px;pointer-events:none}
+.gtabs .tab-dot{position:absolute;top:0;right:-2px;width:6px;height:6px;border-radius:99px;background:var(--candle);box-shadow:0 0 10px var(--candle);animation:pulse 1.4s ease-in-out infinite}
+
+/* 中間聖誕樹：未選略暗略小；選中回彈上浮、光暈每 5 秒呼吸 */
+.gtabs .ctr{position:absolute;left:50%;top:calc(50% - 2px);width:90px;height:90px;margin:-45px 0 0 -45px;-webkit-tap-highlight-color:transparent}
+.gtabs .ctr::after{content:'';position:absolute;inset:14px}
+.gtabs .press,.gtabs .lift{position:absolute;inset:0}
+.gtabs .press{transition:transform .14s}
+.gtabs .ctr:active .press{transform:scale(.88)}
+.gtabs .lift{transform:scale(.92);transition:transform .5s cubic-bezier(.3,1.6,.5,1)}
+.gtabs .ctr.on .lift{transform:translateY(-3px)}
+.gtabs .ctr img{position:absolute;pointer-events:none;-webkit-user-drag:none;user-select:none}
+.gtabs .off{inset:0;width:90px;height:90px;filter:brightness(.8) saturate(.85);transition:filter .4s,opacity .35s}
+.gtabs .onimg{left:-10.9px;top:-10.9px;width:111.8px;height:111.8px;opacity:0;transition:opacity .35s}
+.gtabs .ctr.on .off{filter:none}
+.gtabs .ctr.on .onimg{opacity:1}
+.gtabs .halo{position:absolute;left:17px;top:17px;width:56px;height:56px;border-radius:17px;box-shadow:0 0 22px 8px rgba(226,140,90,.55);opacity:0}
+.gtabs .ctr.on .halo{animation:ctrBloom .5s ease-out,ctrBreathe 5s ease-in-out .5s infinite}
+@keyframes ctrBloom{0%{opacity:0;transform:scale(.7)}60%{opacity:.9;transform:scale(1.12)}100%{opacity:.35;transform:scale(1)}}
+@keyframes ctrBreathe{0%,100%{opacity:.35}50%{opacity:.85}}
+@media (prefers-reduced-motion:reduce){.gtabs *{animation:none!important;transition:none!important}.gtabs .ctr.on .halo{opacity:.5}}
+
+.gnote{pointer-events:auto;position:absolute;left:50%;bottom:108px;transform:translateX(-50%);white-space:nowrap;padding:10px 16px;border-radius:14px;background:rgba(28,11,15,.9);border:1px solid rgba(242,201,138,.35);color:var(--candle);font-size:12px;letter-spacing:.08em;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);animation:gIn .3s cubic-bezier(.2,.8,.2,1)}
 @keyframes gIn{from{transform:translate(-50%,8px);opacity:0}}
 `;
 
-const S = { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-function IcChorus() { // 麥克風加聲波
-  return <svg {...S}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0" /><path d="M12 17.5V21M9 21h6" /></svg>;
+/* 以下圖示路徑取自 Figma 元件「Component 2」（2275-849） */
+function IcChorus() {
+  return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden><path stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" d="M1.85 11.32c0-2.09 0-3.14.39-3.95.39-.84 1.07-1.51 1.9-1.91.82-.38 1.86-.38 3.96-.38s3.14 0 3.95.39c.84.4 1.51 1.07 1.91 1.9.38.81.38 1.86.38 3.95v1.36c0 2.09 0 3.14-.39 3.95-.39.84-1.07 1.51-1.9 1.91-.81.38-1.86.38-3.95.38-2.1 0-3.14 0-3.96-.39-.84-.39-1.51-1.07-1.91-1.9-.38-.81-.38-1.86-.38-3.95zM22.25 13.58v-3.1c0-1.37 0-2.06-.31-2.46-.23-.29-.53-.48-.89-.56-.5-.1-1.12.2-2.35.8-.53.25-.79.38-.99.58-.13.14-.24.31-.31.5-.1.26-.1.55-.1 1.14v3.1c0 .6 0 .9.1 1.16.08.18.19.35.33.5.29.26.63.46 1 .58 1.23.57 1.84.86 2.33.75.35-.07.67-.27.89-.55.3-.41.3-1.08.3-2.44z" /></svg>;
 }
-function IcCard() { // 小卡
-  return <svg {...S}><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><path d="M7 10h6M7 13.5h10" /><path d="M16 8.6l.5 1 1.1.2-.8.8.2 1.1-1-.5-1 .5.2-1.1-.8-.8 1.1-.2z" strokeWidth="1" /></svg>;
+function IcGift() {
+  return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M20 7h-1.21c.13-.41.21-.9.21-1.5C19 3.57 17.43 2 15.5 2c-1.62 0-2.7 1.48-3.4 3.09C11.41 3.58 10.27 2 8.5 2 6.57 2 5 3.57 5 5.5c0 .6.08 1.09.21 1.5H4c-1.1 0-2 .9-2 2s.9 2 2 2h16c1.1 0 2-.9 2-2s-.9-2-2-2zM15.5 4c.83 0 1.5.67 1.5 1.5C17 7 16.37 7 16 7h-2.48c.51-1.58 1.25-3 1.98-3zM7 5.5C7 4.67 7.67 4 8.5 4c.89 0 1.71 1.53 2.2 3H8c-.37 0-1 0-1-1.5zM5 13H4v7c0 1.1.9 2 2 2h5v-9H5zm13 0h-5v9h5c1.1 0 2-.9 2-2v-7h-2z" /></svg>;
 }
-function IcTree() { // 聖誕樹與星星
-  return <svg {...S}><path d="M12 2.6l.8 1.6 1.7.3-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.3z" strokeWidth="1.2" /><path d="M12 8l-4 5h2.2L7 17.5h10L13.8 13H16z" /><path d="M12 17.5V21" /></svg>;
+function IcLive() {
+  return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden><path fillRule="evenodd" d="M23.33 11.23C22.27 5.32 19.91 3.58 18.65 3.58c-1.96 0-2.47 1.46-6.65 1.51-4.18-.05-4.68-1.51-6.65-1.51C4.09 3.58 1.72 5.32.67 11.23c-.6 3.38-1.26 8.41.3 9.02 1.94.75 2.6-1.13 4.73-2.72 2.17-1.61 3.21-1.99 6.3-1.99s4.13.38 6.3 1.99c2.13 1.59 2.79 3.47 4.73 2.72 1.56-.61.91-5.64.3-9.02zM7.2 12a2.4 2.4 0 1 1 0-4.8 2.4 2.4 0 0 1 0 4.8zm8.4 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4zM18 9.6a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4z" /></svg>;
 }
-function IcLive() { // 首映夜票根
-  return <svg {...S}><path d="M3.5 8.5V7a1.5 1.5 0 0 1 1.5-1.5h14A1.5 1.5 0 0 1 20.5 7v1.5a2.5 2.5 0 0 0 0 5V17a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17v-1.5a2.5 2.5 0 0 0 0-5z" /><path d="M15 6v2M15 10.5v3M15 16v2" strokeDasharray="0" /><path d="M7.5 10.5h4M7.5 13.5h3" /></svg>;
+function IcCamera() {
+  return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden><path fillRule="evenodd" d="M20.25 6.09h-3.19l-.76-2.12a.75.75 0 0 0-.7-.5H8.4a.75.75 0 0 0-.7.5L6.94 6.09H3.75c-1.04 0-1.88.84-1.88 1.88v10.69c0 1.03.84 1.87 1.88 1.87h16.5c1.04 0 1.88-.84 1.88-1.87V7.97c0-1.04-.84-1.88-1.88-1.88zM12 16.78a3.75 3.75 0 1 1 0-7.5 3.75 3.75 0 0 1 0 7.5zm-2.25-3.75a2.25 2.25 0 1 0 4.5 0 2.25 2.25 0 0 0-4.5 0z" /></svg>;
 }
-function IcCamera() { // 底片相機
-  return <svg {...S}><rect x="3" y="7" width="18" height="12.5" rx="2.5" /><path d="M8.5 7l1.2-2.2h4.6L15.5 7" /><circle cx="12" cy="13.2" r="3.4" /><path d="M17.6 10h.01" strokeWidth="2" /></svg>;
-}
-function IcLock() {
-  return <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
+function IcLock() { // Figma 相機上鎖版的金色鎖
+  return <svg className="lock" viewBox="0 0 25 25" aria-hidden>
+    <defs><linearGradient id="tabLockGold" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#F6DCA6" /><stop offset="1" stopColor="#C99A52" /></linearGradient></defs>
+    <rect x="12.5" y="13" width="12" height="12" rx="4.67" fill="url(#tabLockGold)" />
+    <rect x="16.36" y="18.7" width="4.28" height="3.05" rx=".76" fill="#1A0A0D" stroke="#1A0A0D" strokeWidth=".8" />
+    <path d="M17.28 18.69v-.91a1.22 1.22 0 0 1 2.44 0v.91" fill="none" stroke="#1A0A0D" strokeWidth=".8" strokeLinecap="round" />
+  </svg>;
 }

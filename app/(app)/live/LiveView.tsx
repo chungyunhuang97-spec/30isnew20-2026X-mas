@@ -273,7 +273,7 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
       {s.results.length > 0 && <Results s={s} />}
 
       {kind === 'player' && lot.state === 'open' && (
-        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 'calc(80px + var(--safe-b))', zIndex: 40, background: 'linear-gradient(180deg,rgba(11,7,8,0),rgba(11,7,8,.94) 22%)', paddingTop: 26 }}>
+        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 'var(--nav-clear)', zIndex: 40, background: 'linear-gradient(180deg,rgba(11,7,8,0),rgba(11,7,8,.94) 22%)', paddingTop: 26 }}>
           <div className="wrap" style={{ paddingBottom: 12 }}>
             {block ? (
               <div className="row" style={{ padding: '14px 0', borderTop: '1px solid var(--hair)' }}>
