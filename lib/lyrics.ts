@@ -12,22 +12,11 @@ const wishWords = ['We', 'wish', 'you', 'a', 'Merry', 'Christmas'];
 const happy: Note[] = [['And', D4, .5, 0], ['a', D4, .5, 1], ['Hap', E4, 1, 2], ['py', A4, 1, 2], ['New', Fs4, 1, 3], ['Year', G4, 2, 4]];
 const happyWords = ['And', 'a', 'Happy', 'New', 'Year'];
 
+/** 只唱前 4 句：三句 We wish you a Merry Christmas，最後一句 And a Happy New Year（現場全員） */
 export const LINES: Line[] = [
   { text: 'We wish you a Merry Christmas', words: wishWords, notes: wish(D4, G4, A4, G4, Fs4, E4, E4) },
   { text: 'We wish you a Merry Christmas', words: wishWords, notes: wish(E4, A4, B4, A4, G4, Fs4, D4) },
   { text: 'We wish you a Merry Christmas', words: wishWords, notes: wish(D4, B4, C5, B4, A4, G4, E4) },
-  { text: 'And a Happy New Year', words: happyWords, notes: happy },
-  {
-    text: 'Good tidings we bring to you and your kin',
-    words: ['Good', 'tidings', 'we', 'bring', 'to', 'you', 'and', 'your', 'kin'],
-    notes: [['Good', D4, 1, 0], ['ti', G4, 1, 1], ['dings', G4, 1, 1], ['we', G4, 1, 2], ['bring', Fs4, 2, 3],
-      ['to', Fs4, 1, 4], ['you', G4, 1, 5], ['and', Fs4, 1, 6], ['your', E4, 1, 7], ['kin', D4, 2, 8]],
-  },
-  {
-    text: 'Good tidings for Christmas',
-    words: ['Good', 'tidings', 'for', 'Christmas'],
-    notes: [['Good', A4, 1, 0], ['ti', B4, 1, 1], ['dings', A4, 1, 1], ['for', G4, 1, 2], ['Christ', D5, 1, 3], ['mas', D4, 1, 3]],
-  },
   { text: 'And a Happy New Year', words: happyWords, notes: happy },
 ];
 

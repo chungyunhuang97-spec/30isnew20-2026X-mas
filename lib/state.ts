@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { rest, enc } from './db';
-import { DAILY_LINES, SCHEDULE, EVENT_DATE } from './config';
+import { DAILY_LINES, FINAL_LINE, SCHEDULE, EVENT_DATE } from './config';
 import { taipeiDate, lineForDate, daysBetween } from './time';
 import { getSession } from './session';
 
@@ -50,7 +50,7 @@ export function cardLocked(s: Settings, now = Date.now()): boolean {
   return now >= Date.parse(s.card_lock_at);
 }
 
-/** 12/25 第 7 句（全員合唱）只有主辦 Joe 的帳號能錄 */
+/** 12/25 最後一句（現場全員合唱）只有主辦 Joe 的帳號能錄 */
 export const FINAL_RECORDER = 'Joe';
 export const isFinalRecorder = (p?: { kind: string; name: string } | null) => !!p && p.kind === 'player' && p.name.trim().toLowerCase() === FINAL_RECORDER.toLowerCase();
 
@@ -59,14 +59,14 @@ export function today(s: Settings, p?: { kind: string; name: string } | null) {
   const line = lineForDate(date);
   return {
     date, line, simulated: !!s.sim_date,
-    canRecord: line !== null && (line <= DAILY_LINES || (line === 7 && isFinalRecorder(p))),
+    canRecord: line !== null && (line <= DAILY_LINES || (line === FINAL_LINE && isFinalRecorder(p))),
     daysToEvent: daysBetween(date, EVENT_DATE),
     beforeStart: date < SCHEDULE[0].date,
   };
 }
 
 /** 當晚功能（LIVE 分頁、首頁 Live now）要「日期到 12/25（含模擬日期）」而且主辦已開放報到才出現。
- *  只看 phase 的話，之前測試跑完的流程會讓模擬 12/19 時前台也顯示交換完禮物。 */
+ *  只看 phase 的話，之前測試跑完的流程會讓模擬錄影期間時前台也顯示交換完禮物。 */
 export function liveOpenFor(phase: string, s: Settings, p?: { kind: string; name: string } | null) {
   return phase !== 'pre' && today(s, p).date >= EVENT_DATE;
 }
@@ -89,7 +89,7 @@ export const me = cache(async function me(): Promise<Participant | null> {
   return p;
 });
 
-/** 聖誕樹狀態：6 段燈串對應 12/19–12/24，每段看「這個人」那天有沒有錄；沒登入時看那天有沒有人錄。星星 12/25 亮 */
+/** 聖誕樹狀態：days 對應 12/22–12/24 每人錄的那幾天，看「這個人」那天有沒有錄；沒登入時看那天有沒有人錄。星星 12/25 亮 */
 export async function treeState(s: Settings, viewerId?: string | null) {
   const useTest = !!s.sim_date;
   const q = viewerId

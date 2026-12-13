@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import DressSheet from './DressSheet';
 import Sheet from './Sheet';
 import type { Avatar } from './Tree3D';
+import { STRANDS } from '@/lib/config';
 
 const Tree3D = dynamic(() => import('./Tree3D'), { ssr: false });
 export type TreeState = { lit: number; total: number; star: boolean; days: boolean[]; players: number };
@@ -82,13 +83,16 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
     on(); window.addEventListener('scroll', on, { passive: true });
     return () => { window.removeEventListener('scroll', on); cancelAnimationFrame(raf); };
   }, [full]);
-  const mask = t.days.map((d, i) => d && i + 1 !== hold);
-  const litNow = mask.filter(Boolean).length;
+  const dayLit = t.days.map((d, i) => d && i + 1 !== hold);
+  const litNow = dayLit.filter(Boolean).length;
+  // 樹上有 6 段燈，一天亮 2 段
+  const per = Math.max(1, Math.round(STRANDS / Math.max(1, t.days.length)));
+  const mask = dayLit.flatMap(d => Array(per).fill(d) as boolean[]);
   const myAv = meId ? av?.find(a => a.id === meId) : undefined;
   return (<>
     <div style={{ position: full ? 'sticky' : 'relative', top: 0, zIndex: 0, ...style, ...(celebrate ? { animation: 'heroIn .9s ease both' } : null) }}>
       <div ref={inner} style={{ position: 'absolute', inset: 0, }}>
-        <Tree3D total={t.total} mask={mask} star={t.star} avatars={av} gifts={gifts} giftColors={giftColors} dropId={drop} giftDrop={giftFor} zoomRef={zoom} className="tree-canvas" />
+        <Tree3D total={mask.length} mask={mask} star={t.star} avatars={av} gifts={gifts} giftColors={giftColors} dropId={drop} giftDrop={giftFor} zoomRef={zoom} className="tree-canvas" />
         {note && <div className="cap" style={{ position: 'absolute', left: 0, right: 0, top: '8%', textAlign: 'center', color: 'var(--candle)', animation: 'noteIn 3.1s ease both', pointerEvents: 'none' }}>Day {String(celebrate).padStart(2, '0')} · lit</div>}
         {redoNote && <div className="cap" style={{ position: 'absolute', left: 0, right: 0, top: '8%', textAlign: 'center', color: 'var(--candle)', animation: 'noteIn 3.1s ease both', pointerEvents: 'none' }}>New take saved</div>}
         {giftNote && <div className="cap" style={{ position: 'absolute', left: 0, right: 0, top: '8%', textAlign: 'center', color: 'var(--candle)', animation: 'noteIn 4.1s ease both', pointerEvents: 'none' }}>Your gift is under the tree</div>}
