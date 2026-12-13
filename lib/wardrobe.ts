@@ -51,6 +51,9 @@ const HIDE: Record<string, [number, number]> = {
 
 /** 模型位置（測試時可改） */
 export const MODEL_BASE = { url: '/models' };
+/** 每次部署換一個版本號，模型可以放心讓手機長期快取 */
+const MV = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ? `?v=${process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA.slice(0, 8)}` : '';
+const vurl = (u: string) => u.startsWith(MODEL_BASE.url) ? u + MV : u;
 let loader: GLTFLoader | null = null;
 const gltfCache = new Map<string, Promise<THREE.Group>>();
 const skinCache = new Map<string, Promise<ArrayBuffer>>();
@@ -58,12 +61,12 @@ export function loadModel(url: string) { return load(url); }
 function load(url: string) {
   if (!loader) { loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); }
   let p = gltfCache.get(url);
-  if (!p) { p = loader.loadAsync(url).then(g => { g.scene.updateMatrixWorld(true); return g.scene; }); gltfCache.set(url, p); }
+  if (!p) { p = loader.loadAsync(vurl(url)).then(g => { g.scene.updateMatrixWorld(true); return g.scene; }); gltfCache.set(url, p); }
   return p;
 }
 function loadSkin(id: string) {
   let p = skinCache.get(id);
-  if (!p) { p = fetch(`${MODEL_BASE.url}/outfit_${id}.skin.bin`).then(r => r.arrayBuffer()); skinCache.set(id, p); }
+  if (!p) { p = fetch(vurl(`${MODEL_BASE.url}/outfit_${id}.skin.bin`)).then(r => r.arrayBuffer()); skinCache.set(id, p); }
   return p;
 }
 /** 量化過的頂點先轉回浮點，再把節點的縮放位移烘進幾何，之後物件就在身體座標原點 */
@@ -170,11 +173,19 @@ function recolorTexture(key: string, src: THREE.Texture, hex: string, mask?: HTM
       const m = mask ? imageData(Object.assign(mask, {})).d.data : null;
       const mScale = mask ? mask.width / c.width : 1;
       const t = new THREE.Color(hex); const tr = t.r * 255, tg = t.g * 255, tb = t.b * 255;
+      // 分段處理，每段最多 12ms 就讓出畫面，換色時小人照常走動不卡
+      const slice = async (step: number, fn: (i: number) => void) => {
+        let t0 = performance.now();
+        for (let i = 0; i < a.length; i += step) {
+          fn(i);
+          if ((i & 0xffff) === 0 && performance.now() - t0 > 12) { await new Promise(r => setTimeout(r, 0)); t0 = performance.now(); }
+        }
+      };
       // 主色：飽和像素的色相中位數；整件偏灰（米白、駝色）就整件換
       const hues: number[] = []; let satSum = 0, n = 0;
-      for (let i = 0; i < a.length; i += 16) { if (a[i + 3] < 8) continue; const [h, sa, l] = rgbToHsl(a[i] / 255, a[i + 1] / 255, a[i + 2] / 255); if (l < .03) continue; satSum += sa; n++; if (sa > .2) hues.push(h); }
+      await slice(16, i => { if (a[i + 3] < 8) return; const [h, sa, l] = rgbToHsl(a[i] / 255, a[i + 1] / 255, a[i + 2] / 255); if (l < .03) return; satSum += sa; n++; if (sa > .2) hues.push(h); });
       hues.sort((p, q) => p - q); const domH = hues.length ? hues[hues.length >> 1] : 0; const lowSat = n ? satSum / n < .22 : true;
-      const weight = (r: number, g: number, b: number) => {
+      const hueW = (r: number, g: number, b: number) => {
         if (lowSat) return 1;
         const [h, sa, l] = rgbToHsl(r / 255, g / 255, b / 255);
         if (l < .03) return 1; // UV 外的黑邊跟著換，避免邊緣留線
@@ -182,15 +193,20 @@ function recolorTexture(key: string, src: THREE.Texture, hex: string, mask?: HTM
         const dh = Math.min(Math.abs(h - domH), 360 - Math.abs(h - domH));
         return dh < 28 ? 1 : dh > 45 ? 0 : 1 - (dh - 28) / 17;
       };
+      const W = new Float32Array(a.length >> 2);
       let ref = 0, rn = 0;
-      for (let i = 0; i < a.length; i += 4) { if (a[i + 3] < 8) continue; if (!mask && weight(a[i], a[i + 1], a[i + 2]) < .99) continue; if (mask && m![((Math.floor(i / 4 / c.width) * mScale | 0) * mask.width + ((i / 4 % c.width) * mScale | 0)) * 4] < 128) continue; ref += .2126 * a[i] + .7152 * a[i + 1] + .0722 * a[i + 2]; rn++; }
+      await slice(4, i => {
+        const p = i >> 2;
+        const w = mask ? m![((Math.floor(p / c.width) * mScale | 0) * mask.width + ((p % c.width) * mScale | 0)) * 4] / 255 : hueW(a[i], a[i + 1], a[i + 2]);
+        W[p] = w;
+        if (a[i + 3] >= 8 && w > .99) { ref += .2126 * a[i] + .7152 * a[i + 1] + .0722 * a[i + 2]; rn++; }
+      });
       ref = rn ? ref / rn : 128;
-      for (let i = 0; i < a.length; i += 4) {
-        const w = mask ? m![((Math.floor(i / 4 / c.width) * mScale | 0) * mask.width + ((i / 4 % c.width) * mScale | 0)) * 4] / 255 : weight(a[i], a[i + 1], a[i + 2]);
-        if (w <= 0) continue;
+      await slice(4, i => {
+        const w = W[i >> 2]; if (w <= 0) return;
         const k = Math.min(2.2, (.2126 * a[i] + .7152 * a[i + 1] + .0722 * a[i + 2]) / ref);
         a[i] = a[i] * (1 - w) + Math.min(255, tr * k) * w; a[i + 1] = a[i + 1] * (1 - w) + Math.min(255, tg * k) * w; a[i + 2] = a[i + 2] * (1 - w) + Math.min(255, tb * k) * w;
-      }
+      });
       x.putImageData(d, 0, 0);
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = src.flipY; tex.channel = src.channel;
@@ -213,7 +229,7 @@ async function outfitMaterial(outfitId: string, color: string | null | undefined
   if (!p) {
     p = (async () => {
       const m = src.clone() as THREE.MeshPhysicalMaterial;
-      if (isBow) m.map = await recolorTexture(key, src.map!, BOW_RED, await loadMask(`${MODEL_BASE.url}/outfit_315.bow.png`));
+      if (isBow) m.map = await recolorTexture(key, src.map!, BOW_RED, await loadMask(vurl(`${MODEL_BASE.url}/outfit_315.bow.png`)));
       else {
         m.map = await recolorTexture(key, src.map!, c.hex);
         if (m.sheen && m.sheenColor) { // 反光跟著換色，亮度維持原本的
@@ -261,13 +277,15 @@ async function buildOutfit(id: string, f: FigureParts, color?: string | null) {
 const baseMat = new WeakMap<FigureParts, THREE.Material>();
 const token = new WeakMap<FigureParts, number>();
 /** 換上整套造型。模型下載完才換上去；連續快速切換時只套最後一次 */
-export async function applyLook(f: FigureParts, look: Look) {
+export async function applyLook(f: FigureParts, look: Look, prepare?: (o: THREE.Object3D) => Promise<unknown>) {
   const t = (token.get(f) || 0) + 1; token.set(f, t);
   const [hair, outfit] = await Promise.all([
     look.hair ? buildHair(look.hair, look.hairColor).catch(() => null) : null,
     look.outfit ? buildOutfit(look.outfit, f, look.outfitColor).catch(() => null) : null,
   ]);
   if (token.get(f) !== t) return;
+  // 先在背景把新衣服、新頭髮的材質編譯好再換上，換上那一格不會頓
+  if (prepare) { const tmp = new THREE.Group(); if (hair) tmp.add(hair); if (outfit) tmp.add(outfit); await prepare(tmp).catch(() => {}); if (hair) tmp.remove(hair); if (outfit) tmp.remove(outfit); if (token.get(f) !== t) return; }
   for (const o of [...f.head.children]) if (o.name === 'hair' || o.name === 'face') f.head.remove(o);
   for (const o of [...f.body.children]) if (o.name === 'outfit') f.body.remove(o);
   if (hair) f.head.add(hair);
