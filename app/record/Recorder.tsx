@@ -1,4 +1,5 @@
 'use client';
+import VideoPlayer from '@/components/VideoPlayer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -18,9 +19,9 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   const [phase, setPhase] = useState<Phase>('off');
   const [count, setCount] = useState(3);
   const [elapsed, setElapsed] = useState(-1);
-  const [guide, setGuide] = useState(true);
+  const [hearing, setHearing] = useState(false);
   const [err, setErr] = useState('');
-  const [clip, setClip] = useState<{ url: string; blob: Blob; mime: string; offset: number } | null>(null);
+  const [clip, setClip] = useState<{ url: string; blob: Blob; mime: string; offset: number; fromFile?: boolean } | null>(null);
   const [submittedBefore, setSubmittedBefore] = useState(hasExisting);
   const [song, setSong] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -116,6 +117,16 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
     x.restore();
   }
 
+  /** 錄之前先聽一次這句：3 拍倒數接旋律，不錄影 */
+  function hear() {
+    const ac = audioRef.current; if (!ac || hearing) return;
+    ac.resume?.();
+    const t0 = ac.currentTime + .05;
+    for (let i = 0; i < 3; i++) tone(i === 2 ? 81 : 76, t0 + i * BEAT, .07, .14, 'sine');
+    const mt = t0 + 3 * BEAT; tl.forEach(n => tone(n.midi, mt + n.start, n.dur * .92));
+    setHearing(true); setTimeout(() => setHearing(false), (3 * BEAT + CLIP_SECONDS) * 1000 + 200);
+  }
+
   function record() {
     const ac = audioRef.current, s = streamRef.current; if (!s) return;
     setClip(null); setErr('');
@@ -149,7 +160,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       setPhase('review'); setElapsed(-1);
     };
     rec.start(250);
-    if (ac && guide) { const mt = t0 + 3 * BEAT; tl.forEach(n => tone(n.midi, mt + n.start, n.dur * .92)); }
+    // 錄影時不放旋律（會被錄進去）；要聽旋律請在錄之前按「先聽這句」
     setTimeout(() => {
       setPhase('rec');
       const tick = () => {
@@ -165,7 +176,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]; if (!f) return;
     const type = f.type || (f.name.toLowerCase().endsWith('.mov') ? 'video/quicktime' : 'video/mp4');
-    setClip({ url: URL.createObjectURL(f), blob: f, mime: type, offset: 0 });
+    setClip({ url: URL.createObjectURL(f), blob: f, mime: type, offset: 0, fromFile: true });
     setPhase('review');
     e.target.value = '';
   }
@@ -214,11 +225,10 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)', opacity: 0, pointerEvents: 'none' }} />
         <canvas ref={canvasRef} aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: live ? 'block' : 'none' }} />
         {phase === 'review' || phase === 'uploading' ? (
-          clip && <video key={clip.url} src={clip.url} playsInline autoPlay loop controls={false}
-            onLoadedMetadata={e => { e.currentTarget.currentTime = clip.offset / 1000; }}
-            onTimeUpdate={e => { const v = e.currentTarget; if (clip.offset && v.currentTime > clip.offset / 1000 + CLIP_SECONDS) v.currentTime = clip.offset / 1000; }}
-            onClick={e => { const v = e.currentTarget; v.currentTime = clip.offset / 1000; v.muted = false; v.play(); }}
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+          clip && <div style={{ position: 'absolute', inset: 0 }}>
+            <VideoPlayer key={clip.url} src={clip.url} fit="cover" autoPlay
+              start={clip.offset / 1000} end={clip.fromFile ? undefined : clip.offset / 1000 + CLIP_SECONDS} />
+          </div>
         ) : null}
         {!live && phase !== 'review' && phase !== 'uploading' && (
           <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--t3)', fontSize: 12, letterSpacing: '.2em' }}>
@@ -226,7 +236,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
           </div>
         )}
         {/* KTV 歌詞 */}
-        <div style={{ position: 'absolute', left: 0, right: 0, top: 0, padding: '14px 16px 26px', background: 'linear-gradient(180deg,rgba(11,7,8,.72),rgba(11,7,8,0))', textAlign: 'center' }}>
+        {phase !== 'review' && phase !== 'uploading' && <div style={{ position: 'absolute', left: 0, right: 0, top: 0, padding: '14px 16px 26px', background: 'linear-gradient(180deg,rgba(11,7,8,.72),rgba(11,7,8,0))', textAlign: 'center' }}>
           <div style={{ fontFamily: 'var(--en)', fontWeight: 500, fontSize: 'clamp(17px,5vw,22px)', letterSpacing: '-.01em', lineHeight: 1.3 }}>
             {words.map((x, i) => (
               <span key={i} style={{
@@ -235,7 +245,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
               }}>{x.w}</span>
             ))}
           </div>
-        </div>
+        </div>}
         {phase === 'count' && (
           <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'rgba(11,7,8,.35)' }}>
             <span className="thin" style={{ fontSize: 140, color: 'var(--cream)' }}>{count}</span>
@@ -255,14 +265,14 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
 
         {(phase === 'off' || phase === 'starting') && <>
           <button className="btn solid" onClick={startCamera} disabled={phase === 'starting'}>開啟相機</button>
-          <p className="faint" style={{ fontSize: 12, margin: 0 }}>戴耳機對拍最準。按下錄影後先 3、2、1 倒數，接著錄 3 秒。歌詞會像 KTV 一樣跟著旋律亮起。</p>
+          <p className="faint" style={{ fontSize: 12, margin: 0 }}>錄影時不會放旋律，想先抓音可以按「先聽這句」。按下錄影後 3、2、1 倒數，接著錄 3 秒，歌詞會照節奏一個字一個字亮起。</p>
         </>}
 
         {phase === 'ready' && <>
           <button className="btn solid" onClick={record}>開始錄</button>
           <div className="row" style={{ fontSize: 12 }}>
-            <button onClick={() => setGuide(!guide)} style={{ all: 'unset', cursor: 'pointer', color: 'var(--t2)' }}>
-              引導旋律 <span className={guide ? 'candle' : 'faint'}>{guide ? '開' : '關'}</span>
+            <button onClick={hear} disabled={hearing} style={{ all: 'unset', cursor: 'pointer', color: hearing ? 'var(--candle)' : 'var(--t2)' }}>
+              {hearing ? '播放中' : '先聽這句'}
             </button>
             <button onClick={() => setLook(!look)} style={{ all: 'unset', cursor: 'pointer', color: 'var(--t2)' }}>
               美肌 <span className={look ? 'candle' : 'faint'}>{look ? '開' : '關'}</span>
@@ -277,7 +287,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
             {phase === 'uploading' ? '上傳中' : practice ? '好，練習結束' : submittedBefore ? '用這段取代原本的' : '交出去'}
           </button>
           <button className="btn line" disabled={phase === 'uploading'} onClick={() => { setClip(null); if (streamRef.current) setPhase('ready'); else if (supported()) startCamera(); else fileRef.current?.click(); }}>重錄</button>
-          <p className="faint" style={{ fontSize: 12, margin: 0, textAlign: 'center' }}>點畫面可以開聲音重播</p>
+          <p className="faint" style={{ fontSize: 12, margin: 0, textAlign: 'center' }}>可以暫停、拖進度條重看，滿意再交出去</p>
         </>}
 
         {phase === 'fallback' && <>

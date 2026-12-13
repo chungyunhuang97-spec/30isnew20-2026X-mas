@@ -13,9 +13,9 @@ import { guardNaN } from '@/lib/figure';
 
 const GLASS_O = 1;
 
-export type Avatar = { id: string; name: string; hair?: string | null; hairColor?: string | null; outfit?: string | null; face?: string | null };
-const lookOf = (a: Avatar): Look => ({ hair: a.hair || null, hairColor: a.hairColor || null, outfit: a.outfit || null, face: 'berry' }); // 五官固定莓果鼻
-const lookKey = (a: Avatar) => [a.hair, a.hairColor, a.outfit, a.face].join(',');
+export type Avatar = { id: string; name: string; hair?: string | null; hairColor?: string | null; outfit?: string | null; outfitColor?: string | null; face?: string | null };
+const lookOf = (a: Avatar): Look => ({ hair: a.hair || null, hairColor: a.hairColor || null, outfit: a.outfit || null, outfitColor: a.outfitColor || null, face: 'berry' }); // 五官固定莓果鼻
+const lookKey = (a: Avatar) => [a.hair, a.hairColor, a.outfit, a.outfitColor, a.face].join(',');
 type Props = { total: number; mask: boolean[]; star: boolean; avatars?: Avatar[]; gifts?: string[]; giftColors?: Record<string, string>; dropId?: string | null; giftDrop?: string | null; className?: string; finaleKey?: string; zoomRef?: { current: number } };
 
 /** 玻璃聖誕樹：可 360 度拖曳旋轉；每段影片點亮一顆燈；全亮時播一次全亮動畫；星星只有 star=true 才亮 */
