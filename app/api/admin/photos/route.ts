@@ -15,14 +15,14 @@ export async function GET(req: Request) {
   if (new URL(req.url).searchParams.get('list')) {
     const [people, rows, live] = await Promise.all([
       rest<{ id: string; name: string }[]>('xmas_participants?kind=eq.player&select=id,name&order=sort.asc,created_at.asc'),
-      rest<{ id: string; participant_id: string; shot_no: number; storage_path: string; created_at: string }[]>(`xmas_photos?is_test=eq.${test}&uploaded=eq.true&select=id,participant_id,shot_no,storage_path,created_at&order=created_at.asc`),
+      rest<{ id: string; participant_id: string; shot_no: number; storage_path: string; taken_at: string }[]>(`xmas_photos?is_test=eq.${test}&uploaded=eq.true&select=id,participant_id,shot_no,storage_path,taken_at&order=taken_at.asc`),
       getLive(),
     ]);
     const urls = await signedUrls(rows.map(r => r.storage_path), 3600 * 6);
     const nameOf = (id: string) => people.find(p => p.id === id)?.name || '已刪除';
     return ok({
       test, developed: live.phase === 'done',
-      photos: rows.filter(r => urls[r.storage_path]).map(r => ({ id: r.id, pid: r.participant_id, name: nameOf(r.participant_id), no: r.shot_no, at: r.created_at, url: urls[r.storage_path] })),
+      photos: rows.filter(r => urls[r.storage_path]).map(r => ({ id: r.id, pid: r.participant_id, name: nameOf(r.participant_id), no: r.shot_no, at: r.taken_at, url: urls[r.storage_path] })),
     });
   }
   const [people, shots] = await Promise.all([
