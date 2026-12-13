@@ -9,6 +9,7 @@ export const runtime = 'nodejs';
 export async function POST(req: Request) {
   const p = await me();
   if (!p) return bad('請先登入', 401);
+  if (p.kind !== 'player') return bad('每天的合唱只開放給交換者', 403);
   const { lineNo, path, mime, offset } = await body<{ lineNo?: number; path?: string; mime?: string; offset?: number }>(req);
   const s = await getSettings();
   const t = today(s, p);

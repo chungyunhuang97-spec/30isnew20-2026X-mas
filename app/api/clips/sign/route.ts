@@ -8,6 +8,7 @@ const EXT: Record<string, string> = { 'video/mp4': 'mp4', 'video/webm': 'webm', 
 export async function POST(req: Request) {
   const p = await me();
   if (!p) return bad('請先登入', 401);
+  if (p.kind !== 'player') return bad('每天的合唱只開放給交換者', 403);
   const { lineNo, mime } = await body<{ lineNo?: number; mime?: string }>(req);
   const s = await getSettings();
   const t = today(s, p);

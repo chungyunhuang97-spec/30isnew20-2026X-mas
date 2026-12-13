@@ -11,6 +11,7 @@ export const dynamic = 'force-dynamic';
 export default async function RecordPage() {
   const p = await me();
   if (!p) redirect('/');
+  if (p.kind !== 'player') redirect('/home'); // 每天的合唱只開放給交換者
   const s = await getSettings();
   const t = today(s, p);
   // 不在錄影日：用第一句當練習，不上傳

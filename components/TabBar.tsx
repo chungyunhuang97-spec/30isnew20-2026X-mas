@@ -14,6 +14,8 @@ export default function TabBar({ eventDay = false, liveOpen = false }: { eventDa
   const [fresh, setFresh] = useState(false);
   const [note, setNote] = useState('');
   const [tap, setTap] = useState<string | null>(null);
+  // 相機解鎖提示只閃 6 秒，而且不在 LIVE 頁跳（會蓋住出價按鈕）；相機圖示的小金點會一直留到打開相機
+  const [camToast, setCamToast] = useState(true);
   useEffect(() => { setTap(null); }, [path]);
 
   useEffect(() => {
@@ -33,6 +35,8 @@ export default function TabBar({ eventDay = false, liveOpen = false }: { eventDa
     const t = setInterval(() => document.visibilityState === 'visible' && check(), 8000);
     return () => { stop = true; clearInterval(t); };
   }, [eventDay, path]);
+
+  useEffect(() => { if (!fresh) return; const t = setTimeout(() => setCamToast(false), 6000); return () => clearTimeout(t); }, [fresh]);
 
   useEffect(() => {
     if (path === '/camera' && fresh) { localStorage.setItem('xmas-cam-seen', '1'); setFresh(false); }
@@ -81,7 +85,7 @@ export default function TabBar({ eventDay = false, liveOpen = false }: { eventDa
         <div className="side">{right.map(tab)}</div>
       </nav>
       {note && <div className="gnote" role="status">{note}</div>}
-      {fresh && path !== '/camera' && !note && <Link href="/camera" className="gnote cam">底片相機已解鎖，每人 16 張</Link>}
+      {fresh && camToast && path !== '/camera' && path !== '/live' && !note && <Link href="/camera" className="gnote cam">底片相機已解鎖，每人 16 張</Link>}
       <style>{CSS}</style>
     </div>
   );
