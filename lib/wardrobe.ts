@@ -23,7 +23,7 @@ export const HAIRS = [
   { id: '304', name: '空氣瀏海長直髮', color: '#4a3022' },
   { id: '305', name: '波浪高馬尾', color: '#181317' },
   { id: '306', name: '奶油鮑伯', color: '#d8c29b' },
-  { id: '308', name: '金色平頭', color: '#bca066' },
+  { id: '308', name: '平頭', color: '#bca066' },
 ] as const;
 /** 髮色色票（2026 秋冬：深咖啡、栗子、焦糖、蜂蜜金、灰米、酒紅、銅橘、墨黑） */
 export const HAIR_COLORS = ['#1a1414', '#3b2a22', '#6a4430', '#9a6a44', '#d9b26e', '#c9b9a0', '#6e2a32', '#a8552e'];
