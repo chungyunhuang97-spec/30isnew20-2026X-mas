@@ -8,7 +8,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { buildFigure, breatheFigure, figureMaterial, type FigureParts } from '@/lib/figure';
-import { applyLook, loadModel, MODEL_BASE, type Look } from '@/lib/wardrobe';
+import { applyLook, loadModel, preloadLook, MODEL_BASE, type Look } from '@/lib/wardrobe';
 import { guardNaN } from '@/lib/figure';
 
 const GLASS_O = 1;
@@ -270,6 +270,15 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
     }
     function startAct(f: Fig, act: Act, len: number) { f.mode = 'act'; f.act = act; f.actT = 0; f.actLen = len; }
 
+    // 模型全部同時下載；換上去（編譯材質、加進場景）則一個一個來，中間讓畫面喘口氣，不會一次全擠在同一格
+    let dressQ: Promise<unknown> = Promise.resolve();
+    const prep = (o: THREE.Object3D) => Promise.race([R.compileAsync(o, cam, scene), new Promise(r => setTimeout(r, 1200))]);
+    const breathe = () => new Promise(r => setTimeout(r, 60));
+    function dress(f: Fig, look: Look, first = false) {
+      preloadLook(look);
+      if (first) { applyLook(f, look, prep); return; }
+      dressQ = dressQ.then(() => applyLook(f, look, prep)).then(breathe, breathe);
+    }
     function setAvatars(list: Avatar[], drop: string | null) {
       const ids = new Set(list.map(a => a.id));
       for (const [id, f] of figs) if (!ids.has(id)) { AV.remove(f.g); figs.delete(id); }
@@ -277,7 +286,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         let f = figs.get(a.id);
         if (f) {
           f.name = a.name;
-          const k = lookKey(a); if (k !== f.lk) { f.lk = k; const ff = f; f.dressed = !!a.outfit; applyLook(ff, lookOf(a)); }
+          const k = lookKey(a); if (k !== f.lk) { f.lk = k; const ff = f; f.dressed = !!a.outfit; dress(ff, lookOf(a), a.id === drop); }
           if (a.id === drop) { f.mode = 'drop'; f.y = 4.6; f.vy = 0; }
           return;
         }
@@ -286,7 +295,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         const ang = yaw + (Math.random() - .5) * 1.8, r = RMIN + .15 + Math.random() * .8;
         const falling = avInit || a.id === drop;
         f = { ...parts, id: a.id, name: a.name, lk: lookKey(a), dressed: !!a.outfit, x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: falling ? 4.4 + Math.random() * .8 : 0, vy: 0, vx: 0, vz: 0, hd: ang + (Math.random() - .5), tx: 0, tz: 0, mode: falling ? 'drop' : 'idle', goal: 'wander', act: 'look', actT: 0, actLen: 0, gift: null, greetCD: 4 + Math.random() * 6, wait: Math.random() * 3, ph: Math.random() * 6, sq: 0, sqv: 0, tilt: new THREE.Vector2(), lastX: 0, lastZ: 0, seed: Math.random() * 10, grabT: 0, fight: 0 };
-        f.g.userData.fig = a.id; applyLook(f, lookOf(a));
+        f.g.userData.fig = a.id; dress(f, lookOf(a), a.id === drop);
         AV.add(f.g); figs.set(a.id, f);
       });
       avInit = true;
