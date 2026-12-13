@@ -1,7 +1,7 @@
 'use client';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { SCHEDULE, EVENT_DATE } from '@/lib/config';
+import { SCHEDULE, EVENT_DATE, DAILY_LINES, FINAL_LINE } from '@/lib/config';
 import { LINES } from '@/lib/lyrics';
 import FilmPlayer from '@/components/FilmPlayer';
 import DrivePanel from '@/components/DrivePanel';
@@ -116,7 +116,7 @@ export default function AdminDashboard() {
   const useTest = showTest || sim;
   const clips = d.clips.filter(c => c.is_test === useTest);
   const cardsDone = players.filter(p => filled(cardOf(p.id)));
-  const todayLine = d.today.line && d.today.line <= 6 ? d.today.line : null;
+  const todayLine = d.today.line && d.today.line <= DAILY_LINES ? d.today.line : null;
   const todayDone = todayLine ? new Set(clips.filter(c => c.line_no === todayLine).map(c => c.participant_id)) : new Set<string>();
   const clipAt = (pid: string, line: number) => clips.find(c => c.participant_id === pid && c.line_no === line);
   const latest = [...clips].filter(c => c.url).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6);
@@ -139,7 +139,7 @@ export default function AdminDashboard() {
   const launch: { ok: boolean; text: string }[] = [
     { ok: !testers.length, text: testers.length ? `刪掉 ${testers.map(p => p.name).join('、')}` : '名單裡沒有測試帳號' },
     { ok: !sim, text: sim ? '關掉模擬日期' : '模擬日期已關閉' },
-    { ok: hasJoe, text: hasJoe ? '名單裡有「Joe」，第 7 句可以錄' : '名單要有「Joe」，第 7 句才錄得了' },
+    { ok: hasJoe, text: hasJoe ? `名單裡有「Joe」，第 ${FINAL_LINE} 句可以錄` : `名單要有「Joe」，第 ${FINAL_LINE} 句才錄得了` },
     { ok: !d.clips.some(c => c.is_test), text: d.clips.some(c => c.is_test) ? '清掉測試影片' : '沒有測試影片' },
   ];
 
@@ -167,7 +167,7 @@ export default function AdminDashboard() {
       {tab === 'overview' && (
         <section className="pane ov on">
           <div className="t o1"><h3><span>Today</span><i>{d.today.date.slice(5).replace('-', '/')} 週{WEEK[dt.getDay()]}{d.today.simulated ? '（模擬）' : ''}</i></h3>
-            <div className="big xl">{dayNo > 0 && dayNo <= 6 ? <>Day {String(dayNo).padStart(2, '0')}<small> / 06</small></> : daysTo === 0 ? 'Tonight' : daysTo > 0 ? 'Soon' : 'The end'}</div>
+            <div className="big xl">{dayNo > 0 && dayNo <= DAILY_LINES ? <>Day {String(dayNo).padStart(2, '0')}<small> / {String(DAILY_LINES).padStart(2, '0')}</small></> : daysTo === 0 ? 'Tonight' : daysTo > 0 ? 'Soon' : 'The end'}</div>
             <p className="mut" style={{ marginTop: 10 }}>{d.today.line ? `今天唱第 ${d.today.line} 句「${LINES[d.today.line - 1]?.text ?? ''}」` : '今天不是錄影日'}</p>
             <div className="duo">
               <div><div className="fnt">距離首映夜</div><div className="big md">{daysTo > 0 ? <>{daysTo}<small> 天</small></> : daysTo === 0 ? '今晚' : '已結束'}</div></div>
@@ -193,17 +193,17 @@ export default function AdminDashboard() {
               {!sim && d.clips.some(c => c.is_test) && <button className="btn sm" onClick={() => setShowTest(!showTest)}>{showTest ? '看正式' : '看測試'}</button>}
               <i>每日影片・點格子播放{useTest ? '・測試影片' : ''}・共 {clips.length} 段</i></span></h3>
             <div className="scroll">
-              <div className="mx" style={{ gridTemplateColumns: `minmax(56px,84px) repeat(6,minmax(70px,1fr)) minmax(80px,1.1fr)` }}>
+              <div className="mx" style={{ gridTemplateColumns: `minmax(56px,84px) repeat(${DAILY_LINES},minmax(70px,1fr)) minmax(80px,1.1fr)` }}>
                 <span />
-                {SCHEDULE.slice(0, 6).map(s => <div key={s.line} className={`d${s.line === todayLine ? ' on' : ''}`}>{s.date.slice(5).replace('-', '/')}<b>{clips.filter(c => c.line_no === s.line).length}/{players.length}</b></div>)}
-                <div className={`d${d.today.line === 7 ? ' on' : ''}`}>12/25<b>現場</b></div>
-                {(() => { const fin = clips.find(c => c.line_no === 7); return (
-                  <button className={`c${fin?.url ? ' h' : ''}`} disabled={!fin?.url} onClick={() => fin && setView(fin)} style={{ gridColumn: 8, gridRow: `2 / span ${Math.max(1, players.length)}`, aspectRatio: 'auto', height: '100%' }}>
-                    {fin?.url ? <video src={`${fin.url}#t=0.6`} muted playsInline preload="metadata" /> : <span className="fnt">第 7 句<br />現場全員</span>}
+                {SCHEDULE.slice(0, DAILY_LINES).map(s => <div key={s.line} className={`d${s.line === todayLine ? ' on' : ''}`}>{s.date.slice(5).replace('-', '/')}<b>{clips.filter(c => c.line_no === s.line).length}/{players.length}</b></div>)}
+                <div className={`d${d.today.line === FINAL_LINE ? ' on' : ''}`}>12/25<b>現場</b></div>
+                {(() => { const fin = clips.find(c => c.line_no === FINAL_LINE); return (
+                  <button className={`c${fin?.url ? ' h' : ''}`} disabled={!fin?.url} onClick={() => fin && setView(fin)} style={{ gridColumn: DAILY_LINES + 2, gridRow: `2 / span ${Math.max(1, players.length)}`, aspectRatio: 'auto', height: '100%' }}>
+                    {fin?.url ? <video src={`${fin.url}#t=0.6`} muted playsInline preload="metadata" /> : <span className="fnt">第 {FINAL_LINE} 句<br />現場全員</span>}
                   </button>); })()}
                 {players.map(p => (<Fragment key={p.id}>
                   <div className="n">{p.name}</div>
-                  {SCHEDULE.slice(0, 6).map(s => { const c = clipAt(p.id, s.line); return (
+                  {SCHEDULE.slice(0, DAILY_LINES).map(s => { const c = clipAt(p.id, s.line); return (
                     <button key={s.line} className={`c${c?.url ? ' h' : ''}${s.line === todayLine ? ' td' : ''}`} disabled={!c?.url} onClick={() => c && setView(c)} aria-label={`${p.name} ${s.date}`}>
                       {c?.url && <video src={`${c.url}#t=0.6`} muted playsInline preload="metadata" />}
                     </button>); })}
@@ -212,8 +212,8 @@ export default function AdminDashboard() {
             </div></div>
           <div className="t c2"><h3><span>Film</span><i>完整影片</i></h3>
             <div className="scroll">
-              <p className="fnt" style={{ marginBottom: 12 }}>選字體和濾鏡後按「產生完整影片」，約 28 秒，剪好自動存檔並同步雲端，請停在這頁。錄影時只套美肌，濾鏡在這裡決定。</p>
-              <FilmPlayer admin hasFilm={!!d.settings.film_path} clips={clips.filter(c => c.url).map(c => ({ line_no: c.line_no, url: c.url!, name: nameOf(c.participant_id), offset: c.offset_ms || 0 }))} />
+              <p className="fnt" style={{ marginBottom: 12 }}>選字體和濾鏡後按「產生完整影片」，約 19 秒，剪好自動存檔並同步雲端，請停在這頁。錄影時只套美肌，濾鏡在這裡決定。</p>
+              <FilmPlayer admin hasFilm={!!d.settings.film_path} clips={clips.filter(c => c.url && c.line_no <= FINAL_LINE).map(c => ({ line_no: c.line_no, url: c.url!, name: nameOf(c.participant_id), offset: c.offset_ms || 0 }))} />
             </div></div>
         </section>
       )}
@@ -224,7 +224,7 @@ export default function AdminDashboard() {
             <div className="scroll">
               <table className="tbl"><thead><tr><th>名字</th><th>LINE</th><th>小卡</th><th>影片</th><th /></tr></thead>
                 <tbody>
-                  {players.map(p => { const c = cardOf(p.id); const n = d.clips.filter(x => x.participant_id === p.id && !x.is_test && x.line_no <= 6).length; return (
+                  {players.map(p => { const c = cardOf(p.id); const n = d.clips.filter(x => x.participant_id === p.id && !x.is_test && x.line_no <= DAILY_LINES).length; return (
                     <tr key={p.id}>
                       <td>{edit?.id === p.id
                         ? <form onSubmit={e => { e.preventDefault(); saveName(); }} className="edit">
@@ -285,7 +285,7 @@ export default function AdminDashboard() {
             <div className="list">{launch.map((x, i) => <div key={i} style={{ color: x.ok ? 'var(--t3)' : undefined }}><span className={`dot${x.ok ? ' ok' : ''}`} />{x.text}</div>)}</div></div>
           <div className="t s4 warn"><h3><span>Testing</span><i>測試工具</i></h3>
             <div className="tools">
-              <div><div>模擬日期</div><div className="fnt">只能選 12/19 到 12/25，期間錄的都算測試</div>
+              <div><div>模擬日期</div><div className="fnt">只能選 12/22 到 12/25，期間錄的都算測試</div>
                 <select value={d.settings.sim_date || ''} onChange={e => setting('sim_date', e.target.value || null)}>
                   <option value="">關閉</option>{SCHEDULE.map(s => <option key={s.date} value={s.date}>{s.date.slice(5).replace('-', '/')}</option>)}</select></div>
               <div><div>預覽用假影片</div><div className="fnt">名字開頭是「測試」的人才會放</div>

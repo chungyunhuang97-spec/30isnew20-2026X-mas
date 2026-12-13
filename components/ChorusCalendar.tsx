@@ -1,13 +1,14 @@
+import { DAILY_LINES, FINAL_LINE } from '@/lib/config';
 type Day = { date: string; md: string; line: number; done: boolean };
 
-/** 倒數日曆：12/19–12/25，交了就打勾，今天用燭光金框起來，12/25 是全員那格 */
+/** 倒數日曆：12/22–12/25，交了就打勾，今天用燭光金框起來，12/25 是全員那格 */
 export default function ChorusCalendar({ days, today }: { days: Day[]; today: string }) {
   return (
     <div style={{ marginTop: 26 }}>
-      <div className="row"><span className="cap">Countdown</span><span style={{ display: 'flex', gap: 14, fontSize: 11 }}><a href="/record?song=1" style={{ color: 'var(--t2)', borderBottom: '1px solid var(--hair)' }}>這首歌怎麼唱</a><span className="faint">已交 {days.filter(d => d.done && d.line <= 6).length} / 6</span></span></div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 5, marginTop: 10 }}>
+      <div className="row"><span className="cap">Countdown</span><span style={{ display: 'flex', gap: 14, fontSize: 11 }}><a href="/record?song=1" style={{ color: 'var(--t2)', borderBottom: '1px solid var(--hair)' }}>這首歌怎麼唱</a><span className="faint">已交 {days.filter(d => d.done && d.line <= DAILY_LINES).length} / {DAILY_LINES}</span></span></div>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${days.length},1fr)`, gap: 5, marginTop: 10 }}>
         {days.map(d => {
-          const isToday = d.date === today, past = d.date < today, final = d.line === 7;
+          const isToday = d.date === today, past = d.date < today, final = d.line === FINAL_LINE;
           const border = isToday ? 'var(--candle)' : d.done ? 'rgba(242,201,138,.35)' : 'var(--hair)';
           return (
             <div key={d.date} aria-label={`${d.md}${d.done ? ' 已交' : ''}`}

@@ -4,17 +4,19 @@ export const LIFF_ID = process.env.NEXT_PUBLIC_LIFF_ID || '2012944772-fcKDjkFX';
 export const BUCKET = 'xmas-clips';
 export const TZ = 'Asia/Taipei';
 
-/** 倒數合唱：日期 → 第幾句。第 7 句 12/25 當天全員一支手機一起錄（第二階段）。 */
+/** 倒數合唱：日期 → 第幾句。前 3 句每人每天各錄一句；第 4 句 12/25 當晚在現場用一支手機錄全員。 */
 export const SCHEDULE: { date: string; line: number }[] = [
-  { date: '2026-12-19', line: 1 },
-  { date: '2026-12-20', line: 2 },
-  { date: '2026-12-21', line: 3 },
-  { date: '2026-12-22', line: 4 },
-  { date: '2026-12-23', line: 5 },
-  { date: '2026-12-24', line: 6 },
-  { date: '2026-12-25', line: 7 },
+  { date: '2026-12-22', line: 1 },
+  { date: '2026-12-23', line: 2 },
+  { date: '2026-12-24', line: 3 },
+  { date: '2026-12-25', line: 4 },
 ];
-export const DAILY_LINES = 6;
+/** 每人各自錄的句數 */
+export const DAILY_LINES = 3;
+/** 最後一句（現場全員合唱）是第幾句 */
+export const FINAL_LINE = 4;
+/** 樹上的燈串數；每錄一天亮 STRANDS / DAILY_LINES 段 */
+export const STRANDS = 6;
 export const EVENT_DATE = '2026-12-25';
 export const CLIP_SECONDS = 3;
 

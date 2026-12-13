@@ -2,7 +2,7 @@ import Link from 'next/link';
 import TreeHero from '@/components/TreeHero';
 import LogoutLink from '@/components/LogoutLink';
 import { rest, enc } from '@/lib/db';
-import { SCHEDULE } from '@/lib/config';
+import { SCHEDULE, DAILY_LINES, FINAL_LINE } from '@/lib/config';
 import { fmtMD } from '@/lib/time';
 import { redirect } from 'next/navigation';
 import { getLive } from '@/lib/live';
@@ -25,13 +25,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   const done = new Set(clips.map(c => c.line_no));
   const dayNo = t.date.slice(8);
   const nextDay = t.line ? SCHEDULE[t.line] : null; // 明天那一句
-  const litHint = !t.line ? '' : t.line === 7 ? '全員合唱錄好了，可以到後台產生完整影片。' : t.line >= 6 ? '6 天的燈全亮了。12/25 晚上大家一起錄最後一句，點亮星星。' : `明天 ${fmtMD(nextDay!.date)} 記得回來唱第 ${nextDay!.line} 句。`;
+  const litHint = !t.line ? '' : t.line === FINAL_LINE ? '全員合唱錄好了，可以到後台產生完整影片。' : t.line >= DAILY_LINES ? `${DAILY_LINES} 天的燈全亮了。12/25 晚上大家一起錄最後一句，點亮星星。` : `明天 ${fmtMD(nextDay!.date)} 記得回來唱第 ${nextDay!.line} 句。`;
 
   let status: string;
   if (t.beforeStart) status = `${fmtMD(SCHEDULE[0].date)} 開始，每天唱一句`;
-  else if (t.canRecord && t.line === 7) status = done.has(7) ? '全員合唱已經錄好，想重錄也可以' : '今晚由你的手機錄全員合唱';
+  else if (t.canRecord && t.line === FINAL_LINE) status = done.has(FINAL_LINE) ? '全員合唱已經錄好，想重錄也可以' : '今晚由你的手機錄全員合唱';
   else if (t.canRecord) status = done.has(t.line!) ? '今天已經交了，想重錄也可以' : '今天換你唱';
-  else if (t.line === 7) status = '最後一句今晚全員一起錄';
+  else if (t.line === FINAL_LINE) status = '最後一句今晚全員一起錄';
   else status = '倒數合唱已經結束';
 
   const bar = p.kind === 'player' ? 'var(--nav-clear)' : 'calc(16px + var(--safe-b))';

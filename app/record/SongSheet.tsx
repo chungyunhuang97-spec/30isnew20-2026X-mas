@@ -6,7 +6,7 @@ import { LINES, timeline } from '@/lib/lyrics';
 
 const GAP = .35;
 
-/** 聽整首：用跟錄影一樣的速度把 7 句連起來播，歌詞逐字亮起 */
+/** 聽整首：用跟錄影一樣的速度把 4 句連起來播，歌詞逐字亮起 */
 export default function SongSheet({ open, onClose, todayLine }: { open: boolean; onClose: () => void; todayLine: number | null }) {
   const [t, setT] = useState(-1);
   const ac = useRef<AudioContext | null>(null);

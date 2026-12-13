@@ -1,10 +1,12 @@
 import { rest, signedUpload } from '@/lib/db';
 import { ok, bad } from '@/lib/http';
 import { isAdmin } from '@/lib/session';
+import { DAILY_LINES } from '@/lib/config';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-const FILES = 'A1 A3 A4 A6 A7 B1 B3 B4 B5 C1 C4 C5 D3 D4 D5 E1 E4 E5 E6'.split(' ');
+// 只放前 3 句（每人各自錄的那幾句）
+const FILES = 'A1 A3 A4 A6 A7 B1 B3 B4 B5 C1 C4 C5 D3 D4 D5 E1 E4 E5 E6'.split(' ').filter(f => Number(f[1]) <= DAILY_LINES);
 
 /**
  * 預覽用假影片（測試A 到 E，全部標成測試影片，「清除測試」一鍵刪，也不會傳到雲端）
