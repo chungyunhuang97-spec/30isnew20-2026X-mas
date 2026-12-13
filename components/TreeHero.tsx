@@ -116,6 +116,6 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
       <p className="muted" style={{ fontSize: 13, margin: '6px 0 0' }}>{litHint}</p>
       <button className="btn solid" style={{ marginTop: 22 }} onClick={closeDone}>好</button>
     </Sheet>
-    {meId && <DressSheet open={face} initial={myAv ? { hair: myAv.hair ?? null, hairColor: myAv.hairColor ?? null, outfit: myAv.outfit ?? null, face: (myAv.face || 'bean') as 'bean' } : undefined} onClose={() => setFace(false)} onSaved={async () => { setFace(false); setDrop(null); await loadAv(); setDrop(meId); }} />}
+    {meId && <DressSheet open={face} initial={myAv ? { hair: myAv.hair ?? null, hairColor: myAv.hairColor ?? null, outfit: myAv.outfit ?? null, outfitColor: myAv.outfitColor ?? null, face: (myAv.face || 'bean') as 'bean' } : undefined} onClose={() => setFace(false)} onSaved={async () => { setFace(false); setDrop(null); await loadAv(); setDrop(meId); }} />}
   </>);
 }

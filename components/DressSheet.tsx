@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import Sheet from './Sheet';
 import { buildFigure, figureMaterial, type FigureParts } from '@/lib/figure';
-import { applyLook, preloadAll, setHairColor, HAIRS, HAIR_COLORS, OUTFITS, type Look } from '@/lib/wardrobe';
+import { applyLook, preloadAll, setHairColor, HAIRS, HAIR_COLORS, OUTFITS, outfitColorsFor, type Look } from '@/lib/wardrobe';
 
 type Tab = 'hair' | 'outfit';
 const TABS: { id: Tab; zh: string }[] = [
@@ -27,7 +27,7 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
 
   useEffect(() => {
     if (!open) return;
-    const start: Look = { hair: initial?.hair || '301', hairColor: initial?.hairColor ?? null, outfit: initial?.outfit || '309', face: 'berry' }; // 五官固定莓果鼻
+    const start: Look = { hair: initial?.hair || '301', hairColor: initial?.hairColor ?? null, outfit: initial?.outfit || '309', outfitColor: initial?.outfitColor ?? null, face: 'berry' }; // 五官固定莓果鼻
     setLook(start); setErr(''); setTab('hair');
     // 先在背景把全部模型抓下來，切換時比較快
     let stop = false; const idle = setTimeout(() => preloadAll(start, () => stop), 1200);
@@ -88,6 +88,7 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
   const change = (patch: Partial<Look>) => {
     const next = { ...lookRef.current, ...patch };
     if ('hair' in patch && patch.hair !== lookRef.current.hair) next.hairColor = null; // 換髮型回到它自己的原色
+    if ('outfit' in patch && patch.outfit !== lookRef.current.outfit) next.outfitColor = null; // 換衣服回到它自己的原色
     setLook(next);
     const f = figRef.current; if (!f) return;
     if (Object.keys(patch).length === 1 && 'hairColor' in patch) {
@@ -140,7 +141,19 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
                 <div style={grid}>{HAIRS.map(h => <button key={h.id} onClick={() => change({ hair: h.id })} style={opt(look.hair === h.id)}>{h.name}</button>)}</div>
               </div>
             </>}
-            {tab === 'outfit' && <div style={grid}>{OUTFITS.map(o => <button key={o.id} onClick={() => change({ outfit: o.id })} style={opt(look.outfit === o.id)}>{o.name}</button>)}</div>}
+            {tab === 'outfit' && <>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <p style={label}>顏色</p>
+                <div style={{ display: 'flex', gap: 8, padding: 8, borderRadius: 8, background: 'rgba(211,211,211,.1)', overflowX: 'auto', scrollbarWidth: 'none' }}>
+                  {(() => { const o = OUTFITS.find(x => x.id === look.outfit); return o && <button aria-label="原色" title="原色" onClick={() => change({ outfitColor: null })} style={sw(o.orig, !look.outfitColor)} />; })()}
+                  {outfitColorsFor(look.outfit).map(c => <button key={c.id} aria-label={c.name} title={c.name} onClick={() => change({ outfitColor: look.outfitColor === c.id ? null : c.id })} style={sw(c.hex, look.outfitColor === c.id)} />)}
+                </div>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <p style={label}>衣服</p>
+                <div style={grid}>{OUTFITS.map(o => <button key={o.id} onClick={() => change({ outfit: o.id })} style={opt(look.outfit === o.id)}>{o.name}</button>)}</div>
+              </div>
+            </>}
           </div>
         </div>
         {err && <p className="err" style={{ margin: 0 }}>{err}</p>}

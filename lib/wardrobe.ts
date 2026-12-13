@@ -5,16 +5,30 @@ import { figureMaterial, guardNaN, HEAD_Y, type FigureParts } from './figure';
 import { buildFace, type FaceId } from './figureFace';
 
 /** 換裝：Blender 做好的衣服、頭髮（public/models），和程式做的五官 */
+/**
+ * 衣服：main 是可以換色的那一件（褲子、皮帶、滾邊維持原色）。
+ * skip：跟原色太接近的色票不列出。名稱不帶顏色，因為顏色可以換。
+ */
 export const OUTFITS = [
-  { id: '307', name: '酒紅高領毛衣' },
-  { id: '309', name: '駝色風衣' },
-  { id: '310', name: '飛行外套' },
-  { id: '311', name: '聖誕毛衣' },
-  { id: '312', name: '奶油帽T' },
-  { id: '313', name: '短版開襟衫' },
-  { id: '314', name: '毛衣配皮裙' },
-  { id: '315', name: '絲絨洋裝' },
+  { id: '307', name: '高領毛衣', main: '307_top', skip: ['wine'], orig: '#8e2a35' },
+  { id: '309', name: '風衣', main: '309_coat', skip: ['camel'], orig: '#c9a06a' },
+  { id: '310', name: '飛行外套', main: '310_jacket', skip: [], orig: '#5e6b3a' },
+  { id: '311', name: '聖誕毛衣', main: '311_top', skip: ['forest'], orig: '#1f5a37' },
+  { id: '312', name: '帽T', main: '312_top', skip: ['cream'], orig: '#ece7dc' },
+  { id: '313', name: '短版開襟衫', main: '313_cardigan', skip: [], orig: '#6d4127' },
+  { id: '314', name: '毛衣配皮裙', main: '314_top', skip: ['forest'], orig: '#24493a' },
+  { id: '315', name: '絲絨洋裝', main: '315_dress', skip: ['wine'], orig: '#7c1622' },
 ] as const;
+/** 衣服色票（照邀請函 dress code：黑白灰、大地色、酒紅、森林綠） */
+export const OUTFIT_COLORS = [
+  { id: 'black', name: '墨黑', hex: '#1d1b1b' },
+  { id: 'gray', name: '霧灰', hex: '#8c8781' },
+  { id: 'camel', name: '駝色', hex: '#b08a62' },
+  { id: 'wine', name: '酒紅', hex: '#6e1f2a' },
+  { id: 'forest', name: '森林綠', hex: '#2f4a3a' },
+  { id: 'cream', name: '米白', hex: '#e9e1d3' },
+] as const;
+export const outfitColorsFor = (id?: string | null) => { const o = OUTFITS.find(x => x.id === id); return o ? OUTFIT_COLORS.filter(c => !(o.skip as readonly string[]).includes(c.id)) : []; };
 export const HAIRS = [
   { id: '300', name: '油頭', color: '#141111' },
   { id: '301', name: '層次中長髮', color: '#392921' },
@@ -23,11 +37,11 @@ export const HAIRS = [
   { id: '304', name: '空氣瀏海長直髮', color: '#4a3022' },
   { id: '305', name: '波浪高馬尾', color: '#181317' },
   { id: '306', name: '奶油鮑伯', color: '#d8c29b' },
-  { id: '308', name: '金色平頭', color: '#bca066' },
+  { id: '308', name: '平頭', color: '#bca066' },
 ] as const;
 /** 髮色色票（2026 秋冬：深咖啡、栗子、焦糖、蜂蜜金、灰米、酒紅、銅橘、墨黑） */
 export const HAIR_COLORS = ['#1a1414', '#3b2a22', '#6a4430', '#9a6a44', '#d9b26e', '#c9b9a0', '#6e2a32', '#a8552e'];
-export type Look = { hair?: string | null; hairColor?: string | null; outfit?: string | null; face?: FaceId | null };
+export type Look = { hair?: string | null; hairColor?: string | null; outfit?: string | null; outfitColor?: string | null; face?: FaceId | null };
 
 /** 穿上衣服後要藏起來的手臂（袖子蓋到哪：0 肩、1 手腕）、大腿（從多高開始藏） */
 const HIDE: Record<string, [number, number]> = {
@@ -124,7 +138,99 @@ async function buildHair(id: string, color?: string | null) {
   });
   return g;
 }
-async function buildOutfit(id: string, f: FigureParts) {
+/**
+ * 衣服換色：在貼圖上做，保留布料明暗與紋理，只換顏色。
+ * 只換跟這件衣服主色同色系的像素（聖誕老人、紅白條紋、logo 這類撞色細節維持原色）。
+ * 絲絨的反光色（sheen）一起換，不然深色時會透出原本的紅光。
+ */
+const texCache = new Map<string, Promise<THREE.Texture>>();
+const matCache = new Map<string, Promise<THREE.Material>>();
+const rgbToHsl = (r: number, g: number, b: number) => {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+};
+function imageData(img: CanvasImageSource & { width: number; height: number }) {
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(img, 0, 0);
+  return { c, x, d: x.getImageData(0, 0, c.width, c.height) };
+}
+function loadMask(url: string) {
+  return new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = url; });
+}
+/** mode tint：同色系換成 hex；mode mask：遮罩內的像素換成 hex（蝴蝶結） */
+function recolorTexture(key: string, src: THREE.Texture, hex: string, mask?: HTMLImageElement) {
+  let p = texCache.get(key);
+  if (!p) {
+    p = (async () => {
+      const img = src.image as CanvasImageSource & { width: number; height: number };
+      const { c, x, d } = imageData(img); const a = d.data;
+      const m = mask ? imageData(Object.assign(mask, {})).d.data : null;
+      const mScale = mask ? mask.width / c.width : 1;
+      const t = new THREE.Color(hex); const tr = t.r * 255, tg = t.g * 255, tb = t.b * 255;
+      // 主色：飽和像素的色相中位數；整件偏灰（米白、駝色）就整件換
+      const hues: number[] = []; let satSum = 0, n = 0;
+      for (let i = 0; i < a.length; i += 16) { if (a[i + 3] < 8) continue; const [h, sa, l] = rgbToHsl(a[i] / 255, a[i + 1] / 255, a[i + 2] / 255); if (l < .03) continue; satSum += sa; n++; if (sa > .2) hues.push(h); }
+      hues.sort((p, q) => p - q); const domH = hues.length ? hues[hues.length >> 1] : 0; const lowSat = n ? satSum / n < .22 : true;
+      const weight = (r: number, g: number, b: number) => {
+        if (lowSat) return 1;
+        const [h, sa, l] = rgbToHsl(r / 255, g / 255, b / 255);
+        if (l < .03) return 1; // UV 外的黑邊跟著換，避免邊緣留線
+        if (sa < .12) return 0; // 白點、白色圖案保留
+        const dh = Math.min(Math.abs(h - domH), 360 - Math.abs(h - domH));
+        return dh < 28 ? 1 : dh > 45 ? 0 : 1 - (dh - 28) / 17;
+      };
+      let ref = 0, rn = 0;
+      for (let i = 0; i < a.length; i += 4) { if (a[i + 3] < 8) continue; if (!mask && weight(a[i], a[i + 1], a[i + 2]) < .99) continue; if (mask && m![((Math.floor(i / 4 / c.width) * mScale | 0) * mask.width + ((i / 4 % c.width) * mScale | 0)) * 4] < 128) continue; ref += .2126 * a[i] + .7152 * a[i + 1] + .0722 * a[i + 2]; rn++; }
+      ref = rn ? ref / rn : 128;
+      for (let i = 0; i < a.length; i += 4) {
+        const w = mask ? m![((Math.floor(i / 4 / c.width) * mScale | 0) * mask.width + ((i / 4 % c.width) * mScale | 0)) * 4] / 255 : weight(a[i], a[i + 1], a[i + 2]);
+        if (w <= 0) continue;
+        const k = Math.min(2.2, (.2126 * a[i] + .7152 * a[i + 1] + .0722 * a[i + 2]) / ref);
+        a[i] = a[i] * (1 - w) + Math.min(255, tr * k) * w; a[i + 1] = a[i + 1] * (1 - w) + Math.min(255, tg * k) * w; a[i + 2] = a[i + 2] * (1 - w) + Math.min(255, tb * k) * w;
+      }
+      x.putImageData(d, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = src.flipY; tex.channel = src.channel;
+      tex.wrapS = src.wrapS; tex.wrapT = src.wrapT; tex.anisotropy = src.anisotropy;
+      return tex;
+    })();
+    texCache.set(key, p);
+  }
+  return p;
+}
+const BOW_RED = '#9a1c2a';
+/** 這件衣服這個顏色要用的材質；不用換色就回原本的材質 */
+async function outfitMaterial(outfitId: string, color: string | null | undefined, src: THREE.MeshPhysicalMaterial): Promise<THREE.Material> {
+  const o = OUTFITS.find(x => x.id === outfitId); const c = OUTFIT_COLORS.find(x => x.id === color);
+  const isMain = !!o && src.name === o.main;
+  const isBow = outfitId === '315' && color === 'cream' && src.name === '315_trim'; // 洋裝換米白時，蝴蝶結改紅色
+  if (!c || !src.map || (!isMain && !isBow)) return src;
+  const key = `${outfitId}:${color}:${src.name}`;
+  let p = matCache.get(key);
+  if (!p) {
+    p = (async () => {
+      const m = src.clone() as THREE.MeshPhysicalMaterial;
+      if (isBow) m.map = await recolorTexture(key, src.map!, BOW_RED, await loadMask(`${MODEL_BASE.url}/outfit_315.bow.png`));
+      else {
+        m.map = await recolorTexture(key, src.map!, c.hex);
+        if (m.sheen && m.sheenColor) { // 反光跟著換色，亮度維持原本的
+          const l0 = m.sheenColor.r * .2126 + m.sheenColor.g * .7152 + m.sheenColor.b * .0722;
+          const tc = new THREE.Color(c.hex); const l1 = tc.r * .2126 + tc.g * .7152 + tc.b * .0722;
+          m.sheenColor.copy(tc).multiplyScalar(l1 > 0 ? Math.min(3, l0 / l1) : 1);
+        }
+      }
+      m.needsUpdate = true;
+      return guardNaN(m);
+    })();
+    matCache.set(key, p);
+  }
+  return p;
+}
+
+async function buildOutfit(id: string, f: FigureParts, color?: string | null) {
   const [src, buf] = await Promise.all([load(`${MODEL_BASE.url}/outfit_${id}.glb`), loadSkin(id)]);
   const len = new Uint32Array(buf, 0, 1)[0];
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as { meshes: { name: string; n: number }[] };
@@ -148,6 +254,7 @@ async function buildOutfit(id: string, f: FigureParts) {
     mesh.bind(f.skin.skeleton, f.skin.bindMatrix);
     g.add(mesh);
   });
+  if (color) await Promise.all(g.children.map(async ch => { const me = ch as THREE.Mesh; me.material = await outfitMaterial(id, color, me.material as THREE.MeshPhysicalMaterial).catch(() => me.material as THREE.Material); }));
   return g;
 }
 
@@ -158,7 +265,7 @@ export async function applyLook(f: FigureParts, look: Look) {
   const t = (token.get(f) || 0) + 1; token.set(f, t);
   const [hair, outfit] = await Promise.all([
     look.hair ? buildHair(look.hair, look.hairColor).catch(() => null) : null,
-    look.outfit ? buildOutfit(look.outfit, f).catch(() => null) : null,
+    look.outfit ? buildOutfit(look.outfit, f, look.outfitColor).catch(() => null) : null,
   ]);
   if (token.get(f) !== t) return;
   for (const o of [...f.head.children]) if (o.name === 'hair' || o.name === 'face') f.head.remove(o);
