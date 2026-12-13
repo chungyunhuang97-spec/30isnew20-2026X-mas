@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { LINES, timeline } from '@/lib/lyrics';
 import { CLIP_SECONDS } from '@/lib/config';
 import VideoPlayer from './VideoPlayer';
+import { useConfirm } from './ConfirmDialog';
 
 export type FilmClip = { line_no: number; url: string; name: string; offset?: number };
 
@@ -201,7 +202,8 @@ async function findFace(det: Detector | null, v: HTMLVideoElement, start: number
   return { cx: (l + r) / 2, cy: (t + b) / 2, w: r - l, h: b - t };
 }
 
-export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?: boolean }) {
+export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[]; admin?: boolean; hasFilm?: boolean }) {
+  const { ask, node: confirmNode } = useConfirm();
   const byLine = useMemo(() => LINES.map((_, i) => clips.filter(c => c.line_no === i + 1)), [clips]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -212,6 +214,8 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
   const [state, setState] = useState<'idle' | 'loading' | 'playing' | 'recording' | 'uploading'>('idle');
   const [msg, setMsg] = useState('');
   const [film, setFilm] = useState<string | null>(null);
+  // 後台從別處清掉成片時，這裡也跟著拿掉
+  useEffect(() => { if (admin && hasFilm === false) setFilm(null); }, [admin, hasFilm]);
   const [lineNow, setLineNow] = useState(-1);
   const [fontId, setFontId] = useState<string>(FILM_FONTS[0].id);
   const fontRef = useRef<FilmFont>(FILM_FONTS[0]);
@@ -515,6 +519,7 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
   const busy = state !== 'idle';
   const rendering = state === 'loading' || state === 'recording' || state === 'playing';
   return (
+    <>{confirmNode}
     <div>
       {admin && (
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
@@ -548,10 +553,12 @@ export default function FilmPlayer({ clips, admin }: { clips: FilmClip[]; admin?
         {admin && (state === 'recording' || state === 'loading'
           ? <button className="btn small line" onClick={() => stopFn.current?.()}>取消</button>
           : <button className="btn small solid" onClick={() => run(true)} disabled={busy}>{state === 'uploading' ? '存檔中' : film ? '重新產生' : '產生完整影片'}</button>)}
+        {admin && film && !busy && <button className="btn small line" onClick={async () => { if (!(await ask({ title: '刪除這支完整影片？', body: '只刪剪好的成片，大家錄的素材都還在，之後可以重新產生。', ok: '刪除' }))) return; await fetch('/api/admin/film', { method: 'DELETE' }); setFilm(null); setMsg('完整影片已刪除'); }}>刪除成片</button>}
         {!admin && <button className="btn small line" onClick={() => busy ? stopFn.current?.() : run(false)}>{busy ? '停止' : '播放'}</button>}
         <span className="cap">{state === 'loading' ? '準備素材與找臉中' : rendering ? `剪輯中 ${Math.floor(elapsed)} / ${Math.round(TOTAL)} 秒` : `${clips.length} clips`}</span>
       </div>
       {msg && <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>{msg}</p>}
     </div>
+    </>
   );
 }

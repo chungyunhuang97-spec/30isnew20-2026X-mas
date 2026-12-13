@@ -3,7 +3,7 @@ import { signedUpload, signedUrls } from '@/lib/db';
 import { uploadFromStorage } from '@/lib/gdrive';
 import { ok, bad, body } from '@/lib/http';
 import { isAdmin } from '@/lib/session';
-import { getSettings, setSetting } from '@/lib/state';
+import { getSettings, setSetting, clearFilm } from '@/lib/state';
 export const runtime = 'nodejs';
 
 /** 自動剪好的完整影片：GET 拿最新一支，POST {mime} 拿上傳網址，POST {path} 記成最新一支 */
@@ -41,4 +41,11 @@ export async function POST(req: Request) {
   if (!ext) return bad('不支援的影片格式');
   const path = `film/chorus-${Date.now()}.${ext}`;
   return ok({ uploadUrl: await signedUpload(path), path, contentType: base });
+}
+
+/** 刪掉目前的完整影片 */
+export async function DELETE() {
+  if (!(await isAdmin())) return bad('未登入', 401);
+  await clearFilm();
+  return ok();
 }

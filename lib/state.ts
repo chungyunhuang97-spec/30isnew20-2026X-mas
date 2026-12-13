@@ -38,6 +38,13 @@ export async function setSetting(key: keyof Settings, value: unknown) {
   });
 }
 
+/** 刪掉已產生的完整影片（檔案和記錄都刪）。影片素材被清掉時要一起刪，不然會留著舊的成片 */
+export async function clearFilm() {
+  const s = await getSettings();
+  if (s.film_path) { const { removeObjects } = await import('./db'); await removeObjects([s.film_path]).catch(() => {}); }
+  await setSetting('film_path', null);
+}
+
 export function cardLocked(s: Settings, now = Date.now()): boolean {
   if (s.card_locked_manual !== null) return s.card_locked_manual;
   return now >= Date.parse(s.card_lock_at);
