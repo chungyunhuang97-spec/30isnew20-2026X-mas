@@ -1,4 +1,5 @@
 'use client';
+import { fixDuration } from '@/lib/videoDuration';
 import { useEffect, useRef, useState } from 'react';
 
 /**
@@ -29,7 +30,7 @@ export default function VideoPlayer({ src, ratio = '4 / 3', start = 0, end, auto
     document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs);
     return () => { document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('webkitfullscreenchange', onFs); clearTimeout(hideT.current); };
   }, []);
-  useEffect(() => { setStarted(false); setPlaying(false); setT(0); const el = v.current; if (el && el.readyState >= 1) setDur(el.duration); }, [src]);
+  useEffect(() => { setStarted(false); setPlaying(false); setT(0); const el = v.current; if (el && el.readyState >= 1 && Number.isFinite(el.duration)) setDur(el.duration); }, [src]);
   const segEnd = end ?? dur;
   const len = Math.max(0, (isFinite(segEnd) ? segEnd : 0) - start);
 
@@ -64,7 +65,7 @@ export default function VideoPlayer({ src, ratio = '4 / 3', start = 0, end, auto
       <video ref={v} src={src} playsInline preload="metadata" onClick={toggle} autoPlay={autoPlay}
         onPlay={() => { setPlaying(true); poke(); }} onPause={() => { setPlaying(false); setShow(true); }}
         onTimeUpdate={e => { const el = e.currentTarget; if (end !== undefined && el.currentTime >= end) { el.pause(); el.currentTime = end; } setT(el.currentTime); }}
-        onLoadedMetadata={e => { setDur(e.currentTarget.duration); if (start) e.currentTarget.currentTime = start; if (autoPlay) setStarted(true); }} onDurationChange={e => setDur(e.currentTarget.duration)}
+        onLoadedMetadata={e => { const el = e.currentTarget; fixDuration(el, d => { setDur(d); if (start) el.currentTime = start; }); if (autoPlay) setStarted(true); }} onDurationChange={e => { const d = e.currentTarget.duration; if (Number.isFinite(d) && d < 1e6) setDur(d); }}
         onEnded={() => { setPlaying(false); setShow(true); }}
         style={{ width: '100%', height: '100%', objectFit: fit, display: 'block' }} />
 

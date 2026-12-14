@@ -1,6 +1,6 @@
 'use client';
-import { FILM_LOOKS, lookOf, type FilmLook } from '@/lib/filmLooks';
-import { FilmGL } from '@/lib/filmgl';
+import { lookOf } from '@/lib/filmLooks';
+import FilmGrader from './FilmGrader';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LINES, timeline } from '@/lib/lyrics';
 import { CLIP_SECONDS } from '@/lib/config';
@@ -34,8 +34,25 @@ const EXTRA_FONTS = 'https://fonts.googleapis.com/css2?family=Limelight&family=P
 const CANDLE = '#F2C98A', CREAM = '#fbefdf';
 
 const W = 1280, H = 960, LEAD = .3;
+
+/** 後台按鈕：看起來就是可以按的（有框、滑過變亮、選中是實心） */
+const FP_CSS = `
+.fp-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.fp-lab{font-size:11px;letter-spacing:.16em;color:rgba(233,228,220,.5);margin-right:4px;min-width:30px}
+.fp-step{display:flex;align-items:center;gap:10px;font-size:13px;color:rgba(233,228,220,.86);margin:0 0 12px}
+.fp-step b{display:grid;place-items:center;width:20px;height:20px;border-radius:99px;border:1px solid rgba(233,228,220,.4);font-size:11px;font-weight:500}
+.fp-chip{all:unset;box-sizing:border-box;cursor:pointer;height:34px;padding:0 14px;border-radius:99px;display:inline-flex;align-items:center;font-size:13px;color:rgba(233,228,220,.82);border:1px solid rgba(233,228,220,.24);background:rgba(255,255,255,.03);transition:background .15s,border-color .15s,color .15s}
+.fp-chip:hover:not(:disabled){border-color:rgba(233,228,220,.6);color:#f3efe8;background:rgba(255,255,255,.07)}
+.fp-chip.on,.fp-chip.on:hover:not(:disabled),.fp-chip.on:disabled{background:#e9e4dc;border-color:#e9e4dc;color:#141313}
+.fp-chip:disabled{opacity:.4;cursor:default}
+.fp-chip:focus-visible,.fp-cta:focus-visible{outline:2px solid rgba(233,228,220,.6);outline-offset:2px}
+.fp-cta{all:unset;box-sizing:border-box;cursor:pointer;height:38px;padding:0 18px;border-radius:99px;display:inline-flex;align-items:center;font-size:13px;letter-spacing:.04em;background:#e9e4dc;color:#141313;transition:opacity .15s}
+.fp-cta:hover:not(:disabled){opacity:.88}
+.fp-cta:disabled{opacity:.4;cursor:default}
+`;
 const SING = LINES.length * CLIP_SECONDS;
-const CAST = 2.6, BLACK = 1, END = 3.2;
+/** 謝幕名單 1 秒，黑畫面 0.4 秒，片尾 3.2 秒 */
+const CAST = 1, BLACK = .4, END = 3.2;
 const TOTAL = SING + CAST + BLACK + END;
 const lineAt = (i: number) => i * CLIP_SECONDS;
 
@@ -215,20 +232,21 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
   const [msg, setMsg] = useState('');
   const [film, setFilm] = useState<string | null>(null);
   // 後台從別處清掉成片時，這裡也跟著拿掉
-  useEffect(() => { if (admin && hasFilm === false) setFilm(null); }, [admin, hasFilm]);
+  useEffect(() => { if (admin && hasFilm === false) { setFilm(null); setRaw(null); setFilmLook(null); } }, [admin, hasFilm]);
   const [lineNow, setLineNow] = useState(-1);
   const [fontId, setFontId] = useState<string>(FILM_FONTS[0].id);
   const fontRef = useRef<FilmFont>(FILM_FONTS[0]);
-  const [lookId, setLookId] = useState<string>(FILM_LOOKS[0].id);
-  const lookRef = useRef<FilmLook>(FILM_LOOKS[0]);
-  const grader = useRef<{ gl: FilmGL; look: string } | null>(null);
+  const [lookId, setLookId] = useState<string>('clean');
+  /** 不調色的完整影片（試濾鏡用）與目前正式那支用的濾鏡 */
+  const [raw, setRaw] = useState<string | null>(null);
+  const [filmLook, setFilmLook] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const lastLine = useRef(-1);
   const lastTick = useRef(-1);
 
   useEffect(() => {
     if (!document.querySelector('link[data-film-fonts]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = EXTRA_FONTS; l.dataset.filmFonts = '1'; document.head.appendChild(l); }
-    if (admin) fetch('/api/admin/film').then(r => r.json()).then(j => { if (j.url) setFilm(j.url); if (j.font) pickFont(j.font, false); if (j.look) pickLook(j.look, false); }).catch(() => { });
+    if (admin) fetch('/api/admin/film').then(r => r.json()).then(j => { if (j.url) setFilm(j.url); if (j.raw) setRaw(j.raw); if (j.font) pickFont(j.font, false); if (j.look) { pickLook(j.look, false); setFilmLook(j.url ? j.look : null); } }).catch(() => { });
     return () => { stopFn.current?.(); ac.current?.close().catch(() => { }); };
   }, [admin]);
 
@@ -240,24 +258,10 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
   }
 
   function pickLook(id: string, save = true) {
-    const l = lookOf(id); lookRef.current = l; setLookId(l.id);
+    const l = lookOf(id); setLookId(l.id);
     if (save && admin) fetch('/api/admin/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ look: l.id }) }).catch(() => { });
   }
-  /** 套成片濾鏡：只調影片畫面，在歌詞與字之前做，字不會被調色 */
-  function grade(x: CanvasRenderingContext2D) {
-    const l = lookRef.current; if (!l.amount && !l.film) return;
-    if (!grader.current) {
-      const gl = FilmGL.create(Object.assign(document.createElement('canvas'), { width: W, height: H })); if (!gl) return;
-      grader.current = { gl, look: '' };
-    }
-    const gr = grader.current;
-    if (gr.look !== l.id) {
-      const lut = l.lut(); if (lut) gr.gl.setLut(lut);
-      gr.gl.smooth = 0; gr.gl.lutAmount = lut ? l.amount : 0; gr.gl.film = l.film; gr.look = l.id;
-    }
-    gr.gl.render(x.canvas, false);
-    x.drawImage(gr.gl.canvas, 0, 0, W, H);
-  }
+
   function sans() { return getComputedStyle(document.documentElement).getPropertyValue('--en').trim() || 'system-ui'; }
   function spacing(x: CanvasRenderingContext2D, px: number) { if ('letterSpacing' in x) (x as unknown as { letterSpacing: string }).letterSpacing = `${px}px`; }
 
@@ -450,14 +454,13 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
         else if (sh.kind === 'solo') { const s = p.srcs[sh.who[0]]; drawFocus(x, s.v, s.face, 0, 0, W, H, zoom); }
         else if (sh.kind === 'duo') sh.who.forEach((w, k) => drawFocus(x, p.srcs[w].v, p.srcs[w].face, k * (W / 2 + 2), 0, W / 2 - 2, H, zoom));
         else gridRects(sh.who.length).forEach((r, k) => { const s = p.srcs[sh.who[k]]; drawFocus(x, s.v, s.face, r[0], r[1], r[2], r[3], zoom); });
-        if (p.srcs.length) grade(x);
         drawAnchors(x, li);
         drawLyric(x, li, lt, !p.srcs.length);
         vignette(x);
       } else if (t < SING + CAST) {
         const ct = t - SING;
         x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
-        drawCast(x, Math.min(1, ct / .45) * Math.min(1, (CAST - ct) / .25), names);
+        drawCast(x, Math.min(1, ct / .2) * Math.min(1, (CAST - ct) / .2), names);
       } else if (t < SING + CAST + BLACK) {
         x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
       } else {
@@ -505,13 +508,13 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
   async function upload(blob: Blob) {
     setState('uploading');
     try {
-      const r1 = await fetch('/api/admin/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mime: blob.type }) });
+      const r1 = await fetch('/api/admin/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mime: blob.type, raw: true }) });
       const j1 = await r1.json(); if (!r1.ok) throw new Error(j1.error);
       const up = await fetch(j1.uploadUrl, { method: 'PUT', headers: { 'Content-Type': j1.contentType, 'x-upsert': 'true' }, body: blob });
       if (!up.ok) throw new Error('上傳失敗');
-      const r2 = await fetch('/api/admin/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: j1.path }) });
+      const r2 = await fetch('/api/admin/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: j1.path, raw: true }) });
       const j2 = await r2.json(); if (!r2.ok) throw new Error(j2.error);
-      setFilm(j2.url); setMsg('完整影片已存好，也會同步到 Google 雲端；大家 12/25 起可在首頁存到相簿');
+      setRaw(j2.url); setMsg('剪好了。下面可以即時切換濾鏡比較，選好再存成完整影片');
     } catch (e) { setMsg(e instanceof Error ? e.message : '存檔失敗'); }
     setState('idle'); drawStill();
   }
@@ -521,43 +524,46 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
   return (
     <>{confirmNode}
     <div>
+      <style>{FP_CSS}</style>
+      {admin && <div className="fp-step"><b>1</b>選字體，剪一支不調色的完整影片</div>}
       {admin && (
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
-          <span className="cap" style={{ marginRight: 4 }}>字體</span>
+        <div className="fp-row">
+          <span className="fp-lab">字體</span>
           {FILM_FONTS.map(f => (
-            <button key={f.id} className={`btn small ${fontId === f.id ? 'solid' : 'line'}`} disabled={busy} onClick={() => pickFont(f.id)}
-              style={{ fontFamily: f.family, fontStyle: f.style, fontWeight: f.weight, textTransform: 'none', letterSpacing: 0 }}>{f.label}</button>
+            <button key={f.id} className={`fp-chip${fontId === f.id ? ' on' : ''}`} disabled={busy} onClick={() => pickFont(f.id)}
+              style={{ fontFamily: f.family, fontStyle: f.style, fontWeight: f.weight }}>{f.label}</button>
           ))}
         </div>
       )}
-      {admin && (
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
-          <span className="cap" style={{ marginRight: 4 }}>濾鏡</span>
-          {FILM_LOOKS.map(l => (
-            <button key={l.id} title={l.note} className={`btn small ${lookId === l.id ? 'solid' : 'line'}`} disabled={busy} onClick={() => pickLook(l.id)}>{l.label}</button>
-          ))}
-        </div>
-      )}
-      {/* 有成片且不在剪輯中：直接放成片；剪輯中：顯示即時畫面 */}
-      <div style={{ display: film && !rendering ? 'block' : 'none' }}>{film && <VideoPlayer src={film} />}</div>
-      <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#000', overflow: 'hidden', borderRadius: 4, display: film && !rendering ? 'none' : 'block' }}>
+      {/* 剪輯中或還沒剪過：顯示剪輯畫面 */}
+      <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#000', overflow: 'hidden', borderRadius: 4, display: !admin || rendering || !raw ? 'block' : 'none' }}>
         <canvas ref={canvas} width={W} height={H} style={{ width: '100%', height: '100%', display: 'block' }} />
         <div ref={holder} style={{ position: 'absolute', width: 2, height: 2, opacity: 0, pointerEvents: 'none', overflow: 'hidden' }} />
         {rendering && (
           <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, background: 'rgba(251,239,223,.15)' }}>
-            <i style={{ display: 'block', height: '100%', width: `${Math.min(100, elapsed / TOTAL * 100)}%`, background: 'var(--candle)' }} />
+            <i style={{ display: 'block', height: '100%', width: `${Math.min(100, elapsed / TOTAL * 100)}%`, background: '#e9e4dc' }} />
           </div>
         )}
       </div>
-      <div className="row" style={{ marginTop: 12, alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+      <div className="fp-row" style={{ marginTop: 10 }}>
         {admin && (state === 'recording' || state === 'loading'
-          ? <button className="btn small line" onClick={() => stopFn.current?.()}>取消</button>
-          : <button className="btn small solid" onClick={() => run(true)} disabled={busy}>{state === 'uploading' ? '存檔中' : film ? '重新產生' : '產生完整影片'}</button>)}
-        {admin && film && !busy && <button className="btn small line" onClick={async () => { if (!(await ask({ title: '刪除這支完整影片？', body: '只刪剪好的成片，大家錄的素材都還在，之後可以重新產生。', ok: '刪除' }))) return; await fetch('/api/admin/film', { method: 'DELETE' }); setFilm(null); setMsg('完整影片已刪除'); }}>刪除成片</button>}
-        {!admin && <button className="btn small line" onClick={() => busy ? stopFn.current?.() : run(false)}>{busy ? '停止' : '播放'}</button>}
-        <span className="cap">{state === 'loading' ? '準備素材與找臉中' : rendering ? `剪輯中 ${Math.floor(elapsed)} / ${Math.round(TOTAL)} 秒` : `${clips.length} clips`}</span>
+          ? <button className="fp-chip" onClick={() => stopFn.current?.()}>取消</button>
+          : <button className={raw ? 'fp-chip' : 'fp-cta'} onClick={() => run(true)} disabled={busy}>{state === 'uploading' ? '存檔中' : raw ? '換字體重新剪' : '產生完整影片'}</button>)}
+        {!admin && <button className="fp-chip" onClick={() => busy ? stopFn.current?.() : run(false)}>{busy ? '停止' : '播放'}</button>}
+        <span className="fnt">{state === 'loading' ? '準備素材與找臉中' : rendering ? `剪輯中 ${Math.floor(elapsed)} / ${Math.round(TOTAL)} 秒，請停在這頁` : `${clips.length} 段素材，約 ${Math.round(TOTAL)} 秒`}</span>
       </div>
-      {msg && <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>{msg}</p>}
+      {admin && raw && !rendering && (<>
+        <div className="fp-step" style={{ marginTop: 22 }}><b>2</b>切換濾鏡比較，選好存成完整影片</div>
+        <FilmGrader total={TOTAL} raw={raw} look={lookId} onLook={id => pickLook(id)} busy={busy} onSaved={(url, l) => { setFilm(url); setFilmLook(l); }} />
+      </>)}
+      {admin && film && !rendering && (<>
+        <div className="fp-step" style={{ marginTop: 22 }}><b>3</b>大家看到的完整影片{filmLook ? `・${lookOf(filmLook).label}` : ''}</div>
+        <VideoPlayer src={film} />
+        <div className="fp-row" style={{ marginTop: 10 }}>
+          {!busy && <button className="fp-chip" onClick={async () => { if (!(await ask({ title: '刪除完整影片？', body: '剪好的影片（含試濾鏡用的那支）都會刪掉，大家錄的素材都還在，之後可以重新產生。', ok: '刪除' }))) return; await fetch('/api/admin/film', { method: 'DELETE' }); setFilm(null); setRaw(null); setFilmLook(null); setMsg('完整影片已刪除'); }}>刪除成片</button>}
+        </div>
+      </>)}
+      {msg && <p className="fnt" style={{ margin: '8px 0 0' }}>{msg}</p>}
     </div>
     </>
   );
