@@ -90,22 +90,13 @@ export function gradeLut(p: Grade, size = 33): Lut {
   return { size, data };
 }
 
-/** 八組濾鏡（加上原色共九個選項）。film 是顆粒與暗角的量 */
-export const GRADES: { id: string; label: string; note: string; film: number; g: Grade }[] = [
-  { id: 'metro', label: '地鐵青橙', note: '參考里斯本地鐵：牆面與暗部青綠、膚色暖、黑位微霧', film: .45, g: {
-    sat: .72, contrast: .4, lift: .07, white: .92, shadow: [-.05, .035, .05], mid: [.015, .01, -.02], high: [.04, .02, -.035], split: 1, teal: .9, skin: .75, neutral: [-.06, .03, .03] } },
-  { id: 'library', label: '圖書館霧綠', note: '參考圖書館：低飽和、冷灰綠、很安靜', film: .4, g: {
-    sat: .45, contrast: .18, lift: .1, white: .88, shadow: [-.03, .025, .018], mid: [-.025, .018, .005], high: [-.02, .012, .02], split: .2, teal: .7, skin: .55, neutral: [-.03, .02, .012], expo: 1.04 } },
-  { id: 'london', label: '倫敦夜色', note: '參考倫敦夜景：黑很深、燈光橘、暗部藍綠', film: .35, g: {
-    sat: .9, contrast: .75, lift: .0, white: .95, shadow: [-.05, .02, .07], mid: [.02, 0, -.03], high: [.06, .025, -.05], split: 1, teal: .6, skin: .6, crush: .06, expo: .9, neutral: [-.04, .01, .04] } },
-  { id: 'tungsten', label: '酒館燭光', note: '跟網站一樣的酒紅與燭光金：暗部酒紅、亮部琥珀', film: .45, g: {
-    sat: .85, contrast: .45, lift: .04, white: .92, shadow: [.06, -.02, .01], mid: [.035, .012, -.035], high: [.05, .03, -.03], split: .3, teal: 0, skin: .7, crush: .02 } },
-  { id: 'portra', label: '柔光人像', note: '像 Portra 底片：膚色乾淨、亮部奶油、對比低', film: .35, g: {
-    sat: .85, contrast: .1, lift: .05, white: .9, shadow: [-.01, .01, .035], mid: [.02, .01, -.012], high: [.035, .028, .005], split: .25, teal: .35, skin: .9, expo: 1.05 } },
-  { id: 'forest', label: '森林綠電影', note: '黃綠中間調、降飽和、對比高，電影感最重', film: .5, g: {
-    sat: .6, contrast: .6, lift: .03, white: .92, shadow: [-.035, .035, .015], mid: [.005, .035, -.045], high: [.03, .03, -.04], split: .3, teal: .2, skin: .55, neutral: [-.01, .03, -.015], crush: .03 } },
-  { id: 'faded', label: '褪色拍立得', note: '黑位很霧、暗部帶洋紅、亮部偏青，像舊照片', film: .55, g: {
-    sat: .68, contrast: .05, lift: .16, white: .86, shadow: [.045, -.01, .045], mid: [.015, 0, -.01], high: [-.025, .02, .03], split: .1, teal: .2, skin: .5 } },
-  { id: 'mono', label: '黑白', note: '高反差黑白，顆粒重一點', film: .65, g: {
-    sat: 0, contrast: .65, lift: .03, white: .95, shadow: [0, 0, 0], mid: [0, 0, 0], high: [0, 0, 0], split: 0, teal: 0, skin: 0, mono: true, crush: .03 } },
+/**
+ * 濾鏡（12/14 Joe 實際試過後只留這兩組，其他太暗或太亮、黑白不考慮）。
+ * sharp 是清晰度（0 到 1），柔光人像加清晰度避免臉看起來被磨平。
+ */
+export const GRADES: { id: string; label: string; note: string; film: number; sharp?: number; g: Grade }[] = [
+  { id: 'metro', label: '地鐵青橙', note: '參考里斯本地鐵：牆面與暗部青綠、膚色暖，對比比較強', film: .4, sharp: .35, g: {
+    sat: .78, contrast: .62, lift: .035, white: .95, shadow: [-.05, .035, .05], mid: [.015, .01, -.02], high: [.04, .02, -.035], split: 1, teal: .9, skin: .75, neutral: [-.06, .03, .03], crush: .025 } },
+  { id: 'portra', label: '柔光人像', note: '像 Portra 底片：膚色乾淨、亮部奶油，清晰度加強', film: .25, sharp: .75, g: {
+    sat: .9, contrast: .22, lift: .03, white: .93, shadow: [-.01, .01, .03], mid: [.02, .01, -.012], high: [.03, .024, .004], split: .25, teal: .35, skin: .9, expo: 1.01 } },
 ];

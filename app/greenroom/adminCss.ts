@@ -221,6 +221,7 @@ export const ADMIN_CSS = `
 .bs .flow .tools{grid-template-columns:repeat(2,minmax(0,1fr))}
 .bs .flow .tbl th{background:#19191b}
 .bs .tn{padding:24px 32px}
+.bs .sb.folded ~ .mn .tn{padding-top:68px}
 @media (max-width:900px){
   .bs{flex-direction:column;overflow:auto}
   .bs .sb{width:auto;flex-direction:row;align-items:center;gap:10px;padding:12px 14px;border-right:0;border-bottom:1px solid rgba(255,244,230,.08);flex-wrap:wrap}
@@ -234,4 +235,29 @@ export const ADMIN_CSS = `
   .bs .prog>div{grid-template-columns:80px minmax(0,1fr) 64px;gap:10px}
   .bs .flow .tools{grid-template-columns:1fr}
 }
+
+/* 12/14：側邊選單可以收合；首映夜跟著放大填滿 */
+.bs .sb{transition:margin-left .28s ease}
+.bs .sb.folded{margin-left:-220px}
+.bs .sb-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:26px}
+.bs .sb .sb-hd .logo{margin:0 0 0 10px}
+.bs .sb-fold{all:unset;cursor:pointer;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--t3)}
+.bs .sb-fold:hover{background:rgba(255,244,230,.06);color:var(--t1)}
+.bs .sb-open{all:unset;cursor:pointer;position:fixed;top:16px;left:16px;z-index:5;display:flex;align-items:center;gap:8px;padding:8px 14px 8px 12px;border-radius:99px;font-size:12px;color:var(--t2);background:rgba(30,30,34,.8);border:1px solid rgba(255,244,230,.14);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.bs .sb-open:hover{color:var(--t1)}
+.bs .tn{padding:24px 32px}
+.bs .sb.folded ~ .mn .tn{padding-top:68px}
+.bs .tn .g3{width:min(1640px,100%);height:min(860px,calc(100% - 84px));grid-template-columns:clamp(260px,21%,340px) minmax(0,1fr) clamp(260px,21%,340px);gap:16px}
+.bs .tn .ph-zh{font-size:clamp(28px,2.4vw,40px)}
+.bs .tn .glist b{font-size:clamp(13px,1vw,15px)}.bs .tn .glist small{font-size:clamp(11px,.85vw,13px)}
+.bs .tn .glist i{width:clamp(16px,1.2vw,20px);height:clamp(16px,1.2vw,20px)}
+.bs .tn .giftbox{width:clamp(200px,20vw,340px);height:clamp(190px,19vw,320px);margin-bottom:22px}
+.bs .tn .lot .k{font-size:clamp(21px,2vw,34px)}
+.bs .tn .lot .line{font-size:clamp(13.5px,1.1vw,18px)}
+.bs .tn .cd svg{width:clamp(132px,11vw,200px);height:clamp(132px,11vw,200px)}
+.bs .tn .cdn{font-size:clamp(46px,4vw,72px)}
+.bs .tn .bid{font-size:clamp(40px,3.6vw,64px)}
+.bs .tn .hist{font-size:clamp(13px,1vw,15px)}
+.bs .tn .stage .go{margin-top:26px;padding:14px 34px;font-size:15px;letter-spacing:.2em;border-radius:99px}
+@media (max-width:900px){.bs .sb.folded{margin-left:0}.bs .sb-open,.bs .sb-fold{display:none}}
 `;

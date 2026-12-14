@@ -36,6 +36,10 @@ const filled = (c?: Card) => !!(c && c.kw1 && c.kw2 && c.kw3 && c.kw4 && c.line)
 /** 主辦後台：五個分頁、橫向 bento（電腦與平板為主，手機一欄），石墨色加液態金屬邊 */
 export default function AdminDashboard() {
   const [d, setD] = useState<Data | null>(null);
+  /** 側邊選單收合（首映夜放大用），記在這台電腦 */
+  const [fold, setFold] = useState(false);
+  useEffect(() => { try { setFold(localStorage.getItem('xmas-admin-fold') === '1'); } catch { /* ignore */ } }, []);
+  const setFoldSaved = (v: boolean) => { setFold(v); try { localStorage.setItem('xmas-admin-fold', v ? '1' : '0'); } catch { /* ignore */ } };
   const [tab, setTab] = useState<Tab>('overview');
   const [name, setName] = useState('');
   const [qr, setQr] = useState('');
@@ -161,8 +165,10 @@ export default function AdminDashboard() {
   return (
     <main className="bs">
       <style>{ADMIN_CSS}</style>
-      <aside className="sb">
-        <div className="logo">Back<span>stage</span></div>
+      {fold && <button className="sb-open" onClick={() => setFoldSaved(false)} aria-label="展開選單"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>選單</button>}
+      <aside className={`sb${fold ? ' folded' : ''}`}>
+        <div className="sb-hd"><div className="logo">Back<span>stage</span></div>
+          <button className="sb-fold" onClick={() => setFoldSaved(true)} aria-label="收合選單" title="收合選單"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg></button></div>
         <nav className="nav" aria-label="後台分頁">
           {TABS.map(t => <button key={t.id} className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
             <span>{t.zh}{t.id === 'tonight' && eventOpen && phase && phase !== 'pre' && phase !== 'done' && <i className="live" aria-hidden />}</span>

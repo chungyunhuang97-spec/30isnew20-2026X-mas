@@ -15,12 +15,17 @@ export async function GET() {
   const s = await getSettings();
   const paths = [s.film_path, s.film_raw_path].filter(Boolean) as string[];
   const u = paths.length ? await signedUrls(paths, 3600 * 6) : {};
-  return ok({ url: s.film_path ? u[s.film_path] || null : null, raw: s.film_raw_path ? u[s.film_raw_path] || null : null, path: s.film_path, font: s.film_font, look: s.film_look });
+  return ok({ url: s.film_path ? u[s.film_path] || null : null, raw: s.film_raw_path ? u[s.film_raw_path] || null : null, path: s.film_path, font: s.film_font, look: s.film_look, ratio: s.film_ratio });
 }
 
 export async function POST(req: Request) {
   if (!(await isAdmin())) return bad('未登入', 401);
-  const b = await body<{ mime?: string; path?: string; font?: string; look?: string; raw?: boolean }>(req);
+  const b = await body<{ mime?: string; path?: string; font?: string; look?: string; raw?: boolean; ratio?: string }>(req);
+  if (b.ratio) {
+    if (!['16x9', '9x16'].includes(b.ratio)) return bad('比例不對');
+    await setSetting('film_ratio', b.ratio);
+    return ok();
+  }
   if (b.look && !b.path) {
     if (!/^[a-z]{2,16}$/.test(b.look)) return bad('濾鏡不對');
     await setSetting('film_look', b.look);

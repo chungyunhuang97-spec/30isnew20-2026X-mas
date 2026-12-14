@@ -8,7 +8,7 @@ import { rest, enc, download } from './db';
  */
 const KEY = 'google_drive';
 export const SCOPE = 'https://www.googleapis.com/auth/drive.file';
-type Conn = { refresh_token: string; folder_id: string; test_folder_id?: string; email?: string };
+type Conn = { refresh_token: string; folder_id: string; test_folder_id?: string; photo_folder_id?: string; test_photo_folder_id?: string; email?: string };
 
 /** 固定的授權回呼網址，要和 Google 用戶端設定的一字不差 */
 export const REDIRECT = process.env.GOOGLE_REDIRECT_URI || 'https://30-is-the-new-20.vercel.app/api/admin/google/callback';
@@ -71,11 +71,17 @@ async function access(c: Conn) {
 }
 
 /** 從 Storage 拿檔案傳到雲端資料夾，回傳檔案 id */
-export async function uploadFromStorage(path: string, name: string, test = false): Promise<string | null> {
+export async function uploadFromStorage(path: string, name: string, test = false, photos = false): Promise<string | null> {
   const c = await getConn(); if (!c || !configured()) return null;
   const at = await access(c);
   let parent = c.folder_id;
   if (test) { if (!c.test_folder_id) { c.test_folder_id = await mkFolder(at, '測試', c.folder_id); await saveConn(c); } parent = c.test_folder_id; }
+  // 底片相機的照片放在「底片相機」子資料夾（測試的放在 測試/底片相機）
+  if (photos) {
+    const key = test ? 'test_photo_folder_id' : 'photo_folder_id';
+    if (!c[key]) { c[key] = await mkFolder(at, '底片相機', parent); await saveConn(c); }
+    parent = c[key]!;
+  }
   const { bytes, type } = await download(path);
   const boundary = 'xmas' + Date.now();
   const meta = JSON.stringify({ name, parents: [parent] });
@@ -103,5 +109,12 @@ export async function syncClip(c: { id: string; line_no: number; storage_path: s
   const ext = c.storage_path.split('.').pop();
   const id = await uploadFromStorage(c.storage_path, `${md(c.created_at)} 第${c.line_no}句 ${name}.${ext}`, c.is_test);
   if (id) await rest(`xmas_clips?id=eq.${enc(c.id)}`, { method: 'PATCH', body: { drive_file_id: id } });
+  return id;
+}
+
+/** 把一張底片照片轉存，並記下雲端檔案 id */
+export async function syncPhoto(ph: { id: string; shot_no: number; storage_path: string; is_test: boolean; taken_at: string }, name: string) {
+  const id = await uploadFromStorage(ph.storage_path, `${md(ph.taken_at)} ${name} 第${String(ph.shot_no).padStart(2, '0')}張.jpg`, ph.is_test, true);
+  if (id) await rest(`xmas_photos?id=eq.${enc(ph.id)}`, { method: 'PATCH', body: { drive_file_id: id } });
   return id;
 }

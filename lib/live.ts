@@ -97,7 +97,7 @@ export async function drawFees(playerIds: string[]) {
   await rest('xmas_lots', { method: 'POST', body: playerIds.map(owner_id => ({ owner_id })) });
 }
 
-/** 開下一件。第一件隨機，之後用結標時算好的 next_owner */
+/** 開下一件（亮出禮物，還不能出價）。第一件隨機，之後用結標時算好的 next_owner */
 export async function openNext(): Promise<string> {
   const live = await getLive();
   if (live.lot_state === 'open') throw new Error('還有禮物在競標中');
@@ -121,11 +121,20 @@ export async function openNext(): Promise<string> {
     await rest(`xmas_bids?lot_owner=eq.${enc(owner)}`, { method: 'DELETE' });
     await rest(`xmas_lots?owner_id=eq.${enc(owner)}`, { method: 'PATCH', body: { status: 'open', round: 2, extended: 0, opened_at: now.toISOString() } });
   }
+  // 先亮出禮物讓大家看小卡，主辦按「開始競標」才開始倒數（lot_ends_at 是空的就是還沒開始）
   await patchLive({
     phase: 'auction', lot_owner: owner, lot_no: no, lot_state: 'open', next_owner: null, last_result: null,
-    lot_ends_at: new Date(now.getTime() + LOT_SECONDS * 1000).toISOString(),
+    lot_ends_at: null,
   });
   return owner;
+}
+
+/** 開始競標：開始倒數 */
+export async function startBidding() {
+  const live = await getLive();
+  if (live.phase !== 'auction' || live.lot_state !== 'open') throw new Error('先開下一件');
+  if (live.lot_ends_at) throw new Error('已經開始了');
+  await patchLive({ lot_ends_at: new Date(Date.now() + LOT_SECONDS * 1000).toISOString() });
 }
 
 /** 可以再拍一輪的流標禮物：第一輪流標，而且還有沒禮物、不是主人的人能出價 */

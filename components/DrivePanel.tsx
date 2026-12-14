@@ -43,7 +43,7 @@ export default function DrivePanel() {
       </div>
       {s.connected && (
         <div style={row}>
-          <div style={{ flex: 1 }}><div>還沒上雲端的短片</div><div className="faint" style={{ fontSize: 11 }}>{s.pending} 段。通常是連結之前交的，或上傳時網路斷掉。</div></div>
+          <div style={{ flex: 1 }}><div>還沒上雲端的影片和照片</div><div className="faint" style={{ fontSize: 11 }}>{s.pending} 個。通常是連結之前交的，或上傳時網路斷掉。</div></div>
           {s.pending > 0 && <button className="btn small line" disabled={busy} onClick={() => act('sync')}>{busy ? '上傳中' : '補傳'}</button>}
           <button className="btn small line" disabled={busy} onClick={async () => (await ask({ title: '中斷 Google 雲端連結？', body: '已上傳的檔案會留著。', ok: '中斷' })) && act('disconnect')}>中斷</button>
         </div>
