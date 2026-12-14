@@ -1,7 +1,7 @@
 import { ok, bad, body } from '@/lib/http';
 import { rest, enc } from '@/lib/db';
 import { isAdmin } from '@/lib/session';
-import { drawFees, getLive, getSeats, openNext, patchLive, ping, settle, closeIfDue, resetLive, ENDGAME_SECONDS } from '@/lib/live';
+import { drawFees, getLive, getSeats, openNext, patchLive, ping, settle, closeIfDue, resetLive, ENDGAME_SECONDS, startBidding } from '@/lib/live';
 export const runtime = 'nodejs';
 
 /** 主辦控制台的所有動作 */
@@ -40,6 +40,9 @@ export async function POST(req: Request) {
       }
       case 'open':
         await openNext();
+        break;
+      case 'start':
+        await startBidding();
         break;
       case 'close-now':
         if (live.lot_state !== 'open') return bad('沒有競標中的禮物');

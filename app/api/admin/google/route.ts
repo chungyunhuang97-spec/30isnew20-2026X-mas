@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { rest, enc } from '@/lib/db';
 import { ok, bad, body } from '@/lib/http';
 import { isAdmin } from '@/lib/session';
-import { authUrl, REDIRECT, configured, getConn, saveConn, syncClip } from '@/lib/gdrive';
+import { authUrl, REDIRECT, configured, getConn, saveConn, syncClip, syncPhoto } from '@/lib/gdrive';
 import type { Clip } from '@/lib/state';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -25,6 +25,7 @@ export async function POST(req: Request) {
   if (action === 'disconnect') { await saveConn(null); return ok(); }
   const conn = await getConn();
   const pending = await rest<(Clip & { drive_file_id: string | null })[]>('xmas_clips?drive_file_id=is.null&select=*&order=created_at.asc');
+  const photos = await rest<{ id: string; participant_id: string; shot_no: number; storage_path: string; is_test: boolean; taken_at: string }[]>('xmas_photos?drive_file_id=is.null&uploaded=is.true&select=id,participant_id,shot_no,storage_path,is_test,taken_at&order=taken_at.asc');
   if (action === 'sync') {
     if (!conn) return bad('還沒連結 Google 雲端');
     const people = await rest<{ id: string; name: string }[]>(`xmas_participants?select=id,name`);
@@ -32,13 +33,17 @@ export async function POST(req: Request) {
     const t0 = Date.now(); let done = 0;
     for (const c of pending) {
       if (Date.now() - t0 > 45000) break;
-      try { if (await syncClip(c, nameOf(c.participant_id))) done++; } catch (e) { return bad(`${done} 段已上傳，之後失敗：${e instanceof Error ? e.message : ''}`); }
+      try { if (await syncClip(c, nameOf(c.participant_id))) done++; } catch (e) { return bad(`${done} 個已上傳，之後失敗：${e instanceof Error ? e.message : ''}`); }
     }
-    return ok({ done, left: pending.length - done });
+    for (const ph of photos) {
+      if (Date.now() - t0 > 45000) break;
+      try { if (await syncPhoto(ph, nameOf(ph.participant_id))) done++; } catch (e) { return bad(`${done} 個已上傳，之後失敗：${e instanceof Error ? e.message : ''}`); }
+    }
+    return ok({ done, left: pending.length + photos.length - done });
   }
   return ok({
     configured: configured(), connected: !!conn, email: conn?.email || null,
     folderUrl: conn ? `https://drive.google.com/drive/folders/${enc(conn.folder_id)}` : null,
-    pending: pending.length,
+    pending: pending.length + photos.length,
   });
 }

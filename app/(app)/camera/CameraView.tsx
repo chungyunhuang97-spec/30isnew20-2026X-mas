@@ -15,7 +15,7 @@ const SHORT = 1200, LONG = 1800;
  * 濾鏡。12/10 起改用 iPhone 內建相機拍（真閃光、全畫質），iPhone 照片本身已經銳化，所以不再額外銳化。
  * 12/11 Joe 選「4 富士底片感」：富士負片調＋熱紅酒 .3＋霧黑，顆粒 .3、暗角 .45（對照 iPhone閃光-底片色調對照.jpg）。
  */
-const LOOK = { smooth: .15, lut: 1, film: .45, sharp: 0, glGrain: .2, clarity: 0, grain: .3 };
+const LOOK = { smooth: .08, lut: 1, film: .45, sharp: .35, glGrain: .2, clarity: 0, grain: .26 }; // 12/14 清晰度調高一點：磨皮減少、加一點銳利
 
 type Job = { blob: Blob; tries: number };
 

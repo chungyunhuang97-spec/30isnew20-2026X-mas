@@ -100,7 +100,9 @@ export default function TonightPane({ s, now, online, load, eventOpen, today, si
         <GiftFloat3D color={lot.color} className="giftbox" />
         <div className="k">{lot.card.kws.filter(Boolean).map(k => <span key={k}>#{k}</span>)}</div>
         {lot.card.line && <p className="line">「{lot.card.line}」</p>}
-        <p className="foot">送禮人拆開時公開</p>
+        {lot.state === 'open' && !lot.endsAt
+          ? <button className="btn s go" disabled={busy} onClick={() => act('start')}>開始競標</button>
+          : <p className="foot">送禮人拆開時公開</p>}
       </div>
     );
   } else if (s.phase === 'endgame' && s.endgame?.swap?.state === 'accepted') {
@@ -142,7 +144,8 @@ export default function TonightPane({ s, now, online, load, eventOpen, today, si
     {s.phase === 'pre' && B('open-checkin', '開放報到', true)}
     {s.phase === 'checkin' && <><span className="fnt">{here} 人已報到{here === 5 ? '，5 人會拿掉 200 萬那支籤' : ''}</span>{B('draw', '抽片酬與道具卡', true)}</>}
     {s.phase === 'draw' && B('open', '開出第一件禮物', true)}
-    {s.phase === 'auction' && lot?.state === 'open' && <>{B('add-time', '加 10 秒', false, { seconds: 10 })}{B('close-now', '立刻結標')}</>}
+    {s.phase === 'auction' && lot?.state === 'open' && !lot.endsAt && <><span className="fnt">大家看過小卡、都準備好了，再按開始</span>{B('start', '開始競標', true)}</>}
+    {s.phase === 'auction' && lot?.state === 'open' && !!lot.endsAt && <>{B('add-time', '加 10 秒', false, { seconds: 10 })}{B('close-now', '立刻結標')}</>}
     {s.phase === 'auction' && lot?.state !== 'open' && (s.hasNext
       ? B('open', s.pendingCount > 0 || !s.rerunCount ? '開下一件' : '流標的禮物再拍一次', true)
       : B('settle', '結束競標，補位分配', true))}

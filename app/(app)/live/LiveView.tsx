@@ -208,10 +208,13 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
   );
 
   const secs = Math.ceil(left / 1000);
-  const urgent = lot.state === 'open' && secs <= 5;
+  /** 禮物亮出來了，主辦還沒按開始 */
+  const waiting = lot.state === 'open' && !lot.endsAt;
+  const urgent = lot.state === 'open' && !waiting && secs <= 5;
   const fee = me?.fee ?? 0;
   let block: string | null = null;
-  if (kind === 'guest') block = 'guest';
+  if (waiting) block = '先看小卡，主辦按開始後就能出價';
+  else if (kind === 'guest') block = 'guest';
   else if (!me?.fee && me?.fee !== 0) block = '你沒有入座';
   else if (lot.isMine) block = '這是你準備的禮物';
   else if (me?.gift) block = `你已經標到 ${kw(me.gift.card.kws)} 的禮物`;
@@ -235,14 +238,14 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
             : <div className="thin" style={{ fontSize: 64 }}>{pad(lot.no)}<span style={{ fontSize: 20, color: 'var(--t3)', marginLeft: 6 }}>/ {pad(s.totalLots)}</span></div>}
         </div>
         <div style={{ textAlign: 'right' }}>
-          <span className="cap">{lot.state === 'open' ? (lot.extended ? `Extended ×${lot.extended}` : 'Closing in') : 'Closed'}</span>
+          <span className="cap">{waiting ? 'Get ready' : lot.state === 'open' ? (lot.extended ? `Extended ×${lot.extended}` : 'Closing in') : 'Closed'}</span>
           <div className="thin" style={{ fontSize: 64, color: urgent ? 'var(--candle)' : 'var(--cream)', transition: 'color .3s' }}>
-            {lot.state === 'open' ? String(secs).padStart(2, '0') : '00'}
+            {waiting ? '--' : lot.state === 'open' ? String(secs).padStart(2, '0') : '00'}
           </div>
         </div>
       </div>
       <div style={{ height: 1, background: 'var(--hair)', marginTop: 6, position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', inset: 0, background: urgent ? 'var(--candle)' : 'var(--t2)', transformOrigin: 'left', transform: `scaleX(${lot.state === 'open' ? Math.min(1, left / 30000) : 0})`, transition: 'transform .2s linear' }} />
+        <div style={{ position: 'absolute', inset: 0, background: urgent ? 'var(--candle)' : 'var(--t2)', transformOrigin: 'left', transform: `scaleX(${waiting ? 1 : lot.state === 'open' ? Math.min(1, left / 30000) : 0})`, transition: 'transform .2s linear' }} />
       </div>
 
       <div style={{ margin: '10px -6px 0' }}><GiftCard kws={lot.card.kws} line={lot.card.line} /></div>
