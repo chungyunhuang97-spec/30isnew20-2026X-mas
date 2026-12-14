@@ -12,7 +12,7 @@ export type Participant = {
 export type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4: string; line: string; updated_at: string };
 export type Clip = { id: string; participant_id: string; line_no: number; storage_path: string; mime: string | null; is_test: boolean; created_at: string; offset_ms?: number };
 export type Settings = {
-  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_raw_path: string | null; film_font: string | null; film_look: string | null; film_ratio: string | null;
+  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_raw_path: string | null; film_font: string | null; film_look: string | null; film_ratio: string | null; film_raw_meta: string | null;
 };
 
 export const getSettings = cache(async function getSettings(): Promise<Settings> {
@@ -28,6 +28,7 @@ export const getSettings = cache(async function getSettings(): Promise<Settings>
     film_raw_path: (m.film_raw_path as string | null) ?? null,
     film_font: (m.film_font as string | null) ?? null,
     film_ratio: (m.film_ratio as string | null) ?? null,
+    film_raw_meta: (m.film_raw_meta as string | null) ?? null,
     film_look: (m.film_look as string | null) ?? null,
   };
 });

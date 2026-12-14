@@ -91,12 +91,22 @@ export function gradeLut(p: Grade, size = 33): Lut {
 }
 
 /**
- * 濾鏡（12/14 Joe 實際試過後只留這兩組，其他太暗或太亮、黑白不考慮）。
- * sharp 是清晰度（0 到 1），柔光人像加清晰度避免臉看起來被磨平。
+ * 濾鏡（12/14 第二版）：用 Joe 的實際畫面調，每一組的臉部亮度都跟原色差不多，不會忽暗忽亮。
+ * 地鐵青橙、柔光人像是 Joe 說最好的兩組（各加一個變化），其他三組是新的方向。sharp 是清晰度（0 到 1）。
  */
 export const GRADES: { id: string; label: string; note: string; film: number; sharp?: number; g: Grade }[] = [
-  { id: 'metro', label: '地鐵青橙', note: '參考里斯本地鐵：牆面與暗部青綠、膚色暖，對比比較強', film: .4, sharp: .35, g: {
-    sat: .78, contrast: .62, lift: .035, white: .95, shadow: [-.05, .035, .05], mid: [.015, .01, -.02], high: [.04, .02, -.035], split: 1, teal: .9, skin: .75, neutral: [-.06, .03, .03], crush: .025 } },
-  { id: 'portra', label: '柔光人像', note: '像 Portra 底片：膚色乾淨、亮部奶油，清晰度加強', film: .25, sharp: .75, g: {
-    sat: .9, contrast: .22, lift: .03, white: .93, shadow: [-.01, .01, .03], mid: [.02, .01, -.012], high: [.03, .024, .004], split: .25, teal: .35, skin: .9, expo: 1.01 } },
+  { id: 'metro', label: '地鐵青橙', note: '參考里斯本地鐵：牆面與暗部青綠、膚色暖，對比強', film: .4, sharp: .4, g: {
+    sat: .8, contrast: .78, lift: .03, white: .96, shadow: [-.06, .04, .06], mid: [.018, .01, -.024], high: [.045, .022, -.04], split: 1, teal: .9, skin: .75, neutral: [-.07, .035, .035], crush: .035, expo: 1.04 } },
+  { id: 'metro2', label: '地鐵青橙・淡', note: '同一個方向、力道減半，比較日常', film: .3, sharp: .35, g: {
+    sat: .88, contrast: .45, lift: .03, white: .96, shadow: [-.03, .02, .03], mid: [.01, .005, -.012], high: [.022, .011, -.02], split: .55, teal: .5, skin: .8, neutral: [-.035, .018, .018], crush: .015, expo: 1.02 } },
+  { id: 'portra', label: '柔光人像', note: '像 Portra 底片：膚色乾淨、亮部奶油，清晰度加強', film: .25, sharp: .85, g: {
+    sat: .92, contrast: .28, lift: .025, white: .94, shadow: [-.01, .01, .03], mid: [.02, .01, -.012], high: [.03, .024, .004], split: .25, teal: .35, skin: .9, expo: 1 } },
+  { id: 'portra2', label: '柔光人像・暖', note: '柔光人像再暖一點，像傍晚的室內光', film: .25, sharp: .85, g: {
+    sat: .95, contrast: .3, lift: .025, white: .94, shadow: [.005, .005, .02], mid: [.035, .016, -.025], high: [.04, .03, -.01], split: .3, teal: .15, skin: .9, expo: 1 } },
+  { id: 'gold', label: '金色膠片', note: '像 Kodak Gold：黃金色調、紅色飽和，對比適中', film: .4, sharp: .5, g: {
+    sat: 1.05, contrast: .4, lift: .035, white: .95, shadow: [.01, 0, -.01], mid: [.035, .025, -.04], high: [.04, .035, -.03], split: .2, teal: 0, skin: .7, crush: .01, expo: 1.01 } },
+  { id: 'mist', label: '冷調霧青', note: '亮部帶一點青、黑位微霧，乾淨安靜但不灰暗', film: .3, sharp: .5, g: {
+    sat: .78, contrast: .3, lift: .05, white: .95, shadow: [-.02, .015, .03], mid: [-.012, .008, .012], high: [-.02, .012, .025], split: .3, teal: .5, skin: .8, neutral: [-.02, .012, .02], expo: 1 } },
+  { id: 'cine', label: '電影夜色', note: '青橙分離、黑色深，但臉維持亮度', film: .35, sharp: .45, g: {
+    sat: .9, contrast: .6, lift: .01, white: .97, shadow: [-.045, .015, .055], mid: [.02, .004, -.02], high: [.045, .02, -.035], split: 1, teal: .55, skin: .75, crush: .04, expo: 1.07 } },
 ];
