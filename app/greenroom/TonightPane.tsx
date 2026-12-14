@@ -77,33 +77,30 @@ export default function TonightPane({ s, now, online, load, eventOpen, today, si
   const lotsSorted = [...(s.lotColors || [])].sort((a, b) => (a.no ?? 99) - (b.no ?? 99));
   const swapHolder = s.endgame?.holder || s.roster.find(r => r.prop === 'swap')?.name || null;
 
-  // 左：倒數（沒有倒數時顯示目前階段）
-  const ring = endsAt ? (
+  // 右上：倒數（沒有倒數時是空的圈）
+  const ring = (
     <div className="cd">
       <svg viewBox="0 0 200 200" aria-hidden><circle cx="100" cy="100" r="92" className="tr" /><circle cx="100" cy="100" r="92" className="pg" style={{ strokeDashoffset: 578 * (1 - frac) }} /></svg>
-      <div className={`cdn${secs <= 5 ? ' hot' : ''}`}>{String(secs).padStart(2, '0')}<small>秒</small></div>
-    </div>
-  ) : (
-    <div className="phase">
-      <div className="en">{STEPS[Math.max(0, idx)]?.en}</div>
-      <div className="ph-zh">{phaseZh(s.phase)}</div>
-      {s.phase === 'checkin' && <div className="big">{here}<small> / {s.roster.length} 已報到</small></div>}
-      {s.phase === 'draw' && <p className="mut">片酬已發出，各自在手機上翻開。</p>}
-      {s.phase === 'auction' && lot?.state !== 'open' && <p className="mut">準備開下一件。</p>}
+      <div className={`cdn${endsAt && secs <= 5 ? ' hot' : ''}`}>{endsAt ? String(secs).padStart(2, '0') : '--'}</div>
     </div>
   );
+  // 左上：目前階段
+  const phaseNote = s.phase === 'checkin' ? `${here} / ${s.roster.length} 已報到`
+    : s.phase === 'auction' && lot?.no ? `第 ${lot.no} 份・共 ${s.totalLots} 份`
+    : s.phase === 'draw' ? '片酬已發出，各自在手機上翻開' : STEPS[Math.max(0, idx)]?.en;
+  const lotStatus = (l: { status: string; winner?: string | null; price?: number | null }) =>
+    l.status === 'open' ? '競標中' : l.status === 'sold' ? `${l.winner || ''}・${wan(l.price)}` : l.status === 'assigned' ? `${l.winner || ''}・補位` : l.status === 'unsold' ? '流標，待重拍' : '';
 
   // 右上：禮物
   let lotBody: React.ReactNode;
   if (s.phase === 'auction' && lot) {
     lotBody = (
-      <div className="lotin">
-        <div className="lotl">
-          {lot.round > 1 && <span className="en" style={{ color: 'var(--candle)' }}>Second call</span>}
-          <div className="k">{lot.card.kws.filter(Boolean).map(k => <div key={k}>#{k}</div>)}</div>
-          {lot.card.line && <p className="line">「{lot.card.line}」</p>}
-        </div>
+      <div className="stage">
+        {lot.round > 1 && <span className="en" style={{ color: 'var(--candle)' }}>Second call</span>}
         <GiftFloat3D color={lot.color} className="giftbox" />
+        <div className="k">{lot.card.kws.filter(Boolean).map(k => <span key={k}>#{k}</span>)}</div>
+        {lot.card.line && <p className="line">「{lot.card.line}」</p>}
+        <p className="foot">送禮人拆開時公開</p>
       </div>
     );
   } else if (s.phase === 'endgame' && s.endgame?.swap?.state === 'accepted') {
@@ -130,42 +127,53 @@ export default function TonightPane({ s, now, online, load, eventOpen, today, si
       <div className="bid">{s.lastResult.sold ? <>{wan(s.lastResult.price)}<small> 萬</small></> : '流標'}</div>
       <p className="mut">{s.lastResult.sold ? `${s.lastResult.winner} 得標` : '稍後再拍一輪'}</p></>;
   } else if (s.phase === 'auction' && lot) {
-    bidBody = <><div className="bid">{top ? <>{wan(top.amount)}<small> 萬</small></> : '—'}</div>
-      <p className="mut" style={{ marginTop: 6 }}>{top ? `${top.name}${lot.extended ? `・已延長 ${lot.extended} 次` : ''}` : '等待第一個出價'}</p>
-      <div className="hist">{lot.bids.slice(1, 5).map((b, i) => <span key={i}>{wan(b.amount)} {b.name}</span>)}</div></>;
+    bidBody = <><div className="bid">{top ? <>{wan(top.amount)}<small> 萬・{top.name}</small></> : '—'}</div>
+      <p className="fnt" style={{ margin: '4px 0 8px' }}>{top ? (lot.extended ? `已延長 ${lot.extended} 次` : '\u00a0') : '等待第一個出價'}</p>
+      <div className="hist">{lot.bids.slice(1, 6).map((b, i) => <div key={i}><span>{b.name}</span><span>{wan(b.amount)}</span></div>)}</div></>;
   } else {
     bidBody = <p className="mut">開標後這裡會顯示目前出價。</p>;
   }
 
-  const B = ({ a, children, solid, extra }: { a: string; children: React.ReactNode; solid?: boolean; extra?: object }) => (
-    <button className={`btn ${solid ? 's' : ''}`} disabled={busy} onClick={() => act(a, extra)}>{children}</button>
+  // 按鈕用函式產生，不是元件：倒數每秒重畫時按鈕不會被換掉，按下去才不會漏掉
+  const B = (a: string, label: React.ReactNode, solid = false, extra?: object) => (
+    <button key={a} className={`btn ${solid ? 's' : ''}`} disabled={busy} onClick={() => act(a, extra)}>{label}</button>
   );
   const controls = <>
-    {s.phase === 'pre' && <B a="open-checkin" solid>開放報到</B>}
-    {s.phase === 'checkin' && <><span className="fnt">{here} 人已報到{here === 5 ? '，5 人會拿掉 200 萬那支籤' : ''}</span><B a="draw" solid>抽片酬與道具卡</B></>}
-    {s.phase === 'draw' && <B a="open" solid>開出第一件禮物</B>}
-    {s.phase === 'auction' && lot?.state === 'open' && <><B a="add-time" extra={{ seconds: 10 }}>加 10 秒</B><B a="close-now">立刻結標</B></>}
+    {s.phase === 'pre' && B('open-checkin', '開放報到', true)}
+    {s.phase === 'checkin' && <><span className="fnt">{here} 人已報到{here === 5 ? '，5 人會拿掉 200 萬那支籤' : ''}</span>{B('draw', '抽片酬與道具卡', true)}</>}
+    {s.phase === 'draw' && B('open', '開出第一件禮物', true)}
+    {s.phase === 'auction' && lot?.state === 'open' && <>{B('add-time', '加 10 秒', false, { seconds: 10 })}{B('close-now', '立刻結標')}</>}
     {s.phase === 'auction' && lot?.state !== 'open' && (s.hasNext
-      ? <B a="open" solid>{s.pendingCount > 0 || !s.rerunCount ? '開下一件' : '流標的禮物再拍一次'}</B>
-      : <B a="settle" solid>結束競標，補位分配</B>)}
-    {s.phase === 'settled' && <B a="endgame" solid>進入終局（全員震動）</B>}
-    {s.phase === 'endgame' && <B a="unwrap" solid>拆禮物，公開送禮人</B>}
-    {s.phase === 'unwrap' && <B a="done">結束（沖洗照片）</B>}
+      ? B('open', s.pendingCount > 0 || !s.rerunCount ? '開下一件' : '流標的禮物再拍一次', true)
+      : B('settle', '結束競標，補位分配', true))}
+    {s.phase === 'settled' && B('endgame', '進入終局（全員震動）', true)}
+    {s.phase === 'endgame' && B('unwrap', '拆禮物，公開送禮人', true)}
+    {s.phase === 'unwrap' && B('done', '結束（沖洗照片）')}
   </>;
 
   return (
-    <section className="pane lv on">
-      <div className="t l1"><h3><span>{endsAt ? (lot?.extended ? `Extended ×${lot.extended}` : s.phase === 'endgame' ? 'Final call' : 'Closing in') : 'Tonight'}</span><i>{endsAt ? '倒數' : '目前階段'}</i></h3>
-        {ring}
-        {endsAt && s.phase === 'auction' && <p className="fnt" style={{ textAlign: 'center' }}>最後 5 秒有人出價就延長</p>}
-      </div>
-      <div className="t l2 lot"><h3><span>{s.phase === 'auction' ? "Tonight's lot" : 'On stage'}</span><i>{s.phase === 'auction' ? '這件禮物' : phaseZh(s.phase)}</i></h3>{lotBody}</div>
-      <div className="t l3"><h3><span>Current bid</span><i>目前出價</i></h3>{bidBody}</div>
-      <div className="t l4"><h3><span>Lots</span><i>{lot?.no ? `第 ${lot.no} 件 / 共 ${s.totalLots} 件` : `共 ${s.totalLots || '－'} 件`}</i></h3>
-        <div className="lots">{lotsSorted.length ? lotsSorted.map((l, i) => (
-          <i key={i} className={`${l.status === 'open' ? 'n' : l.status === 'sold' || l.status === 'assigned' ? 'd' : l.status === 'unsold' ? 'u' : ''}`} style={{ background: l.color ? SWATCH[l.color] : undefined }} title={l.no ? `第 ${l.no} 件` : '還沒開'} />
-        )) : Array.from({ length: 6 }, (_, i) => <i key={i} className="e" />)}</div>
-        <p className="fnt" style={{ marginTop: 8 }}>{s.pendingCount ? `還有 ${s.pendingCount} 件` : ''}<span style={{ float: 'right', color: online ? 'var(--candle)' : undefined }}>{online ? '即時連線' : '輪詢中'}</span></p>
+    <section className="pane tn on">
+      <div className="g3">
+        <div className="col">
+          <div className="t"><h3><span>Phase</span><i>目前階段</i></h3>
+            <div className="ph-zh">{phaseZh(s.phase)}</div>
+            <p className="fnt">{phaseNote}</p></div>
+          <div className="t grow"><h3><span>Gifts</span><i>今晚的禮物</i></h3>
+            <div className="glist">{lotsSorted.length ? lotsSorted.map((l, i) => (
+              <div key={i} className={l.status === 'open' ? 'on' : l.status === 'sold' || l.status === 'assigned' ? 'done' : ''}>
+                <i style={{ background: l.color ? SWATCH[l.color] : undefined }} /><b>{l.no ? `第 ${l.no} 份` : '待開'}</b><small>{lotStatus(l)}</small>
+              </div>
+            )) : <p className="fnt">抽完片酬後會列出今晚的 {s.roster.length || 6} 份禮物</p>}</div>
+            <p className="fnt live"><span style={{ color: online ? 'var(--candle)' : undefined }}>{online ? '即時連線' : '輪詢中'}</span></p>
+          </div>
+        </div>
+        <div className="t lot"><h3><span>{s.phase === 'auction' ? 'Now bidding' : 'On stage'}</span><i>{s.phase === 'auction' ? '這份禮物' : phaseZh(s.phase)}</i></h3>{lotBody}</div>
+        <div className="col">
+          <div className="t"><h3><span>{endsAt ? (lot?.extended ? `Extended ×${lot.extended}` : s.phase === 'endgame' ? 'Final call' : 'Closing in') : 'Countdown'}</span><i>倒數</i></h3>
+            {ring}
+            <p className="fnt" style={{ textAlign: 'center' }}>{endsAt && s.phase === 'auction' ? '最後 5 秒出價延長到 8 秒' : endsAt ? '倒數結束自動進下一步' : '開標後開始倒數'}</p></div>
+          <div className="t grow"><h3><span>Bids</span><i>出價紀錄</i></h3>{bidBody}</div>
+        </div>
       </div>
 
       <div className="cbar">
