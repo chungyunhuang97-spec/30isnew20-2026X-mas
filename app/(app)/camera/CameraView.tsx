@@ -7,6 +7,7 @@ import { partyLut } from '@/lib/partyLut';
 import { useLive } from '@/components/useLive';
 import type { CameraState } from '@/lib/camera';
 import BidStrip from './BidStrip';
+import ZoomImage from '@/components/ZoomImage';
 
 /** 底片尺寸：135 底片 2:3，直拍出直幅、橫拍出橫幅 */
 const SHORT = 1200, LONG = 1800;
@@ -18,33 +19,51 @@ const LOOK = { smooth: .15, lut: 1, film: .45, sharp: 0, glGrain: .2, clarity: 0
 
 type Job = { blob: Blob; tries: number };
 
-/** 讀 JPEG 的 EXIF 方向（1 到 8），讀不到回 1 */
-async function exifOrientation(f: Blob): Promise<number> {
+/**
+ * 讀 JPEG 的 EXIF：方向（1 到 8）和是不是前鏡頭（iPhone 的鏡頭型號會寫 front camera）。
+ * 讀不到就當成方向 1、後鏡頭。
+ */
+async function exifInfo(f: Blob): Promise<{ orient: number; front: boolean }> {
+  const out = { orient: 1, front: false };
   try {
     const b = new DataView(await f.slice(0, 128 * 1024).arrayBuffer());
-    if (b.getUint16(0) !== 0xFFD8) return 1;
+    if (b.getUint16(0) !== 0xFFD8) return out;
     let o = 2;
     while (o + 4 < b.byteLength) {
       const marker = b.getUint16(o), len = b.getUint16(o + 2);
       if (marker === 0xFFE1 && b.getUint32(o + 4) === 0x45786966) {
         const t = o + 10, le = b.getUint16(t) === 0x4949;
-        const ifd = t + b.getUint32(t + 4, le), n = b.getUint16(ifd, le);
-        for (let i = 0; i < n; i++) {
-          const e = ifd + 2 + i * 12;
-          if (b.getUint16(e, le) === 0x0112) return b.getUint16(e + 8, le);
+        const str = (e: number) => {
+          const n = b.getUint32(e + 4, le), at = n > 4 ? t + b.getUint32(e + 8, le) : e + 8;
+          let r = ''; for (let i = 0; i < n && at + i < b.byteLength; i++) { const c = b.getUint8(at + i); if (!c) break; r += String.fromCharCode(c); }
+          return r;
+        };
+        const ifd0 = t + b.getUint32(t + 4, le);
+        let sub = 0;
+        for (let i = 0, n = b.getUint16(ifd0, le); i < n; i++) {
+          const e = ifd0 + 2 + i * 12, tag = b.getUint16(e, le);
+          if (tag === 0x0112) out.orient = b.getUint16(e + 8, le);
+          if (tag === 0x8769) sub = t + b.getUint32(e + 8, le);
         }
-        return 1;
+        if (sub) for (let i = 0, n = b.getUint16(sub, le); i < n; i++) {
+          const e = sub + 2 + i * 12;
+          if (b.getUint16(e, le) === 0xA434) out.front = /front/i.test(str(e)); // LensModel
+        }
+        return out;
       }
       if ((marker & 0xFF00) !== 0xFF00) break;
       o += 2 + len;
     }
   } catch { /* ignore */ }
-  return 1;
+  return out;
 }
 
-/** 把 iPhone 照片轉正、裁成 2:3（照拍的方向，直的就直、橫的就橫）、縮到底片尺寸 */
+/**
+ * 把 iPhone 照片轉正、裁成 2:3（照拍的方向，直的就直、橫的就橫）、縮到底片尺寸。
+ * 自拍（前鏡頭）左右翻回來，存成拍的當下在螢幕上看到的樣子。
+ */
 async function normalize(f: Blob): Promise<HTMLCanvasElement> {
-  const orient = await exifOrientation(f);
+  const { orient, front } = await exifInfo(f);
   const url = URL.createObjectURL(f);
   const img = new Image(); img.src = url; await img.decode();
   URL.revokeObjectURL(url);
@@ -58,7 +77,7 @@ async function normalize(f: Blob): Promise<HTMLCanvasElement> {
   const c = document.createElement('canvas'); c.width = OUT_W; c.height = OUT_H;
   const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high';
   const sc = Math.max(OUT_W / w, OUT_H / h);
-  x.translate(OUT_W / 2, OUT_H / 2); x.rotate(turn * Math.PI / 180); x.scale(sc, sc);
+  x.translate(OUT_W / 2, OUT_H / 2); if (front) x.scale(-1, 1); x.rotate(turn * Math.PI / 180); x.scale(sc, sc);
   x.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
   return c;
 }
@@ -73,6 +92,9 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   /** 測試模式：這次拍的照片（只存在這支手機），拍完馬上看 */
   const [shots, setShots] = useState<{ url: string; blob: Blob }[]>([]);
   const [view, setView] = useState<number | null>(null);
+  /** 照片放大中：不換張 */
+  const [zoomed, setZoomed] = useState(false);
+  const multi = useRef(false);
   const touchX = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const glRef = useRef<FilmGL | null | undefined>(undefined);
@@ -277,16 +299,16 @@ export default function CameraView({ initial }: { initial: CameraState }) {
 
       {shot && (
         <div className="test-view" role="dialog" aria-label="成像預覽"
-          onTouchStart={e => { touchX.current = e.touches[0].clientX; }}
-          onTouchEnd={e => { if (touchX.current != null) swipe(e.changedTouches[0].clientX - touchX.current); touchX.current = null; }}>
+          onTouchStart={e => { if (e.touches.length > 1) multi.current = true; else { multi.current = false; touchX.current = e.touches[0].clientX; } }}
+          onTouchEnd={e => { if (touchX.current != null && !zoomed && !multi.current && !e.touches.length) swipe(e.changedTouches[0].clientX - touchX.current); if (!e.touches.length) touchX.current = null; }}>
           <div className="tv-top">
             <span className="cap">Test print · {shots.length - view!} / {shots.length}</span>
             <button className="vf-x" style={{ position: 'static' }} onClick={() => setView(null)} aria-label="關閉"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" strokeWidth="1.3" /></svg></button>
           </div>
           <div className="tv-img">
-            <img key={shot.url} src={shot.url} alt="拍好的照片" />
-            {view! < shots.length - 1 && <button className="tv-nav l" onClick={() => setView(view! + 1)} aria-label="前一張" />}
-            {view! > 0 && <button className="tv-nav r" onClick={() => setView(view! - 1)} aria-label="下一張" />}
+            <ZoomImage key={shot.url} src={shot.url} alt="拍好的照片" onZoom={setZoomed} />
+            {!zoomed && view! < shots.length - 1 && <button className="tv-nav l" onClick={() => setView(view! + 1)} aria-label="前一張" />}
+            {!zoomed && view! > 0 && <button className="tv-nav r" onClick={() => setView(view! - 1)} aria-label="下一張" />}
           </div>
           <div className="tv-act">
             <button className="btn solid" onClick={() => saveToPhotos(shot.url)}>存到相簿</button>
@@ -349,7 +371,7 @@ const CSS = `
 .test-view{position:fixed;inset:0;z-index:96;background:rgba(8,4,5,.97);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 10px) 20px calc(env(safe-area-inset-bottom,0px) + 16px);animation:fadeIn .25s ease-out;touch-action:pan-y}
 .tv-top{flex:none;display:flex;align-items:center;justify-content:space-between;min-height:44px}
 .tv-img{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin:10px 0 16px}
-.tv-img img{max-width:100%;max-height:100%;border-radius:3px;box-shadow:0 20px 60px rgba(0,0,0,.6);animation:develop 1s ease-out;user-select:none;-webkit-user-drag:none}
+.tv-img img{max-width:100%;max-height:100%;object-fit:contain;border-radius:3px;box-shadow:0 20px 60px rgba(0,0,0,.6);animation:develop 1s ease-out;user-select:none;-webkit-user-drag:none}
 .tv-nav{all:unset;position:absolute;top:0;bottom:0;width:28%;cursor:pointer}
 .tv-nav.l{left:0}.tv-nav.r{right:0}
 .tv-act{flex:none;display:flex;gap:10px}

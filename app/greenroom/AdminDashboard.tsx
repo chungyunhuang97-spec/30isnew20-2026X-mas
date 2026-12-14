@@ -143,6 +143,14 @@ export default function AdminDashboard() {
     { ok: !d.clips.some(c => c.is_test), text: d.clips.some(c => c.is_test) ? '清掉測試影片' : '沒有測試影片' },
   ];
 
+  const navNote: Record<Tab, string> = {
+    overview: d.today.date.slice(5).replace('-', '/'),
+    chorus: todayLine ? `${todayDone.size}/${players.length}` : '',
+    exchange: `${cardsDone.length}/${players.length}`,
+    tonight: eventOpen ? phaseZh(phase) : '12/25',
+    settings: '',
+  };
+
   const Stat = ({ en, zh, n, of, note }: { en: string; zh: string; n: number | string; of?: number; note?: string }) => (
     <><h3><span>{en}</span><i>{zh}</i></h3>
       <div className="big">{n}{of !== undefined && <small> / {of}</small>}</div>
@@ -153,41 +161,46 @@ export default function AdminDashboard() {
   return (
     <main className="bs">
       <style>{ADMIN_CSS}</style>
-      <header className="hd">
+      <aside className="sb">
         <div className="logo">Back<span>stage</span></div>
         <nav className="nav" aria-label="後台分頁">
-          {TABS.map(t => <button key={t.id} className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>{t.zh}{t.id === 'tonight' && eventOpen && phase && phase !== 'pre' && phase !== 'done' && <i className="live" aria-hidden />}</button>)}
+          {TABS.map(t => <button key={t.id} className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+            <span>{t.zh}{t.id === 'tonight' && eventOpen && phase && phase !== 'pre' && phase !== 'done' && <i className="live" aria-hidden />}</span>
+            <small>{navNote[t.id]}</small>
+          </button>)}
         </nav>
-        <div className="r">
+        <div className="sb-ft">
           {sim && <span className="chip">模擬 {d.settings.sim_date!.slice(5).replace('-', '/')}</span>}
           <button className="lnk" onClick={async () => { await fetch('/api/admin/logout', { method: 'POST' }); location.reload(); }}>登出</button>
         </div>
-      </header>
+      </aside>
+      <div className="mn">
 
       {tab === 'overview' && (
-        <section className="pane ov on">
-          <div className="t o1"><h3><span>Today</span><i>{d.today.date.slice(5).replace('-', '/')} 週{WEEK[dt.getDay()]}{d.today.simulated ? '（模擬）' : ''}</i></h3>
-            <div className="big xl">{dayNo > 0 && dayNo <= DAILY_LINES ? <>Day {String(dayNo).padStart(2, '0')}<small> / {String(DAILY_LINES).padStart(2, '0')}</small></> : daysTo === 0 ? 'Tonight' : daysTo > 0 ? 'Soon' : 'The end'}</div>
-            <p className="mut" style={{ marginTop: 10 }}>{d.today.line ? `今天唱第 ${d.today.line} 句「${LINES[d.today.line - 1]?.text ?? ''}」` : '今天不是錄影日'}</p>
-            <div className="duo">
-              <div><div className="fnt">距離首映夜</div><div className="big md">{daysTo > 0 ? <>{daysTo}<small> 天</small></> : daysTo === 0 ? '今晚' : '已結束'}</div></div>
-              <div><div className="fnt">小卡</div><div className="big md">{d.locked ? '已鎖定' : <>開放<small> 至 {fmt(d.settings.card_lock_at)}</small></>}</div></div>
+        <section className="pane ov flow on">
+          <div className="ttl-row">
+            <span className="en">Today · {d.today.date.slice(5).replace('-', '/')} 週{WEEK[dt.getDay()]}{d.today.simulated ? '（模擬）' : ''}</span>
+            <div className="hero">{dayNo > 0 && dayNo <= DAILY_LINES ? <>Day {String(dayNo).padStart(2, '0')}<small> / {String(DAILY_LINES).padStart(2, '0')}</small></> : daysTo === 0 ? 'Tonight' : daysTo > 0 ? 'Soon' : 'The end'}</div>
+            <p className="mut">{d.today.line ? `今天唱第 ${d.today.line} 句「${LINES[d.today.line - 1]?.text ?? ''}」` : '今天不是錄影日'}{daysTo > 0 ? `・距離首映 ${daysTo} 天` : daysTo === 0 ? '・首映夜就是今晚' : ''}</p>
+          </div>
+          <div className="t"><h3><span>Progress</span><i>進度</i></h3>
+            <div className="prog">
+              <div><span>今天的影片</span>{todayLine ? <><div className="bar"><i style={{ width: `${todayDone.size / Math.max(1, players.length) * 100}%` }} /></div><b>{todayDone.size} / {players.length}</b></> : <><span className="fnt">今天不是錄影日</span><b /></>}</div>
+              <div><span>小卡</span><div className="bar"><i style={{ width: `${cardsDone.length / Math.max(1, players.length) * 100}%` }} /></div><b>{cardsDone.length} / {players.length}</b></div>
+              <div><span>樹上的燈</span><div className="bar"><i style={{ width: `${d.tree.lit / Math.max(1, d.tree.total) * 100}%` }} /></div><b>{d.tree.lit} / {d.tree.total} 天</b></div>
+              <div><span>小卡鎖定</span><span className="fnt">{d.locked ? '已鎖定' : `開放中，${fmt(d.settings.card_lock_at)} 自動鎖定`}</span><b /></div>
             </div></div>
-          <div className="t o2"><Stat en="Chorus" zh="今天交的影片" n={todayLine ? todayDone.size : '－'} of={todayLine ? players.length : undefined} note={todayLine ? (todayDone.size ? `已交：${players.filter(p => todayDone.has(p.id)).map(p => p.name).join('、')}` : '還沒有人交') : '今天不是錄影日'} /></div>
-          <div className="t o3"><Stat en="Tree" zh="樹上的燈" n={d.tree.lit} of={d.tree.total} note="有人錄了那天就亮" /></div>
-          <div className="t o4"><Stat en="Cards" zh="小卡填完" n={cardsDone.length} of={players.length} note={cardMiss.length ? `未完成：${cardMiss.join('、')}` : '全部填完了'} /></div>
-          <div className="t o5"><h3><span>To do</span><i>待處理</i></h3>
-            <div className="list">{todo.length ? todo.map((x, i) => <div key={i}><span className="dot" />{x}</div>) : <div className="fnt">目前沒有待處理的事</div>}</div>
-            <button className="btn g" style={{ marginTop: 'auto' }} onClick={() => go('tonight')}>前往首映夜</button></div>
-          <div className="t o6"><h3><span>Latest</span><i>最新交的影片</i></h3>
+          <div className="t"><h3><span>Latest takes</span><i>最新交的影片</i></h3>
             <div className="thumbs">{Array.from({ length: 6 }, (_, i) => { const c = latest[i]; return c
               ? <button key={c.id} className="thumb" onClick={() => setView(c)}><video src={`${c.url}#t=0.6`} muted playsInline preload="metadata" /><span>{nameOf(c.participant_id)}・第 {c.line_no} 句</span></button>
               : <span key={i} className="thumb e" />; })}</div></div>
+          <div className="t"><h3><span>To do</span><i>待處理</i></h3>
+            <div className="list">{todo.length ? todo.map((x, i) => <div key={i}><span className="dot" />{x}</div>) : <div className="fnt">目前沒有待處理的事</div>}</div></div>
         </section>
       )}
 
       {tab === 'chorus' && (
-        <section className="pane ch on">
+        <section className="pane ch flow on">
           <div className="t c1"><h3><span>Daily takes</span>
             <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               {!sim && d.clips.some(c => c.is_test) && <button className="btn sm" onClick={() => setShowTest(!showTest)}>{showTest ? '看正式' : '看測試'}</button>}
@@ -219,7 +232,7 @@ export default function AdminDashboard() {
       )}
 
       {tab === 'exchange' && (
-        <section className="pane ex on">
+        <section className="pane ex flow on">
           <div className="t g1"><h3><span>Cast &amp; cards</span><i>名單與小卡・{players.length} 位交換者・{guests.length} 位來賓</i></h3>
             <div className="scroll">
               <table className="tbl"><thead><tr><th>名字</th><th>LINE</th><th>小卡</th><th>影片</th><th /></tr></thead>
@@ -267,7 +280,7 @@ export default function AdminDashboard() {
       {tab === 'tonight' && <TonightPane s={live.s} now={live.now} online={live.online} load={live.load} eventOpen={eventOpen} today={d.today.date} simulated={sim} />}
 
       {tab === 'settings' && (
-        <section className="pane st on">
+        <section className="pane st flow on">
           <div className="t s1"><h3><span>Event</span><i>活動設定</i></h3>
             <div className="set">
               <div><div className="l"><div>小卡鎖定</div><div className="fnt">自動：到時間就鎖。目前{d.locked ? '已鎖定' : '開放'}</div></div>
@@ -314,6 +327,7 @@ export default function AdminDashboard() {
       )}
       {msg && <div className="toast">{msg}</div>}
       {confirmNode}
+      </div>
     </main>
   );
 }

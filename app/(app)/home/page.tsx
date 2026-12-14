@@ -40,7 +40,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
       {/* 這頁整頁固定：只轉樹，不上下捲 */}
       <style>{`html,body{overflow:hidden;overscroll-behavior:none;height:100%}.page{padding-bottom:0!important}.home-fixed{position:fixed;inset:0;overflow:hidden;touch-action:none}`}</style>
       <div style={{ position: 'relative', zIndex: 3, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, background: 'linear-gradient(180deg,#000 0%,rgba(0,0,0,.55) 55%,rgba(0,0,0,0) 100%)', paddingBottom: 6 }}>
-        <div style={{ width: '100%', display: 'flex', justifyContent: 'center', background: 'linear-gradient(180deg,#5a2120 0%,rgba(20,6,6,.75) 55%,rgba(0,0,0,0) 100%)' }}><div style={{ width: '100%', maxWidth: 480, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', padding: '16px 16px 8px', gap: 12 }}>
+        <div style={{ width: '100%', display: 'flex', justifyContent: 'center' }}><div style={{ width: '100%', maxWidth: 480, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', padding: '16px 16px 8px', gap: 12 }}>
           {(t.simulated || p.kind === 'guest') && <span style={{ marginRight: 'auto', fontSize: 12, color: '#808080', letterSpacing: '.6px' }}>{t.simulated ? `模擬 ${dayNo} 日` : ''}{p.kind === 'guest' ? `${t.simulated ? ' · ' : ''}${p.name}` : ''}</span>}
           <LogoutLink />
         </div></div>

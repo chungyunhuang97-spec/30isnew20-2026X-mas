@@ -51,8 +51,8 @@ export default function TonightPane({ s, now, online, load, eventOpen, today, si
   if (!eventOpen) {
     const left = s.phase !== 'pre';
     return (
-      <section className="pane lv on">
-        <div className="t" style={{ gridColumn: '1/13', gridRow: '1/5', justifyContent: 'center', alignItems: 'center', textAlign: 'center', gap: 14 }}>
+      <section className="pane flow on">
+        <div className="t" style={{ justifyContent: 'center', alignItems: 'center', textAlign: 'center', gap: 14, padding: '56px 24px' }}>
           <div className="en">Tonight</div>
           <div className="brand" style={{ flex: 'none', alignItems: 'center' }}><div className="ttl">30 is the</div><div className="neon">NEW 20</div></div>
           <p className="mut" style={{ fontSize: 16 }}>首映夜 12/25 才開始。今天是 {today.slice(5).replace('-', '/')}{simulated ? '（模擬）' : ''}，前台的 LIVE 分頁也還鎖著。</p>
