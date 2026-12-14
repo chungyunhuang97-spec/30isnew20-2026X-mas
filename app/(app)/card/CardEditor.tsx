@@ -1,80 +1,102 @@
 'use client';
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import Sheet from '@/components/Sheet';
-import GiftCard from '@/components/GiftCard';
+
+const GiftFloat3D = dynamic(() => import('@/components/GiftFloat3D'), { ssr: false });
 
 type C = { kw1: string; kw2: string; kw3: string; kw4: string; line: string };
 const EMPTY: C = { kw1: '', kw2: '', kw3: '', kw4: '', line: '' };
 const EX = { kws: ['週末早晨', '儀式感', '會上癮', '冬天限定'], line: '有了它，你會開始期待每天早上起床的時刻' };
+const done = (c: C) => !!(c.kw1 && c.kw2 && c.kw3 && c.kw4 && c.line);
+const PH = ['關鍵字一', '關鍵字二', '關鍵字三', '關鍵字四'];
 
-export default function CardEditor({ initial, updatedAt, locked, lockText }: { initial: C | null; updatedAt: string | null; locked: boolean; lockText: string }) {
+/**
+ * 小卡頁（12/14 改版）：一個畫面放完、不捲動。上面是自己顏色的禮物盒（漂浮，手指滑動會傾斜）。
+ * 還沒填完：下面是填寫卡片，四個關鍵字加一句台詞，不用打 #。
+ * 填完：小卡疊在禮物下方，按「編輯」回到填寫。
+ */
+export default function CardEditor({ initial, updatedAt, locked, lockText, color }: { initial: C | null; updatedAt: string | null; locked: boolean; lockText: string; color: string }) {
   const router = useRouter();
   const [c, setC] = useState<C>(initial || EMPTY);
   const [saved, setSaved] = useState<C>(initial || EMPTY);
   const [at, setAt] = useState(updatedAt);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const complete = !!(c.kw1 && c.kw2 && c.kw3 && c.kw4 && c.line);
-  const [intro, setIntro] = useState(!locked && !(initial && initial.kw1 && initial.kw2 && initial.kw3 && initial.kw4 && initial.line));
+  const [editing, setEditing] = useState(!locked && !done(initial || EMPTY));
+  const [intro, setIntro] = useState(!locked && !done(initial || EMPTY) && !(initial && (initial.kw1 || initial.line)));
   const dirty = JSON.stringify(c) !== JSON.stringify(saved);
-  const set = (k: keyof C) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+  const set = (k: keyof C) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setC({ ...c, [k]: k === 'line' ? e.target.value : e.target.value.replace(/^[#＃\s]+/, '').replace(/\s/g, '') });
+  const filled = [c.kw1, c.kw2, c.kw3, c.kw4, c.line].filter(Boolean).length;
 
   async function save() {
+    if (!dirty) { if (done(c)) setEditing(false); return; }
     setBusy(true); setMsg('');
     const r = await fetch('/api/card', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
     const j = await r.json();
     setBusy(false);
     if (!r.ok) { setMsg(j.error || '儲存失敗'); return; }
-    const wasDone = !!(saved.kw1 && saved.kw2 && saved.kw3 && saved.kw4 && saved.line);
+    const wasDone = done(saved);
     const next = { kw1: j.card.kw1, kw2: j.card.kw2, kw3: j.card.kw3, kw4: j.card.kw4, line: j.card.line };
     setC(next); setSaved(next); setAt(j.card.updated_at);
+    if (done(next)) setEditing(false);
     // 第一次填完：回到樹，看自己的禮物從天上掉下來
-    if (complete && !wasDone) { setMsg('填好了，禮物放到樹下'); setTimeout(() => router.push('/home?gift=1'), 900); return; }
+    if (done(next) && !wasDone) { setMsg('填好了，禮物放到樹下'); setTimeout(() => router.push('/home?gift=1'), 1200); return; }
     router.refresh();
-    setMsg(complete ? '存好了' : '先存起來了，記得填完');
+    setMsg(done(next) ? '存好了' : '先存起來了，記得填完');
     setTimeout(() => setMsg(''), 2400);
   }
   const time = at ? new Date(at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : null;
-  const filled = [c.kw1, c.kw2, c.kw3, c.kw4, c.line].filter(Boolean).length;
+  const kws = [saved.kw1, saved.kw2, saved.kw3, saved.kw4].filter(Boolean);
 
   return (<>
-    <GiftCard kws={[c.kw1, c.kw2, c.kw3]} line={c.line} />
-    <p className="faint" style={{ fontSize: 11, textAlign: 'center', margin: '0 0 14px' }}>競標當天大家看到的小卡</p>
-    <div className="row" style={{ marginTop: 6 }}>
-      <span className="faint" style={{ fontSize: 12 }}>已完成 {filled} / 5</span>
-      <button onClick={() => setIntro(true)} style={{ all: 'unset', cursor: 'pointer', fontSize: 12, color: 'var(--t2)', borderBottom: '1px solid var(--hair)' }}>怎麼寫</button>
-    </div>
+    <div className="cp-top"><span className="cap">Pitch your gift</span><span className="cap">{locked ? 'Locked' : `Lock ${lockText}`}</span></div>
 
-    <div style={{ marginTop: 8 }}>
-      {(['kw1', 'kw2', 'kw3', 'kw4'] as const).map((k, i) => (
-        <label key={k} className="field">
-          <span><span className="cap">Keyword {String(i + 1).padStart(2, '0')}</span><span className="faint" style={{ fontSize: 11 }}>{c[k].length ? `${c[k].length} / 10` : ''}</span></span>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-            <span style={{ fontSize: 19, color: c[k] ? 'var(--t2)' : 'var(--t3)' }}>#</span>
-            <input value={c[k]} onChange={set(k)} maxLength={10} disabled={locked} enterKeyHint="next" aria-label={`關鍵字 ${i + 1}`} />
+    <div className="cp-mid">
+      <div className={`cp-stack${editing ? ' ed' : ''}`}>
+        <GiftFloat3D color={color} className="cp-gift" />
+        {!editing && (
+          <div className="cp-card">
+            <div className="cp-kw">{[kws.slice(0, 2), kws.slice(2)].filter(r => r.length).map((r, i) => <div key={i}>{r.map(k => <span key={k}>#{k}</span>)}</div>)}</div>
+            {saved.line && <p className="cp-line">「{saved.line}」</p>}
+            <div className="cp-ft">
+              <span className="cap">{locked ? '已鎖定，當天大家看到的樣子' : `${lockText} 前可改`}</span>
+              {!locked && <button className="cp-edit" onClick={() => setEditing(true)}>
+                <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden><path d="M9.5 2.2l2.3 2.3L5 11.3l-2.9.6.6-2.9 6.8-6.8z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" /></svg>編輯
+              </button>}
+            </div>
           </div>
-        </label>
-      ))}
-      <label className="field">
-        <span><span className="cap">Tagline</span><span className="faint" style={{ fontSize: 11 }}>{c.line.length ? `${c.line.length} / 40` : ''}</span></span>
-        <textarea rows={2} value={c.line} onChange={set('line')} maxLength={40} disabled={locked} aria-label="推銷台詞" style={{ fontSize: 16, letterSpacing: '.06em', lineHeight: 1.7 }} />
-      </label>
+        )}
+      </div>
+      {!editing && msg && <p className="cp-msg">{msg}</p>}
     </div>
 
-    {!locked && <div style={{ marginTop: 22 }}>
-      <button className="btn solid" onClick={save} disabled={busy || !dirty}>{busy ? '儲存中' : dirty ? '存起來' : '已儲存'}</button>
-    </div>}
-    {!locked && <p className="faint" style={{ fontSize: 11, textAlign: 'center', margin: '10px 0 0', minHeight: 18 }}>{msg || (time ? `上次儲存 ${time}` : '')}</p>}
-    <div style={{ height: 30 }} />
+    {editing && (
+      <div className="cp-sheet">
+        <div className="cp-sh-hd">
+          <span>寫你的小卡</span>
+          <button onClick={() => setIntro(true)}>{filled} / 5・怎麼寫</button>
+        </div>
+        <div className="cp-grid">
+          {(['kw1', 'kw2', 'kw3', 'kw4'] as const).map((k, i) => (
+            <input key={k} value={c[k]} onChange={set(k)} maxLength={10} placeholder={PH[i]} enterKeyHint="next" aria-label={`關鍵字 ${i + 1}`} />
+          ))}
+          <input className="full" value={c.line} onChange={set('line')} maxLength={40} placeholder="一句不破題的推銷台詞" enterKeyHint="done" aria-label="推銷台詞" />
+          {done(saved) && <button className="cp-ghost" onClick={() => { setC(saved); setEditing(false); }} disabled={busy}>取消</button>}
+          <button className={`cp-save${done(saved) ? '' : ' full'}`} onClick={save} disabled={busy || (!dirty && !done(c))}>{busy ? '儲存中' : done(c) ? '完成' : '先存起來'}</button>
+        </div>
+        <p className="cp-note">{msg || (time ? `上次儲存 ${time}` : '每個關鍵字 10 字以內，台詞 40 字以內')}</p>
+      </div>
+    )}
 
     <Sheet open={intro} onClose={() => setIntro(false)} label="小卡怎麼寫">
       <span className="cap">How it works</span>
       <h2 className="disp" style={{ fontSize: 30, margin: '10px 0 14px' }}>Pitch <span className="it brick">your gift</span></h2>
       <p className="muted" style={{ fontSize: 14, margin: 0 }}>競標當天大家看不到禮物，也不知道是誰準備的，只能靠這張小卡出價。</p>
       <ol style={{ margin: '18px 0 0', padding: 0, listStyle: 'none', fontSize: 14 }}>
-        {[['四個關鍵字', '描述禮物給人的感覺，每個 10 字以內，不用打 #。'], ['一句台詞', '推銷它，但不要直接說出是什麼。'], ['鎖定時間', `${lockText} 之後就不能改。`]].map(([a, b], i) => (
+        {[['四個關鍵字', '描述禮物給人的感覺，每個 10 字以內。'], ['一句台詞', '推銷它，但不要直接說出是什麼。'], ['鎖定時間', `${lockText} 之後就不能改。`]].map(([a, b], i) => (
           <li key={i} style={{ display: 'grid', gridTemplateColumns: '28px 1fr', padding: '12px 0', borderTop: '1px solid var(--hair)' }}>
             <span className="cap" style={{ paddingTop: 3 }}>0{i + 1}</span>
             <span><span style={{ color: 'var(--t1)' }}>{a}</span><br /><span className="muted" style={{ fontSize: 13 }}>{b}</span></span>
@@ -88,6 +110,38 @@ export default function CardEditor({ initial, updatedAt, locked, lockText }: { i
       </div>
       <button className="btn solid" style={{ marginTop: 22 }} onClick={() => setIntro(false)}>開始寫</button>
     </Sheet>
-
+    <style>{CSS}</style>
   </>);
 }
+
+const CSS = `
+.page:has(> .card-page){padding-bottom:0}
+.card-page{height:100dvh;overflow:hidden;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 22px) 0 var(--nav-clear)}
+.cp-top{display:flex;justify-content:space-between;padding:0 24px}
+.cp-mid{flex:1;min-height:0;touch-action:none;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+.cp-mid::before{content:"";position:absolute;width:340px;height:340px;border-radius:50%;background:radial-gradient(circle,rgba(242,201,138,.10),transparent 65%);top:50%;left:50%;transform:translate(-50%,-58%);pointer-events:none}
+.cp-stack{position:relative;width:min(320px,calc(100% - 48px));display:flex;flex-direction:column;align-items:center}
+.cp-gift{width:200px;height:190px;margin-bottom:-38px;z-index:2}
+.cp-stack.ed .cp-gift{width:min(240px,62vw);height:min(230px,30dvh);margin:0}
+.cp-card{position:relative;z-index:1;width:100%;border-radius:18px;padding:48px 20px 12px;text-align:center;border:1px solid rgba(251,239,223,.16);
+  background:radial-gradient(90% 80% at 50% 0%,rgba(160,50,62,.35),transparent 70%),rgba(30,14,18,.78);box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.cp-kw{font-size:19px;font-weight:300;line-height:1.6;letter-spacing:.04em}
+.cp-kw>div{display:flex;flex-wrap:wrap;justify-content:center;column-gap:16px}
+.cp-line{font-size:12.5px;color:var(--t2);margin:8px 0 0;line-height:1.6}
+.cp-ft{display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(251,239,223,.12);margin-top:14px;padding-top:8px}
+.cp-edit{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--candle,#F2C98A);padding:6px 0 6px 10px}
+.cp-msg{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:11.5px;color:var(--t3);margin:0}
+.cp-sheet{margin:0 12px 8px;border-radius:24px;padding:16px 16px 10px;background:rgba(20,10,12,.62);border:1px solid rgba(251,239,223,.1);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.cp-sh-hd{display:flex;justify-content:space-between;align-items:center;margin:0 2px 12px;font-size:13px}
+.cp-sh-hd button{all:unset;cursor:pointer;font-size:11px;letter-spacing:.08em;color:var(--t3)}
+.cp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cp-grid input{min-width:0;height:44px;border-radius:12px;border:1px solid rgba(251,239,223,.14);background:rgba(255,255,255,.04);padding:0 14px;font-size:16px;color:var(--t1);outline:0;letter-spacing:.04em;transition:border-color .15s,background .15s}
+.cp-grid input::placeholder{color:rgba(251,239,223,.3)}
+.cp-grid input:focus{border-color:rgba(242,201,138,.6);background:rgba(242,201,138,.06)}
+.cp-grid .full{grid-column:1/3}
+.cp-save,.cp-ghost{all:unset;box-sizing:border-box;cursor:pointer;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:14px;letter-spacing:.16em;margin-top:4px}
+.cp-save{background:#fbefdf;color:#1a0d10}.cp-save:disabled{opacity:.45;cursor:default}
+.cp-ghost{border:1px solid rgba(251,239,223,.2);color:var(--t2)}
+.cp-note{text-align:center;font-size:11px;color:var(--t3);margin:8px 0 0;min-height:16px}
+@media (max-height:700px){.cp-stack.ed .cp-gift{height:min(170px,24dvh)}.cp-gift{width:170px;height:160px;margin-bottom:-32px}}
+`;
