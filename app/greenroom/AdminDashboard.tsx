@@ -16,7 +16,7 @@ type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4
 type Clip = { id: string; participant_id: string; line_no: number; url: string | null; is_test: boolean; created_at: string; mime: string | null; offset_ms?: number };
 type Data = {
   people: P[]; cards: Card[]; clips: Clip[];
-  settings: { card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path?: string | null };
+  settings: { card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path?: string | null; film_raw_path?: string | null };
   today: { date: string; line: number | null; simulated: boolean; daysToEvent?: number }; tree: { lit: number; total: number }; locked: boolean;
 };
 
@@ -212,8 +212,8 @@ export default function AdminDashboard() {
             </div></div>
           <div className="t c2"><h3><span>Film</span><i>完整影片</i></h3>
             <div className="scroll">
-              <p className="fnt" style={{ marginBottom: 12 }}>選字體和濾鏡後按「產生完整影片」，約 19 秒，剪好自動存檔並同步雲端，請停在這頁。錄影時只套美肌，濾鏡在這裡決定。</p>
-              <FilmPlayer admin hasFilm={!!d.settings.film_path} clips={clips.filter(c => c.url && c.line_no <= FINAL_LINE).map(c => ({ line_no: c.line_no, url: c.url!, name: nameOf(c.participant_id), offset: c.offset_ms || 0 }))} />
+              <p className="fnt" style={{ marginBottom: 12 }}>先選字體剪一支不調色的版本，再即時切換濾鏡比較，選好按「存成完整影片」。剪好會自動存檔並同步雲端，剪輯時請停在這頁。</p>
+              <FilmPlayer admin hasFilm={!!(d.settings.film_path || d.settings.film_raw_path)} clips={clips.filter(c => c.url && c.line_no <= FINAL_LINE).map(c => ({ line_no: c.line_no, url: c.url!, name: nameOf(c.participant_id), offset: c.offset_ms || 0 }))} />
             </div></div>
         </section>
       )}
@@ -290,8 +290,8 @@ export default function AdminDashboard() {
                   <option value="">關閉</option>{SCHEDULE.map(s => <option key={s.date} value={s.date}>{s.date.slice(5).replace('-', '/')}</option>)}</select></div>
               <div><div>預覽用假影片</div><div className="fnt">名字開頭是「測試」的人才會放</div>
                 <button className="btn" disabled={seeding || !testers.length} onClick={seed}>{seeding ? '放入中' : '放入'}</button></div>
-              <div><div>測試影片</div><div className="fnt">共 {d.clips.filter(c => c.is_test).length} 段{d.settings.film_path ? '，另有一支完整影片' : ''}</div>
-                <button className="btn" disabled={!d.clips.some(c => c.is_test) && !d.settings.film_path} onClick={async () => (await ask({ title: '清除測試影片？', body: '模擬日期錄的影片和已產生的完整影片會全部刪掉，正式錄的素材不受影響。', ok: '清除' })) && post('/api/admin/clip', { clearTest: true }, '已清除')}>清除</button></div>
+              <div><div>測試影片</div><div className="fnt">共 {d.clips.filter(c => c.is_test).length} 段{d.settings.film_path || d.settings.film_raw_path ? '，另有剪好的完整影片' : ''}</div>
+                <button className="btn" disabled={!d.clips.some(c => c.is_test) && !d.settings.film_path && !d.settings.film_raw_path} onClick={async () => (await ask({ title: '清除測試影片？', body: '模擬日期錄的影片和已產生的完整影片會全部刪掉，正式錄的素材不受影響。', ok: '清除' })) && post('/api/admin/clip', { clearTest: true }, '已清除')}>清除</button></div>
               <div><div>清空測試資料</div><div className="fnt">刪掉所有影片、小卡、來賓，解除 LINE 綁定，只留名單</div>
                 <button className="btn danger" onClick={async () => { if (await ask({ title: '清空測試資料？', body: '會刪掉所有影片（含完整影片）、照片、小卡、小人和來賓，解除所有 LINE 綁定，關掉模擬日期，並重設首映夜。只留交換者名單。無法復原。', type: '清空', ok: '清空' })) post('/api/admin/reset', { confirm: '清空' }, '已清空'); }}>清空，無法復原</button></div>
             </div></div>

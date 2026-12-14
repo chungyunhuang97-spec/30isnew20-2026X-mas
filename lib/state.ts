@@ -12,7 +12,7 @@ export type Participant = {
 export type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4: string; line: string; updated_at: string };
 export type Clip = { id: string; participant_id: string; line_no: number; storage_path: string; mime: string | null; is_test: boolean; created_at: string; offset_ms?: number };
 export type Settings = {
-  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_font: string | null; film_look: string | null;
+  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_raw_path: string | null; film_font: string | null; film_look: string | null;
 };
 
 export const getSettings = cache(async function getSettings(): Promise<Settings> {
@@ -25,6 +25,7 @@ export const getSettings = cache(async function getSettings(): Promise<Settings>
     sim_date: (m.sim_date as string | null) ?? null,
     star_lit: !!m.star_lit,
     film_path: (m.film_path as string | null) ?? null,
+    film_raw_path: (m.film_raw_path as string | null) ?? null,
     film_font: (m.film_font as string | null) ?? null,
     film_look: (m.film_look as string | null) ?? null,
   };
@@ -38,11 +39,13 @@ export async function setSetting(key: keyof Settings, value: unknown) {
   });
 }
 
-/** 刪掉已產生的完整影片（檔案和記錄都刪）。影片素材被清掉時要一起刪，不然會留著舊的成片 */
+/** 刪掉已產生的完整影片和試濾鏡用的不調色版（檔案和記錄都刪）。影片素材被清掉時要一起刪，不然會留著舊的成片 */
 export async function clearFilm() {
   const s = await getSettings();
-  if (s.film_path) { const { removeObjects } = await import('./db'); await removeObjects([s.film_path]).catch(() => {}); }
+  const paths = [s.film_path, s.film_raw_path].filter(Boolean) as string[];
+  if (paths.length) { const { removeObjects } = await import('./db'); await removeObjects(paths).catch(() => {}); }
   await setSetting('film_path', null);
+  await setSetting('film_raw_path', null);
 }
 
 export function cardLocked(s: Settings, now = Date.now()): boolean {

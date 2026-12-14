@@ -8,8 +8,8 @@ import { useLive } from '@/components/useLive';
 import type { CameraState } from '@/lib/camera';
 import BidStrip from './BidStrip';
 
-/** 底片尺寸：135 底片 2:3 直幅 */
-const OUT_W = 1200, OUT_H = 1800;
+/** 底片尺寸：135 底片 2:3，直拍出直幅、橫拍出橫幅 */
+const SHORT = 1200, LONG = 1800;
 /**
  * 濾鏡。12/10 起改用 iPhone 內建相機拍（真閃光、全畫質），iPhone 照片本身已經銳化，所以不再額外銳化。
  * 12/11 Joe 選「4 富士底片感」：富士負片調＋熱紅酒 .3＋霧黑，顆粒 .3、暗角 .45（對照 iPhone閃光-底片色調對照.jpg）。
@@ -42,7 +42,7 @@ async function exifOrientation(f: Blob): Promise<number> {
   return 1;
 }
 
-/** 把 iPhone 照片轉正、裁成 2:3、縮到底片尺寸 */
+/** 把 iPhone 照片轉正、裁成 2:3（照拍的方向，直的就直、橫的就橫）、縮到底片尺寸 */
 async function normalize(f: Blob): Promise<HTMLCanvasElement> {
   const orient = await exifOrientation(f);
   const url = URL.createObjectURL(f);
@@ -53,6 +53,8 @@ async function normalize(f: Blob): Promise<HTMLCanvasElement> {
   const rotate = orient >= 5 && w > h;
   const turn = rotate ? (orient === 6 || orient === 5 ? 90 : -90) : 0;
   if (rotate) [w, h] = [h, w];
+  const land = w > h;
+  const OUT_W = land ? LONG : SHORT, OUT_H = land ? SHORT : LONG;
   const c = document.createElement('canvas'); c.width = OUT_W; c.height = OUT_H;
   const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high';
   const sc = Math.max(OUT_W / w, OUT_H / h);
@@ -105,6 +107,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   /** 把 iPhone 拍的照片沖成底片調的 JPEG（只在背景處理，正式模式拍的人看不到） */
   async function develop(f: Blob): Promise<Blob | null> {
     const raw = await normalize(f);
+    const OUT_W = raw.width, OUT_H = raw.height;
     if (glRef.current === undefined) {
       const c = document.createElement('canvas'); c.width = OUT_W; c.height = OUT_H;
       glCanvas.current = c;
@@ -115,6 +118,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     const x = out.getContext('2d')!;
     const gl = glRef.current;
     if (gl && glCanvas.current) {
+      if (glCanvas.current.width !== OUT_W) { glCanvas.current.width = OUT_W; glCanvas.current.height = OUT_H; } // 橫拍、直拍輪流時換方向
       gl.smooth = LOOK.smooth; gl.lutAmount = LOOK.lut; gl.film = LOOK.film; gl.sharp = LOOK.sharp; gl.grain = LOOK.glGrain;
       gl.render(raw, false);
       x.drawImage(glCanvas.current, 0, 0);

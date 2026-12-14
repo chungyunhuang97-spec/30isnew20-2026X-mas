@@ -149,4 +149,44 @@ export const ADMIN_CSS = `
   .bs .drawer{position:fixed;padding:12px}
   .bs .mx{min-width:560px}.bs .ch .c1 .scroll{overflow-x:auto}
 }
+
+/* 首映夜：三欄（階段＋禮物清單｜這份禮物｜倒數＋出價），整塊置中，不滿版 */
+.bs .tn{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px}
+.bs .tn .g3{width:min(1160px,100%);height:min(520px,calc(100% - 76px));display:grid;grid-template-columns:270px minmax(0,1fr) 270px;gap:14px}
+.bs .tn .col{display:flex;flex-direction:column;gap:14px;min-height:0}
+.bs .tn .grow{flex:1}
+.bs .tn .ph-zh{font-size:28px;font-weight:300;letter-spacing:.04em;margin:0 0 4px}
+.bs .tn .col>.t:first-child{flex:none}
+.bs .tn .ph-zh+p{margin:0}
+.bs .tn .glist{display:flex;flex-direction:column;overflow:auto;min-height:0}
+.bs .tn .glist>div{display:flex;align-items:center;gap:11px;padding:7px 0}
+.bs .tn .glist i{flex:none;width:16px;height:16px;border-radius:4px;box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.bs .tn .glist b{flex:1;font-weight:400;font-size:13px;color:var(--t1)}
+.bs .tn .glist small{font-size:11px;color:var(--t3);white-space:nowrap}
+.bs .tn .glist .done b{color:var(--t3)}
+.bs .tn .glist>div:not(.on):not(.done) b{color:var(--t2)}
+.bs .tn .glist .on b,.bs .tn .glist .on small{color:var(--candle)}
+.bs .tn .glist .on i{outline:1px solid var(--candle);outline-offset:2px}
+.bs .tn .live{margin-top:auto;padding-top:8px;text-align:right}
+.bs .tn .lot{background:radial-gradient(60% 55% at 50% 42%,rgba(242,201,138,.06),transparent 70%),rgba(255,255,255,.02)}
+.bs .tn .stage{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative}
+.bs .tn .giftbox{width:200px;height:190px;min-height:0;flex:none;margin-bottom:18px}
+.bs .tn .lot .k{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;font-size:21px;line-height:1.4;letter-spacing:.02em;font-weight:300;margin:0}
+.bs .tn .lot .line{font-size:13.5px;color:var(--t2);margin:10px 0 0;line-height:1.6}
+.bs .tn .stage .foot{position:absolute;bottom:0;left:0;right:0;font-size:11px;color:var(--t3);margin:0}
+.bs .tn .ttl{font-size:clamp(30px,3.4cqw,48px)}.bs .tn .brand .neon{font-size:clamp(44px,5cqw,72px)}
+.bs .tn .cd{flex:none;margin:6px 0 10px}
+.bs .tn .cd svg{width:132px;height:132px}
+.bs .tn .cd circle{stroke-width:4}
+.bs .tn .cdn{font-size:46px}
+.bs .tn .bid{font-size:40px;line-height:1}.bs .tn .bid small{font-size:12px}
+.bs .tn .hist{display:flex;flex-direction:column;gap:0;margin:0;font-size:13px;color:var(--t1)}
+.bs .tn .hist>div{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid rgba(255,244,230,.07)}
+.bs .tn .hist>div span:last-child{color:var(--t3)}
+.bs .tn .cbar{width:min(1160px,100%);border-radius:99px;padding:8px 10px 8px 14px}
+.bs .tn .cbar .btn{border-radius:99px}
+@media (max-width:900px){
+  .bs .tn .g3{grid-template-columns:1fr;height:auto}
+  .bs .tn .cbar{border-radius:14px}
+}
 `;
