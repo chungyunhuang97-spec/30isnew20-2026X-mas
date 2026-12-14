@@ -9,7 +9,8 @@ const GiftFloat3D = dynamic(() => import('@/components/GiftFloat3D'), { ssr: fal
 type C = { kw1: string; kw2: string; kw3: string; kw4: string; line: string };
 const EMPTY: C = { kw1: '', kw2: '', kw3: '', kw4: '', line: '' };
 const EX = { kws: ['週末早晨', '儀式感', '會上癮', '冬天限定'], line: '有了它，你會開始期待每天早上起床的時刻' };
-const done = (c: C) => !!(c.kw1 && c.kw2 && c.kw3 && c.kw4 && c.line);
+const kw = (s: string) => s.replace(/[#＃\s]+/g, '');
+const done = (c: C) => !!(kw(c.kw1) && kw(c.kw2) && kw(c.kw3) && kw(c.kw4) && c.line.trim());
 const PH = ['關鍵字一', '關鍵字二', '關鍵字三', '關鍵字四'];
 
 /**
@@ -27,14 +28,15 @@ export default function CardEditor({ initial, updatedAt, locked, lockText, color
   const [editing, setEditing] = useState(!locked && !done(initial || EMPTY));
   const [intro, setIntro] = useState(!locked && !done(initial || EMPTY) && !(initial && (initial.kw1 || initial.line)));
   const dirty = JSON.stringify(c) !== JSON.stringify(saved);
-  const set = (k: keyof C) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setC({ ...c, [k]: k === 'line' ? e.target.value : e.target.value.replace(/^[#＃\s]+/, '').replace(/\s/g, '') });
+  // 輸入時照打的原樣存（注音選字中不能改字，不然會變成一串注音符號）；存檔時才把 # 和空白拿掉
+  const set = (k: keyof C) => (e: React.ChangeEvent<HTMLInputElement>) => setC({ ...c, [k]: e.target.value });
+  const clean = (v: C): C => ({ kw1: kw(v.kw1), kw2: kw(v.kw2), kw3: kw(v.kw3), kw4: kw(v.kw4), line: v.line.trim() });
   const filled = [c.kw1, c.kw2, c.kw3, c.kw4, c.line].filter(Boolean).length;
 
   async function save() {
-    if (!dirty) { if (done(c)) setEditing(false); return; }
+    if (JSON.stringify(clean(c)) === JSON.stringify(saved)) { setC(saved); if (done(saved)) setEditing(false); return; }
     setBusy(true); setMsg('');
-    const r = await fetch('/api/card', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
+    const r = await fetch('/api/card', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(clean(c)) });
     const j = await r.json();
     setBusy(false);
     if (!r.ok) { setMsg(j.error || '儲存失敗'); return; }

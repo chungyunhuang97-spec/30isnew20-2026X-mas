@@ -4,7 +4,6 @@ import { FilmGL } from '@/lib/filmgl';
 import { FILM_LOOKS, lookOf } from '@/lib/filmLooks';
 import { fixDuration } from '@/lib/videoDuration';
 
-const W = 1280, H = 960;
 const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 /**
@@ -23,6 +22,9 @@ export default function FilmGrader({ raw, look, onLook, onSaved, busy: outerBusy
   const [saving, setSaving] = useState<'' | 'recording' | 'uploading'>('');
   const [msg, setMsg] = useState('');
   const [failed, setFailed] = useState(false);
+  /** 畫面比例跟著剪好的影片走（16:9 或 9:16） */
+  const [ratio, setRatio] = useState('16 / 9');
+  const [rw, rh] = ratio.split(' / ').map(Number); const tall = rh > rw, ratioNum = rw / rh;
 
   // 換濾鏡：只換 LUT，畫面馬上重畫
   useEffect(() => {
@@ -34,7 +36,7 @@ export default function FilmGrader({ raw, look, onLook, onSaved, busy: outerBusy
     const g = gl.current; if (!g) return;
     const l = lookOf(id), lut = l.lut();
     if (lut) g.setLut(lut);
-    g.smooth = 0; g.sharp = 0; g.lutAmount = lut ? l.amount : 0; g.film = l.film; g.grain = l.film;
+    g.smooth = 0; g.sharp = l.sharp; g.lutAmount = lut ? l.amount : 0; g.film = l.film; g.grain = l.film;
   }
   function draw() { const v = video.current; if (v && gl.current && v.readyState >= 2) gl.current.render(v, false); }
 
@@ -107,10 +109,10 @@ export default function FilmGrader({ raw, look, onLook, onSaved, busy: outerBusy
         ))}
       </div>
       <p className="fnt" style={{ margin: '0 0 10px' }}>{lookOf(look).note}</p>
-      <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#000', overflow: 'hidden', borderRadius: 4 }}>
-        <canvas ref={canvas} width={W} height={H} onClick={toggle} style={{ width: '100%', height: '100%', display: 'block', cursor: 'pointer' }} />
+      <div style={{ position: 'relative', aspectRatio: ratio, width: tall ? `min(100%, calc(70vh * ${ratioNum}))` : '100%', margin: '0 auto', background: '#000', overflow: 'hidden', borderRadius: 4 }}>
+        <canvas ref={canvas} width={1280} height={720} onClick={toggle} style={{ width: '100%', height: '100%', display: 'block', cursor: 'pointer' }} />
         <video ref={video} src={raw} crossOrigin="anonymous" playsInline preload="auto" style={{ display: 'none' }}
-          onLoadedMetadata={e => { const el = e.currentTarget; fixDuration(el, d => { setDur(Math.max(d, total)); el.currentTime = .01; }); }}
+          onLoadedMetadata={e => { const el = e.currentTarget; const c = canvas.current; if (c && el.videoWidth) { c.width = el.videoWidth; c.height = el.videoHeight; setRatio(`${el.videoWidth} / ${el.videoHeight}`); } fixDuration(el, d => { setDur(Math.max(d, total)); el.currentTime = .01; }); }}
           onSeeked={draw} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
         {failed && <div className="fnt" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>這個瀏覽器不能即時套濾鏡</div>}
         {saving === 'recording' && <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, background: 'rgba(255,255,255,.12)' }}><i style={{ display: 'block', height: '100%', width: `${dur ? Math.min(100, t / dur * 100) : 0}%`, background: '#e9e4dc' }} /></div>}

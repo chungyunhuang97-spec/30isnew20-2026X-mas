@@ -33,7 +33,11 @@ const ff = (f: FilmFont, px: number) => `${f.style} ${f.weight} ${Math.round(px 
 const EXTRA_FONTS = 'https://fonts.googleapis.com/css2?family=Limelight&family=Poiret+One&family=Italiana&display=swap';
 const CANDLE = '#F2C98A', CREAM = '#fbefdf';
 
-const W = 1280, H = 960, LEAD = .3;
+const LEAD = .3;
+/** 成片比例：16:9 橫的、9:16 直的（12/14 起，原本 4:3） */
+export const RATIOS = [{ id: '16x9', label: '16:9 橫', w: 1280, h: 720 }, { id: '9x16', label: '9:16 直', w: 720, h: 1280 }] as const;
+let W = 1280, H = 720;
+const ratioOf = (id?: string | null) => RATIOS.find(r => r.id === id) || RATIOS[0];
 
 /** 後台按鈕：看起來就是可以按的（有框、滑過變亮、選中是實心） */
 const FP_CSS = `
@@ -165,7 +169,8 @@ function drawFocus(x: CanvasRenderingContext2D, v: HTMLVideoElement, f: Face, dx
 }
 
 function gridRects(n: number) {
-  const cols = n <= 1 ? 1 : n <= 4 ? 2 : 3, rows = Math.ceil(n / cols), g = 4, out: number[][] = [];
+  // 直的畫面多疊幾排、少幾欄
+  const cols = H > W ? (n <= 2 ? 1 : n <= 6 ? 2 : 3) : (n <= 1 ? 1 : n <= 4 ? 2 : 3), rows = Math.ceil(n / cols), g = 4, out: number[][] = [];
   const rh = (H - g * (rows - 1)) / rows;
   for (let r = 0; r < rows; r++) {
     const inRow = r === rows - 1 ? n - cols * (rows - 1) : cols; // 最後一排撐滿，不留空格
@@ -236,6 +241,7 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
   const [lineNow, setLineNow] = useState(-1);
   const [fontId, setFontId] = useState<string>(FILM_FONTS[0].id);
   const fontRef = useRef<FilmFont>(FILM_FONTS[0]);
+  const [ratioId, setRatioId] = useState<string>(RATIOS[0].id);
   const [lookId, setLookId] = useState<string>('clean');
   /** 不調色的完整影片（試濾鏡用）與目前正式那支用的濾鏡 */
   const [raw, setRaw] = useState<string | null>(null);
@@ -246,12 +252,18 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
 
   useEffect(() => {
     if (!document.querySelector('link[data-film-fonts]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = EXTRA_FONTS; l.dataset.filmFonts = '1'; document.head.appendChild(l); }
-    if (admin) fetch('/api/admin/film').then(r => r.json()).then(j => { if (j.url) setFilm(j.url); if (j.raw) setRaw(j.raw); if (j.font) pickFont(j.font, false); if (j.look) { pickLook(j.look, false); setFilmLook(j.url ? j.look : null); } }).catch(() => { });
+    if (admin) fetch('/api/admin/film').then(r => r.json()).then(j => { if (j.url) setFilm(j.url); if (j.raw) setRaw(j.raw); if (j.font) pickFont(j.font, false); if (j.ratio) pickRatio(j.ratio, false); if (j.look) { pickLook(j.look, false); setFilmLook(j.url ? j.look : null); } }).catch(() => { });
     return () => { stopFn.current?.(); ac.current?.close().catch(() => { }); };
   }, [admin]);
 
   useEffect(() => { document.fonts?.load(ff(fontRef.current, 80)).finally(drawStill); }, [fontId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  function pickRatio(id: string, save = true) {
+    const r = ratioOf(id); W = r.w; H = r.h; setRatioId(r.id);
+    const c = canvas.current; if (c) { c.width = W; c.height = H; }
+    requestAnimationFrame(() => drawStill());
+    if (save && admin) fetch('/api/admin/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ratio: r.id }) }).catch(() => { });
+  }
   function pickFont(id: string, save = true) {
     const f = fontOf(id); fontRef.current = f; setFontId(f.id);
     if (save && admin) fetch('/api/admin/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ font: f.id }) }).catch(() => { });
@@ -269,6 +281,8 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
   function drawEnd(x: CanvasRenderingContext2D, a: number, glow: number) {
     x.save(); x.globalAlpha = a; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
     x.fillStyle = CREAM; x.font = ff(fontRef.current, 132);
+    const fit = Math.min(1, (W - 100) / x.measureText("Merry X’mas").width); // 直的畫面字縮小放得下
+    if (fit < 1) x.font = ff(fontRef.current, 132 * fit);
     x.fillText("Merry X’mas", W / 2, H / 2 + 10);
     const f = sans();
     x.font = `300 26px ${f}`; spacing(x, 3);
@@ -287,7 +301,7 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
   function drawCast(x: CanvasRenderingContext2D, a: number, names: string[]) {
     x.save(); x.globalAlpha = a; x.textAlign = 'center'; const f = sans();
     x.font = `400 16px ${f}`; spacing(x, 8); x.fillStyle = 'rgba(251,239,223,.5)';
-    const rows: string[][] = []; names.forEach((n, i) => { (rows[Math.floor(i / 3)] ||= []).push(n); });
+    const per = H > W ? 2 : 3; const rows: string[][] = []; names.forEach((n, i) => { (rows[Math.floor(i / per)] ||= []).push(n); });
     const top = H / 2 - (rows.length * 64) / 2;
     x.fillText('STARRING', W / 2, top - 30);
     x.font = ff(fontRef.current, 46); spacing(x, 1); x.fillStyle = CREAM;
@@ -452,7 +466,9 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
         x.fillStyle = '#0b0708'; x.fillRect(0, 0, W, H);
         if (!p.srcs.length) bg(x);
         else if (sh.kind === 'solo') { const s = p.srcs[sh.who[0]]; drawFocus(x, s.v, s.face, 0, 0, W, H, zoom); }
-        else if (sh.kind === 'duo') sh.who.forEach((w, k) => drawFocus(x, p.srcs[w].v, p.srcs[w].face, k * (W / 2 + 2), 0, W / 2 - 2, H, zoom));
+        else if (sh.kind === 'duo') sh.who.forEach((w, k) => H > W
+          ? drawFocus(x, p.srcs[w].v, p.srcs[w].face, 0, k * (H / 2 + 2), W, H / 2 - 2, zoom) // 直的：上下兩格
+          : drawFocus(x, p.srcs[w].v, p.srcs[w].face, k * (W / 2 + 2), 0, W / 2 - 2, H, zoom));
         else gridRects(sh.who.length).forEach((r, k) => { const s = p.srcs[sh.who[k]]; drawFocus(x, s.v, s.face, r[0], r[1], r[2], r[3], zoom); });
         drawAnchors(x, li);
         drawLyric(x, li, lt, !p.srcs.length);
@@ -525,7 +541,7 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
     <>{confirmNode}
     <div>
       <style>{FP_CSS}</style>
-      {admin && <div className="fp-step"><b>1</b>選字體，剪一支不調色的完整影片</div>}
+      {admin && <div className="fp-step"><b>1</b>選字體和比例，剪一支不調色的完整影片</div>}
       {admin && (
         <div className="fp-row">
           <span className="fp-lab">字體</span>
@@ -535,8 +551,14 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
           ))}
         </div>
       )}
+      {admin && (
+        <div className="fp-row">
+          <span className="fp-lab">比例</span>
+          {RATIOS.map(r => <button key={r.id} className={`fp-chip${ratioId === r.id ? ' on' : ''}`} disabled={busy} onClick={() => pickRatio(r.id)}>{r.label}</button>)}
+        </div>
+      )}
       {/* 剪輯中或還沒剪過：顯示剪輯畫面 */}
-      <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#000', overflow: 'hidden', borderRadius: 4, display: !admin || rendering || !raw ? 'block' : 'none' }}>
+      <div style={{ position: 'relative', aspectRatio: `${W} / ${H}`, width: H > W ? `min(100%, calc(70vh * ${W / H}))` : '100%', margin: '0 auto', background: '#000', overflow: 'hidden', borderRadius: 4, display: !admin || rendering || !raw ? 'block' : 'none' }}>
         <canvas ref={canvas} width={W} height={H} style={{ width: '100%', height: '100%', display: 'block' }} />
         <div ref={holder} style={{ position: 'absolute', width: 2, height: 2, opacity: 0, pointerEvents: 'none', overflow: 'hidden' }} />
         {rendering && (
