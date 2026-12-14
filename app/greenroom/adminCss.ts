@@ -184,6 +184,14 @@ export const ADMIN_CSS = `
 .bs .tn .hist>div{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid rgba(255,244,230,.07)}
 .bs .tn .hist>div span:last-child{color:var(--t3)}
 .bs .tn .cbar{width:min(1160px,100%);border-radius:99px;padding:8px 10px 8px 14px}
+.bs .tn .cbar.in{width:auto;flex:none;flex-wrap:wrap;gap:8px;margin:14px -6px -4px;border-radius:12px;padding:8px 8px 8px 10px;background:rgba(0,0,0,.25);box-shadow:none;border-color:rgba(255,244,230,.1)}
+.bs .tn .cbar.in .btn{padding:7px 12px;font-size:12.5px;flex:none}
+.bs .tn .cbar.in .stp{flex:none}
+.bs .tn .cbar.in .hint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bs .tn .util{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+.bs .tn .util .btn{padding:6px 10px;font-size:12px}
+.bs .tn .util .peek{left:0;right:auto;top:calc(100% + 8px);bottom:auto;z-index:5}
+.bs .tn .col>.t:first-child{overflow:visible;z-index:3}
 .bs .tn .cbar .btn{border-radius:99px}
 @media (max-width:900px){
   .bs .tn .g3{grid-template-columns:1fr;height:auto}
@@ -247,7 +255,7 @@ export const ADMIN_CSS = `
 .bs .sb-open:hover{color:var(--t1)}
 .bs .tn{padding:24px 32px}
 .bs .sb.folded ~ .mn .tn{padding-top:68px}
-.bs .tn .g3{width:min(1640px,100%);height:min(860px,calc(100% - 84px));grid-template-columns:clamp(260px,21%,340px) minmax(0,1fr) clamp(260px,21%,340px);gap:16px}
+.bs .tn .g3{width:min(1640px,100%);height:min(900px,100%);grid-template-columns:clamp(260px,21%,340px) minmax(0,1fr) clamp(260px,21%,340px);gap:16px}
 .bs .tn .ph-zh{font-size:clamp(28px,2.4vw,40px)}
 .bs .tn .glist b{font-size:clamp(13px,1vw,15px)}.bs .tn .glist small{font-size:clamp(11px,.85vw,13px)}
 .bs .tn .glist i{width:clamp(16px,1.2vw,20px);height:clamp(16px,1.2vw,20px)}

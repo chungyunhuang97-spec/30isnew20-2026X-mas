@@ -31,6 +31,8 @@ export default function GiftFloat3D({ color, className, style }: { color: string
     const base = -.62; // 預設斜角，看得到正面和側面
 
     let cur = '', alive = true;
+    /** 禮物整體往上抬，最低點也離影子有一段距離（12/14：原本下沉時會壓到影子） */
+    let lift = 0, amp = .045;
     const setColor = (c: string) => {
       if (!c || c === cur) return; cur = c;
       loadModel(`${MODEL_BASE.url}/gift/gift_${c}.glb`).then(src => {
@@ -41,7 +43,8 @@ export default function GiftFloat3D({ color, className, style }: { color: string
         m.position.sub(ctr);
         pivot.clear(); pivot.add(m);
         const d = Math.max(size.x, size.y, size.z);
-        cam.position.set(0, d * .5, d * 2.7); cam.lookAt(0, 0, 0);
+        lift = d * .1; amp = d * .05;
+        cam.position.set(0, d * .5, d * 2.75); cam.lookAt(0, d * .06, 0);
       }).catch(() => { });
     };
     api.current = { setColor };
@@ -73,7 +76,7 @@ export default function GiftFloat3D({ color, className, style }: { color: string
       const t = (performance.now() - t0) / 1000;
       now.x += (tgt.x - now.x) * .08; now.y += (tgt.y - now.y) * .08;
       pivot.rotation.set(now.x, base + now.y, 0);
-      pivot.position.y = reduce ? 0 : -Math.cos(t * Math.PI * 2 / 5) * .045; // 5 秒一次漂浮，從最低點開始，和影子同步
+      pivot.position.y = lift + (reduce ? 0 : (1 - Math.cos(t * Math.PI * 2 / 5)) / 2 * amp); // 5 秒一次，只往上浮，從最低點開始，和影子同步
       R.render(scene, cam);
       raf = requestAnimationFrame(loop);
     };
@@ -90,7 +93,7 @@ export default function GiftFloat3D({ color, className, style }: { color: string
   return (
     <div className={className} style={{ position: 'relative', ...style }}>
       <div ref={host} style={{ position: 'absolute', inset: 0 }} />
-      <i aria-hidden style={{ position: 'absolute', left: '24%', right: '24%', bottom: '6%', height: '8%', borderRadius: '50%', background: 'radial-gradient(closest-side,rgba(0,0,0,.6),rgba(0,0,0,0))', animation: 'giftShade 5s ease-in-out infinite' }} />
+      <i aria-hidden style={{ position: 'absolute', left: '27%', right: '27%', bottom: '3%', height: '7%', borderRadius: '50%', background: 'radial-gradient(closest-side,rgba(0,0,0,.6),rgba(0,0,0,0))', animation: 'giftShade 5s ease-in-out infinite' }} />
       <style>{`@keyframes giftShade{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(.82);opacity:.55}}@media (prefers-reduced-motion:reduce){[style*=giftShade]{animation:none!important}}`}</style>
     </div>
   );

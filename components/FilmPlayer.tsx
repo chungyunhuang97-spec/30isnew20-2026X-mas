@@ -53,6 +53,10 @@ const FP_CSS = `
 .fp-cta{all:unset;box-sizing:border-box;cursor:pointer;height:38px;padding:0 18px;border-radius:99px;display:inline-flex;align-items:center;font-size:13px;letter-spacing:.04em;background:#e9e4dc;color:#141313;transition:opacity .15s}
 .fp-cta:hover:not(:disabled){opacity:.88}
 .fp-cta:disabled{opacity:.4;cursor:default}
+.fp-redo{all:unset;box-sizing:border-box;cursor:pointer;height:34px;padding:0 14px 0 12px;border-radius:10px;display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#F2C98A;border:1px dashed rgba(242,201,138,.55);background:rgba(242,201,138,.04);transition:background .15s}
+.fp-redo:hover:not(:disabled){background:rgba(242,201,138,.1)}
+.fp-redo:disabled{opacity:.4;cursor:default}
+.fp-stale{margin:-2px 0 12px;font-size:12px;color:#F2C98A}
 `;
 const SING = LINES.length * CLIP_SECONDS;
 /** 謝幕名單 1 秒，黑畫面 0.4 秒，片尾 3.2 秒 */
@@ -168,6 +172,19 @@ function drawFocus(x: CanvasRenderingContext2D, v: HTMLVideoElement, f: Face, dx
   x.restore();
 }
 
+/** 整支影片完整放進格子（不裁），背後墊模糊放大的同一支影片 */
+function drawContain(x: CanvasRenderingContext2D, v: HTMLVideoElement, dx: number, dy: number, dw: number, dh: number) {
+  const vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh) return;
+  x.save(); x.beginPath(); x.rect(dx, dy, dw, dh); x.clip();
+  const bs = Math.max(dw / vw, dh / vh) * 1.15;
+  try { x.filter = 'blur(28px) brightness(.55)'; } catch { }
+  x.drawImage(v, dx + (dw - vw * bs) / 2, dy + (dh - vh * bs) / 2, vw * bs, vh * bs);
+  x.filter = 'none';
+  const s = Math.min(dw / vw, dh / vh), ow = vw * s, oh = vh * s;
+  x.drawImage(v, dx + (dw - ow) / 2, dy + (dh - oh) / 2, ow, oh);
+  x.restore();
+}
+
 function gridRects(n: number) {
   // 直的畫面多疊幾排、少幾欄
   const cols = H > W ? (n <= 2 ? 1 : n <= 6 ? 2 : 3) : (n <= 1 ? 1 : n <= 4 ? 2 : 3), rows = Math.ceil(n / cols), g = 4, out: number[][] = [];
@@ -242,6 +259,8 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
   const [fontId, setFontId] = useState<string>(FILM_FONTS[0].id);
   const fontRef = useRef<FilmFont>(FILM_FONTS[0]);
   const [ratioId, setRatioId] = useState<string>(RATIOS[0].id);
+  /** 目前剪好的不調色版用的字體與比例，跟現在選的不同就提醒要重新剪 */
+  const [rawMeta, setRawMeta] = useState<string | null>(null);
   const [lookId, setLookId] = useState<string>('clean');
   /** 不調色的完整影片（試濾鏡用）與目前正式那支用的濾鏡 */
   const [raw, setRaw] = useState<string | null>(null);
@@ -252,7 +271,7 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
 
   useEffect(() => {
     if (!document.querySelector('link[data-film-fonts]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = EXTRA_FONTS; l.dataset.filmFonts = '1'; document.head.appendChild(l); }
-    if (admin) fetch('/api/admin/film').then(r => r.json()).then(j => { if (j.url) setFilm(j.url); if (j.raw) setRaw(j.raw); if (j.font) pickFont(j.font, false); if (j.ratio) pickRatio(j.ratio, false); if (j.look) { pickLook(j.look, false); setFilmLook(j.url ? j.look : null); } }).catch(() => { });
+    if (admin) fetch('/api/admin/film').then(r => r.json()).then(j => { if (j.url) setFilm(j.url); if (j.raw) setRaw(j.raw); if (j.rawMeta) setRawMeta(j.rawMeta); if (j.font) pickFont(j.font, false); if (j.ratio) pickRatio(j.ratio, false); if (j.look) { pickLook(j.look, false); setFilmLook(j.url ? j.look : null); } }).catch(() => { });
     return () => { stopFn.current?.(); ac.current?.close().catch(() => { }); };
   }, [admin]);
 
@@ -465,6 +484,12 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
         const zoom = sh.push ? (sh.push > 0 ? 1 + sh.push * prog : 1 - sh.push * (1 - prog)) : 1;
         x.fillStyle = '#0b0708'; x.fillRect(0, 0, W, H);
         if (!p.srcs.length) bg(x);
+        else if (sh.kind === 'solo' && H > W) {
+          // 直的畫面不放單人滿版（素材是 4:3，滿版會裁太多）：跟下一位上下對分；這句只有一個人就完整放進去
+          const n = p.srcs.length, a = sh.who[0];
+          if (n > 1) [a, (a + 1) % n].forEach((w, k) => drawFocus(x, p.srcs[w].v, p.srcs[w].face, 0, k * (H / 2 + 2), W, H / 2 - 2, zoom));
+          else drawContain(x, p.srcs[a].v, 0, 0, W, H);
+        }
         else if (sh.kind === 'solo') { const s = p.srcs[sh.who[0]]; drawFocus(x, s.v, s.face, 0, 0, W, H, zoom); }
         else if (sh.kind === 'duo') sh.who.forEach((w, k) => H > W
           ? drawFocus(x, p.srcs[w].v, p.srcs[w].face, 0, k * (H / 2 + 2), W, H / 2 - 2, zoom) // 直的：上下兩格
@@ -528,9 +553,9 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
       const j1 = await r1.json(); if (!r1.ok) throw new Error(j1.error);
       const up = await fetch(j1.uploadUrl, { method: 'PUT', headers: { 'Content-Type': j1.contentType, 'x-upsert': 'true' }, body: blob });
       if (!up.ok) throw new Error('上傳失敗');
-      const r2 = await fetch('/api/admin/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: j1.path, raw: true }) });
+      const r2 = await fetch('/api/admin/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: j1.path, raw: true, meta: `${fontRef.current.id}|${W > H ? '16x9' : '9x16'}` }) });
       const j2 = await r2.json(); if (!r2.ok) throw new Error(j2.error);
-      setRaw(j2.url); setMsg('剪好了。下面可以即時切換濾鏡比較，選好再存成完整影片');
+      setRaw(j2.url); setRawMeta(`${fontRef.current.id}|${W > H ? '16x9' : '9x16'}`); setMsg('剪好了。下面可以即時切換濾鏡比較，選好再存成完整影片');
     } catch (e) { setMsg(e instanceof Error ? e.message : '存檔失敗'); }
     setState('idle'); drawStill();
   }
@@ -570,10 +595,15 @@ export default function FilmPlayer({ clips, admin, hasFilm }: { clips: FilmClip[
       <div className="fp-row" style={{ marginTop: 10 }}>
         {admin && (state === 'recording' || state === 'loading'
           ? <button className="fp-chip" onClick={() => stopFn.current?.()}>取消</button>
-          : <button className={raw ? 'fp-chip' : 'fp-cta'} onClick={() => run(true)} disabled={busy}>{state === 'uploading' ? '存檔中' : raw ? '換字體重新剪' : '產生完整影片'}</button>)}
+          : raw
+            ? <button className="fp-redo" disabled={busy} onClick={async () => { if (await ask({ title: '重新剪一次？', body: `會用目前選的字體和比例重剪，取代現在這支不調色的版本，大約 ${Math.round(TOTAL)} 秒，剪的時候請停在這頁。已經存好、大家看到的完整影片不受影響。`, ok: '重新剪' })) run(true); }}>
+                <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden><path d="M11.5 4.5A5 5 0 1 0 12 8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /><path d="M12 1.8v2.9H9.1" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                {state === 'uploading' ? '存檔中' : '重新剪'}</button>
+            : <button className="fp-cta" onClick={() => run(true)} disabled={busy}>{state === 'uploading' ? '存檔中' : '產生完整影片'}</button>)}
         {!admin && <button className="fp-chip" onClick={() => busy ? stopFn.current?.() : run(false)}>{busy ? '停止' : '播放'}</button>}
         <span className="fnt">{state === 'loading' ? '準備素材與找臉中' : rendering ? `剪輯中 ${Math.floor(elapsed)} / ${Math.round(TOTAL)} 秒，請停在這頁` : `${clips.length} 段素材，約 ${Math.round(TOTAL)} 秒`}</span>
       </div>
+      {admin && raw && !rendering && rawMeta && rawMeta !== `${fontId}|${ratioId}` && <p className="fp-stale">字體或比例跟剪好的那支不同，按「重新剪」才會套用</p>}
       {admin && raw && !rendering && (<>
         <div className="fp-step" style={{ marginTop: 22 }}><b>2</b>切換濾鏡比較，選好存成完整影片</div>
         <FilmGrader total={TOTAL} raw={raw} look={lookId} onLook={id => pickLook(id)} busy={busy} onSaved={(url, l) => { setFilm(url); setFilmLook(l); }} />

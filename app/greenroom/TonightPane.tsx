@@ -144,7 +144,7 @@ export default function TonightPane({ s, now, online, load, eventOpen, today, si
     {s.phase === 'pre' && B('open-checkin', '開放報到', true)}
     {s.phase === 'checkin' && <><span className="fnt">{here} 人已報到{here === 5 ? '，5 人會拿掉 200 萬那支籤' : ''}</span>{B('draw', '抽片酬與道具卡', true)}</>}
     {s.phase === 'draw' && B('open', '開出第一件禮物', true)}
-    {s.phase === 'auction' && lot?.state === 'open' && !lot.endsAt && <><span className="fnt">大家看過小卡、都準備好了，再按開始</span>{B('start', '開始競標', true)}</>}
+    {s.phase === 'auction' && lot?.state === 'open' && !lot.endsAt && <span className="fnt hint">大家看完小卡、準備好了再按開始</span>}
     {s.phase === 'auction' && lot?.state === 'open' && !!lot.endsAt && <>{B('add-time', '加 10 秒', false, { seconds: 10 })}{B('close-now', '立刻結標')}</>}
     {s.phase === 'auction' && lot?.state !== 'open' && (s.hasNext
       ? B('open', s.pendingCount > 0 || !s.rerunCount ? '開下一件' : '流標的禮物再拍一次', true)
@@ -160,7 +160,15 @@ export default function TonightPane({ s, now, online, load, eventOpen, today, si
         <div className="col">
           <div className="t"><h3><span>Phase</span><i>目前階段</i></h3>
             <div className="ph-zh">{phaseZh(s.phase)}</div>
-            <p className="fnt">{phaseNote}</p></div>
+            <p className="fnt">{phaseNote}</p>
+            <div className="util"><span style={{ position: 'relative' }}>
+                  <button className="btn g" onPointerDown={() => setPeek(true)} onPointerUp={() => setPeek(false)} onPointerLeave={() => setPeek(false)} onPointerCancel={() => setPeek(false)} onContextMenu={e => e.preventDefault()} style={{ userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none' }}>按住查看主辦資訊</button>
+                  {peek && <div className="peek">
+                    <div><span className="fnt">這件禮物是</span> {lot?.owner || '－'} <span className="fnt">準備的</span></div>
+                    <div><span className="fnt">換物卡在</span> {swapHolder || '還沒抽'}{s.endgame?.holderUsed ? <span className="fnt">（已用）</span> : ''}</div>
+                  </div>}
+                </span>
+                <button className="btn" onClick={() => setDrawer(true)}>名單與報到</button></div></div>
           <div className="t grow"><h3><span>Gifts</span><i>今晚的禮物</i></h3>
             <div className="glist">{lotsSorted.length ? lotsSorted.map((l, i) => (
               <div key={i} className={l.status === 'open' ? 'on' : l.status === 'sold' || l.status === 'assigned' ? 'done' : ''}>
@@ -170,7 +178,14 @@ export default function TonightPane({ s, now, online, load, eventOpen, today, si
             <p className="fnt live"><span style={{ color: online ? 'var(--candle)' : undefined }}>{online ? '即時連線' : '輪詢中'}</span></p>
           </div>
         </div>
-        <div className="t lot"><h3><span>{s.phase === 'auction' ? 'Now bidding' : 'On stage'}</span><i>{s.phase === 'auction' ? '這份禮物' : phaseZh(s.phase)}</i></h3>{lotBody}</div>
+        <div className="t lot"><h3><span>{s.phase === 'auction' ? 'Now bidding' : 'On stage'}</span><i>{s.phase === 'auction' ? '這份禮物' : phaseZh(s.phase)}</i></h3>{lotBody}
+    <div className="cbar in">
+                <span className="stp">{String(idx + 1).padStart(2, '0')} {phaseZh(s.phase)}</span>
+                {controls}
+                {msg && <span className="err" role="alert" style={{ fontSize: 13 }}>{msg}</span>}
+        
+              </div>
+        </div>
         <div className="col">
           <div className="t"><h3><span>{endsAt ? (lot?.extended ? `Extended ×${lot.extended}` : s.phase === 'endgame' ? 'Final call' : 'Closing in') : 'Countdown'}</span><i>倒數</i></h3>
             {ring}
@@ -179,19 +194,7 @@ export default function TonightPane({ s, now, online, load, eventOpen, today, si
         </div>
       </div>
 
-      <div className="cbar">
-        <span className="stp">{String(idx + 1).padStart(2, '0')} {phaseZh(s.phase)}</span>
-        {controls}
-        {msg && <span className="err" role="alert" style={{ fontSize: 13 }}>{msg}</span>}
-        <span style={{ marginLeft: 'auto', position: 'relative' }}>
-          <button className="btn g" onPointerDown={() => setPeek(true)} onPointerUp={() => setPeek(false)} onPointerLeave={() => setPeek(false)} onPointerCancel={() => setPeek(false)} onContextMenu={e => e.preventDefault()} style={{ userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none' }}>按住查看主辦資訊</button>
-          {peek && <div className="peek">
-            <div><span className="fnt">這件禮物是</span> {lot?.owner || '－'} <span className="fnt">準備的</span></div>
-            <div><span className="fnt">換物卡在</span> {swapHolder || '還沒抽'}{s.endgame?.holderUsed ? <span className="fnt">（已用）</span> : ''}</div>
-          </div>}
-        </span>
-        <button className="btn" onClick={() => setDrawer(true)}>名單與報到</button>
-      </div>
+
 
       {drawer && (
         <div className="drawer" onClick={() => setDrawer(false)}>
