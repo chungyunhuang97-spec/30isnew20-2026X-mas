@@ -61,7 +61,10 @@ export async function clearPending() {
 }
 export async function isAdmin() {
   const c = await cookies();
-  return !!verify<{ role: 'admin'; exp: number }>(c.get(ADMIN)?.value);
+  // 玩家／訪客的 session cookie 也是用同一把 key 簽的，所以除了簽章還要確認 role，
+  // 否則把 xs cookie 的值貼進 xa 就能冒充管理員。
+  const s = verify<{ role?: string; exp: number }>(c.get(ADMIN)?.value);
+  return s?.role === 'admin';
 }
 export async function setAdmin() {
   const c = await cookies();
