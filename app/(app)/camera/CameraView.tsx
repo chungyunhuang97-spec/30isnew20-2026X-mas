@@ -1,86 +1,14 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { FilmGL } from '@/lib/filmgl';
-import { addGrain, clarity } from './filmLook';
-import { partyLut } from '@/lib/partyLut';
+import { CAMERA_LOOK } from '@/lib/cameraLook';
+import { Developer, normalize } from './develop';
 import { useLive } from '@/components/useLive';
 import type { CameraState } from '@/lib/camera';
 import BidStrip from './BidStrip';
 import ZoomImage from '@/components/ZoomImage';
 
-/** 底片尺寸：135 底片 2:3，直拍出直幅、橫拍出橫幅 */
-const SHORT = 1200, LONG = 1800;
-/**
- * 濾鏡。12/10 起改用 iPhone 內建相機拍（真閃光、全畫質），iPhone 照片本身已經銳化，所以不再額外銳化。
- * 12/11 Joe 選「4 富士底片感」：富士負片調＋熱紅酒 .3＋霧黑，顆粒 .3、暗角 .45（對照 iPhone閃光-底片色調對照.jpg）。
- */
-const LOOK = { smooth: .08, lut: 1, film: .45, sharp: .35, glGrain: .2, clarity: 0, grain: .26 }; // 12/14 清晰度調高一點：磨皮減少、加一點銳利
-
-type Job = { blob: Blob; tries: number };
-
-/**
- * 讀 JPEG 的 EXIF：方向（1 到 8）和是不是前鏡頭（iPhone 的鏡頭型號會寫 front camera）。
- * 讀不到就當成方向 1、後鏡頭。
- */
-async function exifInfo(f: Blob): Promise<{ orient: number; front: boolean }> {
-  const out = { orient: 1, front: false };
-  try {
-    const b = new DataView(await f.slice(0, 128 * 1024).arrayBuffer());
-    if (b.getUint16(0) !== 0xFFD8) return out;
-    let o = 2;
-    while (o + 4 < b.byteLength) {
-      const marker = b.getUint16(o), len = b.getUint16(o + 2);
-      if (marker === 0xFFE1 && b.getUint32(o + 4) === 0x45786966) {
-        const t = o + 10, le = b.getUint16(t) === 0x4949;
-        const str = (e: number) => {
-          const n = b.getUint32(e + 4, le), at = n > 4 ? t + b.getUint32(e + 8, le) : e + 8;
-          let r = ''; for (let i = 0; i < n && at + i < b.byteLength; i++) { const c = b.getUint8(at + i); if (!c) break; r += String.fromCharCode(c); }
-          return r;
-        };
-        const ifd0 = t + b.getUint32(t + 4, le);
-        let sub = 0;
-        for (let i = 0, n = b.getUint16(ifd0, le); i < n; i++) {
-          const e = ifd0 + 2 + i * 12, tag = b.getUint16(e, le);
-          if (tag === 0x0112) out.orient = b.getUint16(e + 8, le);
-          if (tag === 0x8769) sub = t + b.getUint32(e + 8, le);
-        }
-        if (sub) for (let i = 0, n = b.getUint16(sub, le); i < n; i++) {
-          const e = sub + 2 + i * 12;
-          if (b.getUint16(e, le) === 0xA434) out.front = /front/i.test(str(e)); // LensModel
-        }
-        return out;
-      }
-      if ((marker & 0xFF00) !== 0xFF00) break;
-      o += 2 + len;
-    }
-  } catch { /* ignore */ }
-  return out;
-}
-
-/**
- * 把 iPhone 照片轉正、裁成 2:3（照拍的方向，直的就直、橫的就橫）、縮到底片尺寸。
- * 自拍（前鏡頭）左右翻回來，存成拍的當下在螢幕上看到的樣子。
- */
-async function normalize(f: Blob): Promise<HTMLCanvasElement> {
-  const { orient, front } = await exifInfo(f);
-  const url = URL.createObjectURL(f);
-  const img = new Image(); img.src = url; await img.decode();
-  URL.revokeObjectURL(url);
-  let w = img.naturalWidth, h = img.naturalHeight;
-  // 瀏覽器有時沒有照 EXIF 轉正：直拍的照片卻是橫的，自己轉
-  const rotate = orient >= 5 && w > h;
-  const turn = rotate ? (orient === 6 || orient === 5 ? 90 : -90) : 0;
-  if (rotate) [w, h] = [h, w];
-  const land = w > h;
-  const OUT_W = land ? LONG : SHORT, OUT_H = land ? SHORT : LONG;
-  const c = document.createElement('canvas'); c.width = OUT_W; c.height = OUT_H;
-  const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high';
-  const sc = Math.max(OUT_W / w, OUT_H / h);
-  x.translate(OUT_W / 2, OUT_H / 2); if (front) x.scale(-1, 1); x.rotate(turn * Math.PI / 180); x.scale(sc, sc);
-  x.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
-  return c;
-}
+type Job = { blob: Blob; tries: number; selfie: boolean };
 
 export default function CameraView({ initial }: { initial: CameraState }) {
   const { s: live, now, load } = useLive();
@@ -97,8 +25,8 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   const multi = useRef(false);
   const touchX = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const glRef = useRef<FilmGL | null | undefined>(undefined);
-  const glCanvas = useRef<HTMLCanvasElement | null>(null);
+  const selfieRef = useRef<HTMLInputElement>(null);
+  const dev = useRef<Developer | null>(null);
   const queue = useRef<Job[]>([]);
   const draining = useRef(false);
   const audio = useRef<AudioContext | null>(null);
@@ -127,54 +55,38 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   }
 
   /** 把 iPhone 拍的照片沖成底片調的 JPEG（只在背景處理，正式模式拍的人看不到） */
-  async function develop(f: Blob): Promise<Blob | null> {
-    const raw = await normalize(f);
-    const OUT_W = raw.width, OUT_H = raw.height;
-    if (glRef.current === undefined) {
-      const c = document.createElement('canvas'); c.width = OUT_W; c.height = OUT_H;
-      glCanvas.current = c;
-      glRef.current = FilmGL.create(c);
-      glRef.current?.setLut(partyLut());
-    }
-    const out = document.createElement('canvas'); out.width = OUT_W; out.height = OUT_H;
-    const x = out.getContext('2d')!;
-    const gl = glRef.current;
-    if (gl && glCanvas.current) {
-      if (glCanvas.current.width !== OUT_W) { glCanvas.current.width = OUT_W; glCanvas.current.height = OUT_H; } // 橫拍、直拍輪流時換方向
-      gl.smooth = LOOK.smooth; gl.lutAmount = LOOK.lut; gl.film = LOOK.film; gl.sharp = LOOK.sharp; gl.grain = LOOK.glGrain;
-      gl.render(raw, false);
-      x.drawImage(glCanvas.current, 0, 0);
-    } else x.drawImage(raw, 0, 0);
-    clarity(x, OUT_W, OUT_H, LOOK.clarity);
-    addGrain(x, OUT_W, OUT_H, LOOK.grain);
+  async function develop(f: Blob, selfie: boolean): Promise<Blob | null> {
+    const raw = await normalize(f, selfie);
+    if (!dev.current) dev.current = new Developer();
+    const out = dev.current.render(raw, CAMERA_LOOK);
     return new Promise(res => out.toBlob(b => res(b), 'image/jpeg', .9));
   }
 
-  /** 按快門：直接叫出 iPhone 相機。拍好的照片只交給網頁，不會進相簿 */
-  function shoot() {
+  /** 按快門：直接叫出 iPhone 相機。拍好的照片只交給網頁，不會進相簿。selfie 是自拍鍵：開前鏡頭、存成鏡像 */
+  function shoot(selfie = false) {
     if (busy || !cam.canShoot || cam.left - pending <= 0) return;
     if (!audio.current) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AC) audio.current = new AC();
     }
-    inputRef.current?.click();
+    (selfie ? selfieRef : inputRef).current?.click();
   }
 
-  async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+  async function onPhoto(e: React.ChangeEvent<HTMLInputElement>, selfie: boolean) {
     const f = e.target.files?.[0]; e.target.value = '';
     if (!f || cam.left - pending <= 0) return;
     setBusy(true); setNote('');
     click(); setBlink(true); setTimeout(() => setBlink(false), 160);
     navigator.vibrate?.(20);
     let blob: Blob | null = null;
-    try { blob = await develop(f); } catch { blob = null; }
+    try { blob = await develop(f, selfie); } catch { blob = null; }
     if (blob && cam.test) {
       const url = URL.createObjectURL(blob);
       setShots(a => [{ url, blob: blob! }, ...a]);
       setView(0);
     }
     if (blob) {
-      queue.current.push({ blob, tries: 0 });
+      queue.current.push({ blob, tries: 0, selfie });
       setPending(n => n + 1);
       drain();
     } else setNote('這張沒收進底片，再拍一次');
@@ -187,7 +99,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     while (queue.current.length) {
       const job = queue.current[0];
       try {
-        const r = await fetch('/api/photos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ facing: 'environment', flash: true }) });
+        const r = await fetch('/api/photos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ facing: job.selfie ? 'user' : 'environment', flash: !job.selfie }) });
         const j = await r.json();
         if (r.status === 409) { queue.current.shift(); setPending(n => n - 1); setNote(j.error); await refresh(); continue; }
         if (!r.ok) throw new Error(j.error);
@@ -269,6 +181,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
                   <h2 className="disp" style={{ fontSize: 34, margin: '10px 0 16px' }}>今晚的<span className="it brick" style={{ marginLeft: 4 }}>disposable.</span></h2>
                   <ol className="muted" style={{ fontSize: 13, paddingLeft: 18, margin: 0, lineHeight: 2 }}>
                     <li>按快門會打開 iPhone 相機，閃光請點上方的閃電</li>
+                    <li>自拍請按右下的自拍鍵，照片會跟螢幕上看到的方向一樣</li>
                     <li>拍完按「使用照片」就收進底片，不會進相簿</li>
                     <li>每人 16 張，主辦按下「結束」後統一沖洗</li>
                   </ol>
@@ -281,11 +194,16 @@ export default function CameraView({ initial }: { initial: CameraState }) {
           </div>
 
           <div className="cam-ctl">
-            <input ref={inputRef} type="file" accept="image/*" capture="environment" onChange={onPhoto} hidden />
+            <input ref={inputRef} type="file" accept="image/*" capture="environment" onChange={e => onPhoto(e, false)} hidden />
+            <input ref={selfieRef} type="file" accept="image/*" capture="user" onChange={e => onPhoto(e, true)} hidden />
             <div className="cam-left"><span className="thin" style={{ fontSize: 22 }}>{String(left).padStart(2, '0')}</span><span className="cap" style={{ marginLeft: 6 }}>left</span></div>
-            <button className="shutter" onClick={shoot} disabled={busy || left <= 0 || !cam.canShoot} aria-label="按快門"><span /></button>
+            <button className="shutter" onClick={() => shoot()} disabled={busy || left <= 0 || !cam.canShoot} aria-label="按快門"><span /></button>
             <div className="cam-right">
               {cam.test && shots.length > 0 && <button className="cam-thumb" onClick={() => setView(0)} aria-label="看拍好的照片"><img src={shots[0].url} alt="" /><span>{shots.length}</span></button>}
+              <button className="cam-selfie" onClick={() => shoot(true)} disabled={busy || left <= 0 || !cam.canShoot} aria-label="自拍">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.3"><path d="M3 6.5h2.6l1.4-2h6l1.4 2H17v9H3z" strokeLinejoin="round" /><circle cx="10" cy="10.6" r="2.4" /></svg>
+                <span>自拍</span>
+              </button>
             </div>
           </div>
           {cam.test && (
@@ -358,8 +276,12 @@ const CSS = `
 .vf-x{all:unset;width:36px;height:36px;border-radius:99px;display:grid;place-items:center;color:var(--cream);background:rgba(8,4,5,.45);cursor:pointer}
 .vf-note{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:4;max-width:86%;padding:7px 14px;border-radius:99px;background:rgba(8,4,5,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-size:12px;color:var(--t1);text-align:center}
 .cam-ctl{flex:none;display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding:0 6px}
-.cam-left,.cam-right{width:64px;display:flex;align-items:baseline}
-.cam-right{justify-content:flex-end;align-items:center}
+.cam-left,.cam-right{width:96px;display:flex;align-items:baseline}
+.cam-right{justify-content:flex-end;align-items:center;gap:10px}
+.cam-selfie{all:unset;flex:none;width:48px;height:48px;border-radius:99px;border:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:var(--cream);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cam-selfie span{font-size:9px;letter-spacing:.08em;color:var(--t2)}
+.cam-selfie:active{background:rgba(251,239,223,.08)}
+.cam-selfie[disabled]{opacity:.35;cursor:default}
 .shutter{all:unset;width:72px;height:72px;border-radius:99px;border:1px solid rgba(251,239,223,.55);display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .shutter span{width:56px;height:56px;border-radius:99px;background:var(--cream);transition:transform .12s,background .2s}
 .shutter:active span{transform:scale(.9)}

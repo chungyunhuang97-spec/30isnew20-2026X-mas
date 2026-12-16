@@ -45,6 +45,7 @@ export default function CameraTile() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
         <button className="btn sm g" disabled={!total} onClick={open}>看全部照片（{total} 張）</button>
         {d.test && <button className="btn sm" onClick={clear}>清除測試照片</button>}
+        <a className="btn sm" href="/greenroom/tuner">濾鏡設定器</a>
         <span className="fnt">{msg}</span>
       </div>
 
