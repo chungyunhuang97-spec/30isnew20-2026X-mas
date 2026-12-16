@@ -6,6 +6,9 @@ import { SCHEDULE, DAILY_LINES, FINAL_LINE } from '@/lib/config';
 import { fmtMD } from '@/lib/time';
 import { redirect } from 'next/navigation';
 import { getLive } from '@/lib/live';
+import { preload } from 'react-dom';
+import { listAvatars } from '@/lib/avatars';
+import { lookFiles, versioned } from '@/lib/modelUrl';
 import { me, getSettings, treeState, today, liveOpenFor, type Clip } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
@@ -18,10 +21,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   const t = today(s, p);
   const isLive = liveOpenFor(live.phase, s, p);
   if (isLive && p.kind === 'guest') redirect('/live');
-  const [tree, clips] = await Promise.all([
+  const [tree, clips, avatars] = await Promise.all([
     treeState(s, p.id),
     rest<Clip[]>(`xmas_clips?participant_id=eq.${enc(p.id)}&is_test=eq.${t.simulated}&select=line_no,storage_path&order=line_no.asc`),
+    listAvatars().catch(() => null),
   ]);
+  // 小人的衣服、頭髮在 HTML 一到就開始下載，不用等 3D 程式載完再去抓
+  if (avatars) for (const u of new Set(avatars.flatMap(lookFiles))) preload(versioned(u), { as: 'fetch', crossOrigin: 'anonymous' });
   const done = new Set(clips.map(c => c.line_no));
   const dayNo = t.date.slice(8);
   const nextDay = t.line ? SCHEDULE[t.line] : null; // 明天那一句
@@ -49,7 +55,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
           <span>{t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'}</span>
         </div>
       </div>
-      <TreeHero litHint={litHint} redo={sp.redo === '1'} giftFor={sp.gift === '1' && p.kind === 'player' ? p.id : null} tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0}
+      <TreeHero initialAvatars={avatars ?? undefined} litHint={litHint} redo={sp.redo === '1'} giftFor={sp.gift === '1' && p.kind === 'player' ? p.id : null} tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0}
         style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: bar }} />
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: `calc(${bar} + 14px)`, zIndex: 3, display: 'flex', justifyContent: 'center', gap: 8, padding: '0 16px', pointerEvents: 'none' }}>
         {isLive && <Link href="/live" className="pill hot">Live now · 回到現場</Link>}

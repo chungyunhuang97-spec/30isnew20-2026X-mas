@@ -114,10 +114,15 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
   return (
     <Sheet center open={open} onClose={onClose} label="換裝" padBottom="calc(92px + env(safe-area-inset-bottom))">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* 第一次建立小人時的前言，扣首映夜主題（12/16 Joe 選 A） */}
+        <div>
+        {!initial && <p style={{ fontFamily: 'var(--en)', fontWeight: 500, fontSize: 10, letterSpacing: '.32em', textTransform: 'uppercase', color: 'var(--candle)', margin: '0 0 8px' }}>Premiere night · 12.25</p>}
         <h2 style={{ margin: 0, display: 'flex', alignItems: 'flex-end', gap: 1, whiteSpace: 'nowrap' }}>
           <span style={{ fontFamily: 'var(--syne)', fontWeight: 700, fontSize: 24, lineHeight: '22.8px', letterSpacing: '-.84px', color: 'var(--t1)' }}>Dress</span>
           <span style={{ fontFamily: 'var(--en)', fontWeight: 400, fontSize: 22.92, lineHeight: '25.9px', letterSpacing: '-.26px', color: 'var(--candle)' }}>up</span>
         </h2>
+        {!initial && <p style={{ fontSize: 13, lineHeight: '21px', letterSpacing: '.06em', color: 'rgba(251,239,223,.78)', margin: '8px 0 0', fontWeight: 300 }}>首映夜的紅毯要開了。先挑一套出場造型，你的小人會先替你走進片場。</p>}
+        </div>
         <div role="tablist" style={{ display: 'flex', borderBottom: '0.625px solid rgba(251,239,223,.14)' }}>
           {TABS.map(x => (
             <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)} style={{ all: 'unset', flex: 1, cursor: 'pointer', textAlign: 'center', padding: '7px 0 8px', fontSize: 13, lineHeight: '24px', letterSpacing: '.78px', color: tab === x.id ? 'var(--t1)' : 'rgba(251,239,223,.5)', borderBottom: `0.625px solid ${tab === x.id ? 'var(--candle)' : 'transparent'}`, marginBottom: -0.625 }}>{x.zh}</button>
