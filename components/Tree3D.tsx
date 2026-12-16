@@ -186,7 +186,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
     // 蠟燭：5 簇各 3 根，放在小人散步範圍外；火焰會輕輕閃（不加點光源，iPhone 才不會變慢）
     const flames: { s: THREE.Sprite; f: THREE.Object3D; ph: number }[] = [];
     {
-      const wax = new THREE.MeshPhysicalMaterial({ color: '#f1e6d4', roughness: .5, transmission: .2, thickness: .2, emissive: '#ffb46b', emissiveIntensity: .15 });
+      const wax = new THREE.MeshPhysicalMaterial({ color: '#f1e6d4', roughness: .5, emissive: '#ffb46b', emissiveIntensity: .15 });
       const flameM = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.6, 1.2) });
       const gc = document.createElement('canvas'); gc.width = gc.height = 64;
       { const x = gc.getContext('2d')!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,210,150,.9)'); g.addColorStop(1, 'rgba(255,180,100,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
@@ -295,7 +295,18 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
       }
     }
 
-    function goWander(f: Fig) { const a = yaw + (Math.random() - .5) * 2.6, r = RMIN + .1 + Math.random() * (RMAX - RMIN - .15); f.tx = Math.sin(a) * r; f.tz = Math.cos(a) * r; f.goal = 'wander'; f.mode = 'walk'; }
+    // 每個小人在地毯上有自己的一塊地盤（平均分在一圈），只在附近散步，不會全擠到鏡頭前面
+    const homeAng = (f: Fig) => { const ids = [...figs.keys()]; const i = Math.max(0, ids.indexOf(f.id)); return i / Math.max(1, ids.length) * Math.PI * 2 + f.seed * .3; };
+    function goWander(f: Fig) {
+      let best: [number, number] = [f.x, f.z], bestD = -1;
+      for (let k = 0; k < 5; k++) { // 挑離別人最遠的一個點
+        const a = homeAng(f) + (Math.random() - .5) * 1.4, r = RMIN + .15 + Math.random() * (RMAX - RMIN - .2);
+        const x = Math.sin(a) * r, z = Math.cos(a) * r;
+        let d = 9; for (const o of figs.values()) if (o !== f) d = Math.min(d, Math.hypot(o.x - x, o.z - z), Math.hypot(o.tx - x, o.tz - z));
+        if (d > bestD) { bestD = d; best = [x, z]; }
+      }
+      f.tx = best[0]; f.tz = best[1]; f.goal = 'wander'; f.mode = 'walk';
+    }
     function goTree(f: Fig) { const a = Math.atan2(f.x, f.z) + (Math.random() - .5) * .6; f.tx = Math.sin(a) * (RMIN + .02); f.tz = Math.cos(a) * (RMIN + .02); f.goal = 'tree'; f.mode = 'walk'; }
     function goGift(f: Fig) {
       const arr = [...gifts.values()].filter(g => g.y === 0); if (!arr.length) return goWander(f);
@@ -335,7 +346,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
     function setAvatars(list: Avatar[], drop: string | null) {
       const ids = new Set(list.map(a => a.id));
       for (const [id, f] of figs) if (!ids.has(id)) { AV.remove(f.g); figs.delete(id); }
-      list.forEach(a => {
+      list.forEach((a, idx) => {
         let f = figs.get(a.id);
         if (f) {
           f.name = a.name;
@@ -345,7 +356,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         }
         const parts = buildFigure(figMat, null); parts.face.visible = false;
         parts.g.scale.setScalar(FS);
-        const ang = yaw + (Math.random() - .5) * 1.8, r = RMIN + .15 + Math.random() * .8;
+        const ang = idx / Math.max(1, list.length) * Math.PI * 2 + (Math.random() - .5) * .6, r = RMIN + .15 + Math.random() * .8; // 一開始就平均站一圈
         const falling = avInit || a.id === drop;
         f = { ...parts, id: a.id, name: a.name, lk: lookKey(a), dressed: !!a.outfit, x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: falling ? 4.4 + Math.random() * .8 : 0, vy: 0, vx: 0, vz: 0, hd: ang + (Math.random() - .5), tx: 0, tz: 0, mode: falling ? 'drop' : 'idle', goal: 'wander', act: 'look', actT: 0, actLen: 0, gift: null, greetCD: 4 + Math.random() * 6, wait: Math.random() * 3, ph: Math.random() * 6, sq: 0, sqv: 0, tilt: new THREE.Vector2(), lastX: 0, lastZ: 0, seed: Math.random() * 10, grabT: 0, fight: 0, shown: false, shake: 0, dizzy: false, bump: null, seat: null, stars: null };
         f.g.userData.fig = a.id;
@@ -434,7 +445,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         const free = (f: Fig) => (f.mode === 'idle' || (f.mode === 'walk' && f.goal === 'wander')) && f.greetCD <= 0;
         if (!free(p) || !free(q)) continue;
         if (Math.hypot(p.x - q.x, p.z - q.z) < .8) {
-          for (const [f, o] of [[p, q], [q, p]] as [Fig, Fig][]) { startAct(f, 'wave', 2 + Math.random() * .4); f.tx = o.x; f.tz = o.z; f.greetCD = 16 + Math.random() * 8; f.sqv -= 2; }
+          for (const [f, o] of [[p, q], [q, p]] as [Fig, Fig][]) { startAct(f, 'wave', 2 + Math.random() * .4); f.tx = o.x; f.tz = o.z; f.greetCD = 22 + Math.random() * 12; f.sqv -= 2; }
         }
       }
       for (const f of list) {
@@ -530,7 +541,10 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
           const r = Math.hypot(f.x, f.z); if (r < RMIN) { f.x *= RMIN / r; f.z *= RMIN / r; }
           for (const o of list) if (o !== f && o.mode !== 'held') {
             const dx = f.x - o.x, dz = f.z - o.z, d = Math.hypot(dx, dz);
-            if (d > 0 && d < .5) { const k = (.5 - d) * .5; f.x += dx / d * k; f.z += dz / d * k; }
+            if (d > 0 && d < .5) {
+              const k = (.5 - d) * Math.min(1, dt * 6); f.x += dx / d * k; f.z += dz / d * k; // 慢慢讓開，不要每格硬推（看起來像在打架）
+              if (f.mode === 'walk' && d < .42 && (f.tx - f.x) * -dx + (f.tz - f.z) * -dz > 0) { f.mode = 'idle'; f.wait = .6 + Math.random(); } // 前面有人就停下來，等一下再走別條路
+            }
           }
           for (const gf of gifts.values()) {
             const dx = f.x - gf.x, dz = f.z - gf.z, d = Math.hypot(dx, dz);
