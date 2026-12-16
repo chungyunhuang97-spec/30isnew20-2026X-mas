@@ -60,8 +60,10 @@ export default function GiftFloat3D({ color, className, style }: { color: string
     };
     const reset = () => { tgt.x = 0; tgt.y = 0; };
     window.addEventListener('pointermove', onMove);
+    // 手指放開、被系統取消（滑動頁面時常發生）都要回正，不然禮物會停在傾斜的半空中
     const onUp = (e: PointerEvent) => { if (e.pointerType !== 'mouse') reset(); };
-    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
+    window.addEventListener('touchend', reset, { passive: true }); window.addEventListener('touchcancel', reset, { passive: true });
     document.addEventListener('mouseleave', reset);
 
     const resize = () => {
@@ -83,7 +85,7 @@ export default function GiftFloat3D({ color, className, style }: { color: string
     loop();
     return () => {
       alive = false; cancelAnimationFrame(raf); ro.disconnect();
-      window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); document.removeEventListener('mouseleave', reset);
+      window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); window.removeEventListener('touchend', reset); window.removeEventListener('touchcancel', reset); document.removeEventListener('mouseleave', reset);
       pm.dispose(); R.dispose(); R.domElement.remove(); api.current = null;
     };
   }, []);

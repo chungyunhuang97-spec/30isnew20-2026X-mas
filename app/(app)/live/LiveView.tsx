@@ -59,7 +59,7 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
   if (!s) return <main className="wrap" style={{ paddingTop: 60 }}><div className="skel" style={{ width: 120 }} /><div className="skel" style={{ width: '70%', marginTop: 18, height: 40 }} /></main>;
 
   return (
-    <main style={{ minHeight: '100dvh' }}>
+    <main className={s.phase === 'auction' && s.lot ? 'lv-fix' : undefined} style={{ minHeight: '100dvh' }}>
       <div className="wrap row" style={{ paddingTop: 22 }}>
         <span className="cap">Premiere night · Live</span>
         <span className="cap">{PHASE_EN[s.phase]}</span>
@@ -75,7 +75,18 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
       {flash && <div aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 90, background: '#fff', animation: 'flashOut 1.4s ease-out forwards', pointerEvents: 'none' }} />}
       <style>{`@keyframes flashOut{0%{opacity:.95}15%{opacity:.2}30%{opacity:.85}100%{opacity:0}}
       @keyframes rise{from{opacity:0;transform:translateY(14px)}}
-      .rise{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}`}</style>
+      .rise{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+      .lv-fix{height:100dvh;overflow:hidden;display:flex;flex-direction:column;padding-bottom:var(--nav-clear)}
+      .au{flex:1;min-height:0;display:flex;flex-direction:column}
+      .au-hd{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+      .au-no{font-size:56px;line-height:1.05}
+      .au-ring{position:relative;width:88px;height:88px;flex:0 0 auto}
+      @keyframes ringPulse{50%{transform:scale(1.06)}}
+      .au-body{flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:10px}
+      .au-panel{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:22px;border:1px solid rgba(251,239,223,.14);background:rgba(20,10,12,.55);padding:14px 18px 16px;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+      .au-hist{flex:1;min-height:0;overflow:hidden}
+      .au-card{margin:0 -6px}
+      @media (max-height:720px){.au-card{width:80%;margin:-10px auto -14px}.au-hist{display:none}.au-panel{padding:10px 16px 12px}.au-no{font-size:44px}.au-ring{zoom:.85}.au-hd{margin-top:2px}}`}</style>
     </main>
   );
 }
@@ -229,77 +240,80 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
     if (j) navigator.vibrate?.(30);
   };
 
+  const total = lot.extended ? 8000 : 30000;
+  const prog = waiting ? 1 : lot.state === 'open' ? Math.min(1, left / total) : 0;
+  const sold = s.results.filter(r => r.status === 'sold').length;
+
   return (
-    <div className="wrap" style={{ paddingBottom: kind === 'player' ? 210 : 40 }}>
-      <div className="row" style={{ marginTop: 22, alignItems: 'flex-end' }}>
+    <div className="au">
+      <div className="wrap au-hd">
         <div>
           <span className="cap" style={{ color: lot.round > 1 ? 'var(--candle)' : undefined }}>{lot.round > 1 ? 'Second call' : 'Now bidding'}</span>
-          {lot.round > 1 ? <div className="it" style={{ fontSize: 58, color: 'var(--candle)', lineHeight: 1.1 }}>Encore</div>
-            : <div className="thin" style={{ fontSize: 64 }}>{pad(lot.no)}<span style={{ fontSize: 20, color: 'var(--t3)', marginLeft: 6 }}>/ {pad(s.totalLots)}</span></div>}
+          {lot.round > 1 ? <div className="it au-no" style={{ color: 'var(--candle)' }}>Encore</div>
+            : <div className="thin au-no">{pad(lot.no)}<span style={{ fontSize: 18, color: 'var(--t3)', marginLeft: 6 }}>/ {pad(s.totalLots)}</span></div>}
+          {sold > 0 && <span className="cap" style={{ color: 'var(--t3)' }}>已拍出 {sold} 件</span>}
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <span className="cap">{waiting ? 'Get ready' : lot.state === 'open' ? (lot.extended ? `Extended ×${lot.extended}` : 'Closing in') : 'Closed'}</span>
-          <div className="thin" style={{ fontSize: 64, color: urgent ? 'var(--candle)' : 'var(--cream)', transition: 'color .3s' }}>
-            {waiting ? '--' : lot.state === 'open' ? String(secs).padStart(2, '0') : '00'}
-          </div>
-        </div>
-      </div>
-      <div style={{ height: 1, background: 'var(--hair)', marginTop: 6, position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', inset: 0, background: urgent ? 'var(--candle)' : 'var(--t2)', transformOrigin: 'left', transform: `scaleX(${waiting ? 1 : lot.state === 'open' ? Math.min(1, left / 30000) : 0})`, transition: 'transform .2s linear' }} />
+        <Ring prog={prog} urgent={urgent} dim={waiting || lot.state !== 'open'}
+          top={waiting ? 'Ready' : lot.state === 'open' ? (lot.extended ? `+${lot.extended}` : 'sec') : 'Closed'}
+          mid={waiting ? '30' : lot.state === 'open' ? String(secs).padStart(2, '0') : '00'} />
       </div>
 
-      <div style={{ margin: '10px -6px 0' }}><GiftCard kws={lot.card.kws} line={lot.card.line} /></div>
+      <div className="wrap"><div className="au-card"><GiftCard kws={lot.card.kws} line={lot.card.line} /></div></div>
 
-      {me?.peek && (
-        <div className="rise" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid var(--hair)' }}>
-          <span className="cap" style={{ color: 'var(--candle)' }}>Peek</span>
-          <span style={{ fontSize: 17, letterSpacing: '.1em' }}>#{me.peek}</span>
-          <span className="faint" style={{ fontSize: 11, marginLeft: 'auto' }}>只有你看得到</span>
-        </div>
-      )}
-
-      {lot.state === 'closed' && s.lastResult ? <Hammer r={s.lastResult} /> : (
-        <div style={{ marginTop: 14 }}>
-          <div className="row"><span className="cap">Current bid</span><span className="cap">{lot.bids.length} bids</span></div>
-          <div className="row" style={{ alignItems: 'baseline', marginTop: 2 }}>
-            <span className="thin" style={{ fontSize: 52 }}>{top ? wan(top.amount) : '—'}<span style={{ fontSize: 16, marginLeft: 6, fontWeight: 300 }}>{top ? '萬' : ''}</span></span>
-            <span style={{ fontSize: 15, color: top?.mine ? 'var(--candle)' : 'var(--t2)' }}>{top ? (top.mine ? '你' : top.name) : '還沒有人出價'}</span>
-          </div>
-          {lot.bids.slice(1, 5).map((b, i) => (
-            <div key={i} className="row" style={{ fontSize: 13, color: 'var(--t3)', padding: '5px 0', borderTop: i === 0 ? '1px solid var(--hair)' : 0 }}>
-              <span>{b.mine ? '你' : b.name}</span><span style={{ fontFamily: 'var(--en)' }}>{wan(b.amount)}</span>
+      <div className="wrap au-body">
+        <div className="au-panel">
+          {me?.peek && (
+            <div className="rise" style={{ display: 'flex', alignItems: 'center', gap: 12, paddingBottom: 8, marginBottom: 8, borderBottom: '1px solid var(--hair)' }}>
+              <span className="cap" style={{ color: 'var(--candle)' }}>Peek</span>
+              <span style={{ fontSize: 16, letterSpacing: '.1em' }}>#{me.peek}</span>
+              <span className="faint" style={{ fontSize: 11, marginLeft: 'auto' }}>只有你看得到</span>
             </div>
-          ))}
-        </div>
-      )}
-
-      {s.results.length > 0 && <Results s={s} />}
-
-      {kind === 'player' && lot.state === 'open' && (
-        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 'var(--nav-clear)', zIndex: 40, background: 'linear-gradient(180deg,rgba(11,7,8,0),rgba(11,7,8,.94) 22%)', paddingTop: 26 }}>
-          <div className="wrap" style={{ paddingBottom: 12 }}>
-            {block ? (
-              <div className="row" style={{ padding: '14px 0', borderTop: '1px solid var(--hair)' }}>
+          )}
+          {lot.state === 'closed' && s.lastResult ? <Hammer r={s.lastResult} /> : waiting ? (<>
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 6 }}>
+              <span className="cap" style={{ color: 'var(--candle)' }}>Get ready</span>
+              <p style={{ margin: 0, fontSize: 15 }}>主辦按開始後就能出價</p>
+              <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>{kind === 'player' ? '先看看小卡，想好要出多少' : '先看看小卡，等一下跟著看大家出價'}</p>
+            </div>
+            {kind === 'player' && me?.fee != null && <>
+              <div className="row" style={{ alignItems: 'center' }}><span className="cap">你的片酬</span><span className="thin" style={{ fontSize: 26 }}>{wan(me.fee)}<span style={{ fontSize: 12, marginLeft: 4 }}>萬</span></span></div>
+              <button className="btn solid" disabled style={{ marginTop: 10 }}>等待開始</button>
+            </>}
+          </>) : (<>
+            <div className="row"><span className="cap">Current bid</span><span className="cap">{lot.bids.length} bids</span></div>
+            <div className="row" style={{ alignItems: 'baseline' }}>
+              <span className="thin" style={{ fontSize: 44 }}>{top ? wan(top.amount) : '—'}<span style={{ fontSize: 14, marginLeft: 6, fontWeight: 300 }}>{top ? '萬' : ''}</span></span>
+              <span style={{ fontSize: 14, color: top?.mine ? 'var(--candle)' : 'var(--t2)' }}>{top ? (top.mine ? '你' : top.name) : '還沒有人出價'}</span>
+            </div>
+            <div className="au-hist">
+              {lot.bids.slice(1, 4).map((b, i) => (
+                <div key={i} className="row" style={{ fontSize: 12.5, color: 'var(--t3)', padding: '3px 0' }}>
+                  <span>{b.mine ? '你' : b.name}</span><span style={{ fontFamily: 'var(--en)' }}>{wan(b.amount)}</span>
+                </div>
+              ))}
+            </div>
+            {kind === 'player' && (block ? (
+              <div className="row" style={{ padding: '12px 0 2px', borderTop: '1px solid var(--hair)' }}>
                 <span className="muted" style={{ fontSize: 14 }}>{block}</span>
                 <span className="cap">Fee {wan(me?.fee)}</span>
               </div>
             ) : (<>
-              <div className="row" style={{ alignItems: 'center', marginBottom: 10 }}>
+              <div className="row" style={{ alignItems: 'center', margin: '6px 0 10px' }}>
                 <button className="btn small line" style={{ width: 52 }} aria-label="少 50" disabled={amt - STEP < minBid} onClick={() => setAmt(a => a - STEP)}>−</button>
                 <div style={{ textAlign: 'center' }}>
-                  <div className="thin" style={{ fontSize: 40 }}>{wan(amt)}</div>
-                  <div className="cap" style={{ marginTop: 2 }}>你的片酬 {wan(fee)}</div>
+                  <div className="thin" style={{ fontSize: 34 }}>{wan(amt)}</div>
+                  <div className="cap">你的片酬 {wan(fee)}</div>
                 </div>
                 <button className="btn small line" style={{ width: 52 }} aria-label="多 50" disabled={amt + STEP > fee} onClick={() => setAmt(a => a + STEP)}>+</button>
               </div>
               <div style={{ display: 'flex', gap: 10 }}>
-                {canPeek && <button className="btn line" style={{ width: 'auto', flex: '0 0 auto', padding: '0 18px' }} onClick={() => setPeekOpen(true)}>使用道具卡</button>}
+                {canPeek && <button className="btn line" style={{ width: 'auto', flex: '0 0 auto', padding: '0 16px', letterSpacing: '.12em' }} onClick={() => setPeekOpen(true)}>使用道具卡</button>}
                 <button className="btn solid" disabled={sending || amt > fee || amt < minBid} onClick={bid}>出價 {wan(amt)} 萬</button>
               </div>
-            </>)}
-          </div>
+            </>))}
+          </>)}
         </div>
-      )}
+      </div>
 
       <Sheet center open={peekOpen} onClose={() => setPeekOpen(false)} label="使用偷看卡">
         <span className="cap">Peek card</span>
@@ -315,9 +329,27 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
   );
 }
 
+/** 倒數圓環：一圈慢慢收掉，中間是秒數，最後 5 秒變燭光色 */
+function Ring({ prog, urgent, dim, top, mid }: { prog: number; urgent: boolean; dim: boolean; top: string; mid: string }) {
+  const R = 38, L = 2 * Math.PI * R;
+  return (
+    <div className="au-ring" style={{ animation: urgent ? 'ringPulse 1s ease-in-out infinite' : undefined }}>
+      <svg width="88" height="88" viewBox="0 0 88 88" style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
+        <circle cx="44" cy="44" r={R} fill="none" stroke="rgba(251,239,223,.1)" strokeWidth="2" />
+        <circle cx="44" cy="44" r={R} fill="none" stroke={dim ? 'rgba(251,239,223,.28)' : urgent ? 'var(--candle)' : 'var(--cream)'} strokeWidth="2"
+          strokeDasharray={L} strokeDashoffset={L * (1 - prog)} strokeLinecap="round" style={{ transition: 'stroke-dashoffset .2s linear, stroke .3s' }} />
+      </svg>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+        <span className="thin" style={{ fontSize: 32, lineHeight: 1, color: dim ? 'var(--t3)' : urgent ? 'var(--candle)' : 'var(--cream)' }}>{mid}</span>
+        <span className="cap" style={{ fontSize: 9, marginTop: 4 }}>{top}</span>
+      </div>
+    </div>
+  );
+}
+
 function Hammer({ r }: { r: NonNullable<LiveState['lastResult']> }) {
   return (
-    <div className="rise" style={{ marginTop: 14, padding: '18px 0', borderTop: '1px solid var(--hair)', borderBottom: '1px solid var(--hair)' }}>
+    <div className="rise" style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
       <span className="cap" style={{ color: r.sold ? 'var(--candle)' : 'var(--t3)' }}>{r.sold ? 'Sold' : 'Passed'}</span>
       {r.sold ? (
         <div className="row" style={{ alignItems: 'baseline' }}>

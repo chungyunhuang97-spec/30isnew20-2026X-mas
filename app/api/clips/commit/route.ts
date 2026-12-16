@@ -2,14 +2,14 @@ import { after } from 'next/server';
 import { rest, enc, removeObjects } from '@/lib/db';
 import { syncClip, removeFile } from '@/lib/gdrive';
 import { ok, bad, body } from '@/lib/http';
-import { me, getSettings, today, type Clip } from '@/lib/state';
+import { me, canJoin, getSettings, today, type Clip } from '@/lib/state';
 
 export const runtime = 'nodejs';
 
 export async function POST(req: Request) {
   const p = await me();
   if (!p) return bad('請先登入', 401);
-  if (p.kind !== 'player') return bad('每天的合唱只開放給交換者', 403);
+  if (!canJoin(p)) return bad('請先用 LINE 登入才能錄合唱', 403);
   const { lineNo, path, mime, offset } = await body<{ lineNo?: number; path?: string; mime?: string; offset?: number }>(req);
   const s = await getSettings();
   const t = today(s, p);

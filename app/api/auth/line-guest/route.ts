@@ -1,7 +1,7 @@
 import { rest, enc } from '@/lib/db';
 import { ok, bad, clean } from '@/lib/http';
 import { getPending, clearPending, setSession } from '@/lib/session';
-import type { Participant } from '@/lib/state';
+import { peopleFull, FULL_MSG, type Participant } from '@/lib/state';
 
 export const runtime = 'nodejs';
 
@@ -12,6 +12,7 @@ export async function POST() {
   const found = await rest<Participant[]>(`xmas_participants?line_user_id=eq.${enc(pending.sub)}&select=*`);
   let p = found[0];
   if (!p) {
+    if (await peopleFull()) return bad(FULL_MSG, 403);
     const name = clean(pending.name, 16) || '來賓';
     [p] = await rest<Participant[]>('xmas_participants', {
       method: 'POST', prefer: 'return=representation',

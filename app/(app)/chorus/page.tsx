@@ -8,7 +8,7 @@ import { SCHEDULE, DAILY_LINES, FINAL_LINE } from '@/lib/config';
 import { LINES } from '@/lib/lyrics';
 import { fmtMD } from '@/lib/time';
 import { redirect } from 'next/navigation';
-import { me, getSettings, today, type Clip } from '@/lib/state';
+import { me, canJoin, getSettings, today, type Clip } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
 export default async function Chorus() {
   const p = await me();
   if (!p) redirect('/'); // 帳號被刪或解綁時，版面和頁面同時渲染，這裡要自己擋
-  if (p.kind !== 'player') redirect('/home');
+  if (!canJoin(p)) redirect('/home');
   const s = await getSettings();
   const t = today(s, p);
   const clips = await rest<Clip[]>(`xmas_clips?participant_id=eq.${enc(p.id)}&is_test=eq.${t.simulated}&select=line_no,storage_path&order=line_no.asc`);

@@ -12,7 +12,7 @@ export type Participant = {
 export type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4: string; line: string; updated_at: string };
 export type Clip = { id: string; participant_id: string; line_no: number; storage_path: string; mime: string | null; is_test: boolean; created_at: string; offset_ms?: number };
 export type Settings = {
-  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_raw_path: string | null; film_font: string | null; film_look: string | null; film_ratio: string | null; film_raw_meta: string | null;
+  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_raw_path: string | null; film_font: string | null; film_look: string | null; film_ratio: string | null; film_raw_meta: string | null; max_people: number;
 };
 
 export const getSettings = cache(async function getSettings(): Promise<Settings> {
@@ -30,6 +30,7 @@ export const getSettings = cache(async function getSettings(): Promise<Settings>
     film_ratio: (m.film_ratio as string | null) ?? null,
     film_raw_meta: (m.film_raw_meta as string | null) ?? null,
     film_look: (m.film_look as string | null) ?? null,
+    max_people: Number(m.max_people) > 0 ? Number(m.max_people) : 15,
   };
 });
 export async function setSetting(key: keyof Settings, value: unknown) {
@@ -57,6 +58,9 @@ export function cardLocked(s: Settings, now = Date.now()): boolean {
 
 /** 12/25 最後一句（現場全員合唱）只有主辦 Joe 的帳號能錄 */
 export const FINAL_RECORDER = 'Joe';
+/** 能錄合唱、設定小人：交換者，或用 LINE 登入的來賓（暱稱進場的備案來賓不行，認不出是誰） */
+export const canJoin = (p?: { kind: string; line_user_id: string | null } | null) => !!p && (p.kind === 'player' || !!p.line_user_id);
+
 export const isFinalRecorder = (p?: { kind: string; name: string } | null) => !!p && p.kind === 'player' && p.name.trim().toLowerCase() === FINAL_RECORDER.toLowerCase();
 
 export function today(s: Settings, p?: { kind: string; name: string } | null) {
@@ -80,6 +84,13 @@ export async function getParticipant(id: string): Promise<Participant | null> {
   const r = await rest<Participant[]>(`xmas_participants?id=eq.${enc(id)}&select=*`);
   return r[0] || null;
 }
+/** 總人數（交換者＋來賓）是否已到後台設的上限 */
+export async function peopleFull(): Promise<boolean> {
+  const [s, all] = await Promise.all([getSettings(), rest<{ id: string }[]>('xmas_participants?select=id')]);
+  return all.length >= s.max_people;
+}
+export const FULL_MSG = '今晚的名額已經滿了，請跟 Joe 說一聲';
+
 export async function players(): Promise<Participant[]> {
   return rest<Participant[]>('xmas_participants?kind=eq.player&select=*&order=sort.asc,created_at.asc');
 }

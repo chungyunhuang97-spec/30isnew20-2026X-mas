@@ -4,14 +4,14 @@ import { rest, enc } from '@/lib/db';
 import { LINES } from '@/lib/lyrics';
 import { SCHEDULE, FINAL_LINE } from '@/lib/config';
 import { fmtMD } from '@/lib/time';
-import { me, getSettings, today, type Clip } from '@/lib/state';
+import { me, canJoin, getSettings, today, type Clip } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
 
 export default async function RecordPage() {
   const p = await me();
   if (!p) redirect('/');
-  if (p.kind !== 'player') redirect('/home'); // 每天的合唱只開放給交換者
+  if (!canJoin(p)) redirect('/home'); // 交換者和用 LINE 登入的來賓可以錄
   const s = await getSettings();
   const t = today(s, p);
   // 不在錄影日：用第一句當練習，不上傳

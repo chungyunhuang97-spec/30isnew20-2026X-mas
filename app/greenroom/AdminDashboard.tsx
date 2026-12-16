@@ -16,7 +16,7 @@ type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4
 type Clip = { id: string; participant_id: string; line_no: number; url: string | null; is_test: boolean; created_at: string; mime: string | null; offset_ms?: number };
 type Data = {
   people: P[]; cards: Card[]; clips: Clip[];
-  settings: { card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path?: string | null; film_raw_path?: string | null };
+  settings: { card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path?: string | null; film_raw_path?: string | null; max_people?: number };
   today: { date: string; line: number | null; simulated: boolean; daysToEvent?: number }; tree: { lit: number; total: number }; locked: boolean;
 };
 
@@ -113,6 +113,7 @@ export default function AdminDashboard() {
 
   const players = d.people.filter(p => p.kind === 'player');
   const guests = d.people.filter(p => p.kind === 'guest');
+  const pids = new Set(players.map(p => p.id));
   const cardOf = (id: string) => d.cards.find(c => c.participant_id === id);
   const nameOf = (id: string) => d.people.find(p => p.id === id)?.name || '已刪除';
   const lockLocal = d.settings.card_lock_at.slice(0, 16);
@@ -122,6 +123,8 @@ export default function AdminDashboard() {
   const cardsDone = players.filter(p => filled(cardOf(p.id)));
   const todayLine = d.today.line && d.today.line <= DAILY_LINES ? d.today.line : null;
   const todayDone = todayLine ? new Set(clips.filter(c => c.line_no === todayLine).map(c => c.participant_id)) : new Set<string>();
+  // 來賓：用 LINE 登入（能錄）或已經交過影片的，列在合唱表格下面，不算進度
+  const singers = guests.filter(g => g.line_user_id || clips.some(c => c.participant_id === g.id));
   const clipAt = (pid: string, line: number) => clips.find(c => c.participant_id === pid && c.line_no === line);
   const latest = [...clips].filter(c => c.url).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6);
   const testers = players.filter(p => p.name.startsWith('測試'));
@@ -149,7 +152,7 @@ export default function AdminDashboard() {
 
   const navNote: Record<Tab, string> = {
     overview: d.today.date.slice(5).replace('-', '/'),
-    chorus: todayLine ? `${todayDone.size}/${players.length}` : '',
+    chorus: todayLine ? `${players.filter(p => todayDone.has(p.id)).length}/${players.length}` : '',
     exchange: `${cardsDone.length}/${players.length}`,
     tonight: eventOpen ? phaseZh(phase) : '12/25',
     settings: '',
@@ -214,16 +217,24 @@ export default function AdminDashboard() {
             <div className="scroll">
               <div className="mx" style={{ gridTemplateColumns: `minmax(56px,84px) repeat(${DAILY_LINES},minmax(70px,1fr)) minmax(80px,1.1fr)` }}>
                 <span />
-                {SCHEDULE.slice(0, DAILY_LINES).map(s => <div key={s.line} className={`d${s.line === todayLine ? ' on' : ''}`}>{s.date.slice(5).replace('-', '/')}<b>{clips.filter(c => c.line_no === s.line).length}/{players.length}</b></div>)}
+                {SCHEDULE.slice(0, DAILY_LINES).map(s => <div key={s.line} className={`d${s.line === todayLine ? ' on' : ''}`}>{s.date.slice(5).replace('-', '/')}<b>{clips.filter(c => c.line_no === s.line && pids.has(c.participant_id)).length}/{players.length}{(() => { const g = clips.filter(c => c.line_no === s.line && !pids.has(c.participant_id)).length; return g ? <small style={{ color: 'var(--t3)', marginLeft: 4 }}>+{g}</small> : null; })()}</b></div>)}
                 <div className={`d${d.today.line === FINAL_LINE ? ' on' : ''}`}>12/25<b>現場</b></div>
                 {(() => { const fin = clips.find(c => c.line_no === FINAL_LINE); return (
-                  <button className={`c${fin?.url ? ' h' : ''}`} disabled={!fin?.url} onClick={() => fin && setView(fin)} style={{ gridColumn: DAILY_LINES + 2, gridRow: `2 / span ${Math.max(1, players.length)}`, aspectRatio: 'auto', height: '100%' }}>
+                  <button className={`c${fin?.url ? ' h' : ''}`} disabled={!fin?.url} onClick={() => fin && setView(fin)} style={{ gridColumn: DAILY_LINES + 2, gridRow: `2 / span ${Math.max(1, players.length + (singers.length ? singers.length + 1 : 0))}`, aspectRatio: 'auto', height: '100%' }}>
                     {fin?.url ? <video src={`${fin.url}#t=0.6`} muted playsInline preload="metadata" /> : <span className="fnt">第 {FINAL_LINE} 句<br />現場全員</span>}
                   </button>); })()}
                 {players.map(p => (<Fragment key={p.id}>
                   <div className="n">{p.name}</div>
                   {SCHEDULE.slice(0, DAILY_LINES).map(s => { const c = clipAt(p.id, s.line); return (
                     <button key={s.line} className={`c${c?.url ? ' h' : ''}${s.line === todayLine ? ' td' : ''}`} disabled={!c?.url} onClick={() => c && setView(c)} aria-label={`${p.name} ${s.date}`}>
+                      {c?.url && <video src={`${c.url}#t=0.6`} muted playsInline preload="metadata" />}
+                    </button>); })}
+                </Fragment>))}
+                {singers.length > 0 && <div className="fnt" style={{ gridColumn: `1 / span ${DAILY_LINES + 1}`, paddingTop: 8, borderTop: '1px solid var(--hair)' }}>來賓・不算進度，有交的會一起剪進完整影片</div>}
+                {singers.map(p => (<Fragment key={p.id}>
+                  <div className="n" style={{ color: 'var(--t2)' }}>{p.name}</div>
+                  {SCHEDULE.slice(0, DAILY_LINES).map(s => { const c = clipAt(p.id, s.line); return (
+                    <button key={s.line} className={`c${c?.url ? ' h' : ''}`} disabled={!c?.url} onClick={() => c && setView(c)} aria-label={`${p.name} ${s.date}`}>
                       {c?.url && <video src={`${c.url}#t=0.6`} muted playsInline preload="metadata" />}
                     </button>); })}
                 </Fragment>))}
@@ -296,6 +307,8 @@ export default function AdminDashboard() {
                 <input type="datetime-local" defaultValue={lockLocal} onBlur={e => e.target.value && e.target.value !== lockLocal && setting('card_lock_at', `${e.target.value}:00+08:00`)} /></div>
               <div><div className="l"><div>星星</div><div className="fnt">12/25 最後一句錄完再點亮</div></div>
                 <div className="tg2"><button className={!d.settings.star_lit ? 'on' : ''} onClick={() => d.settings.star_lit && setting('star_lit', false)}>未點亮</button><button className={d.settings.star_lit ? 'on' : ''} onClick={() => !d.settings.star_lit && setting('star_lit', true)}>點亮</button></div></div>
+              <div><div className="l"><div>總人數上限</div><div className="fnt">交換者加來賓。目前 {d.people.length} 人，滿了新來賓就不能按「我是來賓」</div></div>
+                <input type="number" min={1} max={60} defaultValue={d.settings.max_people ?? 15} style={{ width: 80 }} onBlur={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 1 && n !== (d.settings.max_people ?? 15)) setting('max_people', n); }} /></div>
               <div><div className="l"><div>手動登入備案</div><div className="fnt">當天 LINE 出問題再開</div></div>
                 <div className="tg2"><button className={!d.settings.manual_login ? 'on' : ''} onClick={() => d.settings.manual_login && setting('manual_login', false)}>關閉</button><button className={d.settings.manual_login ? 'on' : ''} onClick={() => !d.settings.manual_login && setting('manual_login', true)}>開啟</button></div></div>
             </div></div>
