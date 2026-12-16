@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { figureMaterial, guardNaN, HEAD_Y, type FigureParts } from './figure';
 import { buildFace, type FaceId } from './figureFace';
+import { MODEL_ROOT, versioned } from './modelUrl';
 
 /** 換裝：Blender 做好的衣服、頭髮（public/models），和程式做的五官 */
 /**
@@ -50,10 +51,8 @@ const HIDE: Record<string, [number, number]> = {
 };
 
 /** 模型位置（測試時可改） */
-export const MODEL_BASE = { url: '/models' };
-/** 每次部署換一個版本號，模型可以放心讓手機長期快取 */
-const MV = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ? `?v=${process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA.slice(0, 8)}` : '';
-const vurl = (u: string) => u.startsWith(MODEL_BASE.url) ? u + MV : u;
+export const MODEL_BASE = { url: MODEL_ROOT };
+const vurl = versioned;
 let loader: GLTFLoader | null = null;
 const gltfCache = new Map<string, Promise<THREE.Group>>();
 const skinCache = new Map<string, Promise<ArrayBuffer>>();

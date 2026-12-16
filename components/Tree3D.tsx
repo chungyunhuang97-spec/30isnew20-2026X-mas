@@ -193,7 +193,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
     type Mode = 'drop' | 'walk' | 'idle' | 'held' | 'fall' | 'act';
     type Goal = 'wander' | 'tree' | 'gift';
     type Act = 'look' | 'pat' | 'wave';
-    type Fig = FigureParts & { id: string; name: string; lk: string; dressed: boolean; x: number; z: number; y: number; vy: number; vx: number; vz: number; hd: number; tx: number; tz: number; mode: Mode; goal: Goal; act: Act; actT: number; actLen: number; gift: Gift | null; greetCD: number; wait: number; ph: number; sq: number; sqv: number; tilt: THREE.Vector2; lastX: number; lastZ: number; seed: number; grabT: number; fight: number };
+    type Fig = FigureParts & { id: string; name: string; lk: string; dressed: boolean; x: number; z: number; y: number; vy: number; vx: number; vz: number; hd: number; tx: number; tz: number; mode: Mode; goal: Goal; act: Act; actT: number; actLen: number; gift: Gift | null; greetCD: number; wait: number; ph: number; sq: number; sqv: number; tilt: THREE.Vector2; lastX: number; lastZ: number; seed: number; grabT: number; fight: number; shown: boolean };
     const figs = new Map<string, Fig>();
     let avInit = false;
     const RMIN = 2.0, RMAX = 3.05;
@@ -276,9 +276,23 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
     const breathe = () => new Promise(r => setTimeout(r, 60));
     function dress(f: Fig, look: Look, first = false) {
       preloadLook(look);
-      if (first) { applyLook(f, look, prep); return; }
-      dressQ = dressQ.then(() => applyLook(f, look, prep)).then(breathe, breathe);
+      if (first) return applyLook(f, look, prep).catch(() => {});
+      const p = dressQ.then(() => applyLook(f, look, prep)).catch(() => {});
+      dressQ = p.then(breathe, breathe);
+      return p;
     }
+    // 穿好衣服、頭髮才現身，不會先看到裸體再換上衣服。
+    // 第一次進頁面：全部人到齊一起現身（最多等 5 秒，還沒好的之後各自現身）；之後新來的穿好再從天上掉下來
+    function reveal(f: Fig, delay = 0, high = true) {
+      if (f.shown) return; f.shown = true;
+      setTimeout(() => {
+        if (!figs.has(f.id)) return;
+        f.g.visible = true; f.mode = 'drop'; f.vy = 0;
+        f.y = high ? 4.4 + Math.random() * .6 : 1.1 + Math.random() * .3; // 第一次一起現身時輕輕落地；後來的從天上掉下來
+      }, delay);
+    }
+    let batch: Fig[] | null = null, batchTimer = 0; const ready = new Set<Fig>();
+    const flushBatch = () => { if (!batch) return; const b = batch; batch = null; clearTimeout(batchTimer); b.forEach((f, i) => reveal(f, i * 90, false)); };
     function setAvatars(list: Avatar[], drop: string | null) {
       const ids = new Set(list.map(a => a.id));
       for (const [id, f] of figs) if (!ids.has(id)) { AV.remove(f.g); figs.delete(id); }
@@ -286,7 +300,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         let f = figs.get(a.id);
         if (f) {
           f.name = a.name;
-          const k = lookKey(a); if (k !== f.lk) { f.lk = k; const ff = f; f.dressed = !!a.outfit; dress(ff, lookOf(a), a.id === drop); }
+          const k = lookKey(a); if (k !== f.lk) { f.lk = k; const ff = f; f.dressed = !!a.outfit; dress(ff, lookOf(a), a.id === drop).then(() => { if (!ff.shown && !batch?.includes(ff)) reveal(ff); }); }
           if (a.id === drop) { f.mode = 'drop'; f.y = 4.6; f.vy = 0; }
           return;
         }
@@ -294,10 +308,22 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         parts.g.scale.setScalar(FS);
         const ang = yaw + (Math.random() - .5) * 1.8, r = RMIN + .15 + Math.random() * .8;
         const falling = avInit || a.id === drop;
-        f = { ...parts, id: a.id, name: a.name, lk: lookKey(a), dressed: !!a.outfit, x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: falling ? 4.4 + Math.random() * .8 : 0, vy: 0, vx: 0, vz: 0, hd: ang + (Math.random() - .5), tx: 0, tz: 0, mode: falling ? 'drop' : 'idle', goal: 'wander', act: 'look', actT: 0, actLen: 0, gift: null, greetCD: 4 + Math.random() * 6, wait: Math.random() * 3, ph: Math.random() * 6, sq: 0, sqv: 0, tilt: new THREE.Vector2(), lastX: 0, lastZ: 0, seed: Math.random() * 10, grabT: 0, fight: 0 };
-        f.g.userData.fig = a.id; dress(f, lookOf(a), a.id === drop);
+        f = { ...parts, id: a.id, name: a.name, lk: lookKey(a), dressed: !!a.outfit, x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: falling ? 4.4 + Math.random() * .8 : 0, vy: 0, vx: 0, vz: 0, hd: ang + (Math.random() - .5), tx: 0, tz: 0, mode: falling ? 'drop' : 'idle', goal: 'wander', act: 'look', actT: 0, actLen: 0, gift: null, greetCD: 4 + Math.random() * 6, wait: Math.random() * 3, ph: Math.random() * 6, sq: 0, sqv: 0, tilt: new THREE.Vector2(), lastX: 0, lastZ: 0, seed: Math.random() * 10, grabT: 0, fight: 0, shown: false };
+        f.g.userData.fig = a.id;
+        const ff = f, needs = !!(a.outfit || a.hair);
+        if (needs) {
+          f.g.visible = false;
+          if (!avInit) { (batch ||= []).push(ff); ff.mode = 'idle'; ff.y = 0; }
+          const timer = setTimeout(() => { if (!avInit || !batch?.includes(ff)) reveal(ff); }, 7000); // 網路很慢時也不要永遠不出現
+          dress(f, lookOf(a), a.id === drop).then(() => {
+            clearTimeout(timer);
+            if (batch?.includes(ff)) { ready.add(ff); if (batch.every(x => ready.has(x))) flushBatch(); }
+            else reveal(ff);
+          });
+        } else f.shown = true;
         AV.add(f.g); figs.set(a.id, f);
       });
+      if (!avInit && batch) batchTimer = window.setTimeout(flushBatch, 5000);
       avInit = true;
     }
     // 抓小人；抓起來時頭上顯示名字
@@ -315,7 +341,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
       const hits = ray.intersectObject(AV, true);
       for (const h of hits) {
         let o: THREE.Object3D | null = h.object; while (o && !o.userData.fig) o = o.parent;
-        const f = o ? figs.get(o.userData.fig) : null; if (!f) continue;
+        const f = o ? figs.get(o.userData.fig) : null; if (!f || !f.g.visible) continue;
         held = f; tag.textContent = f.name || ''; tag.style.opacity = f.name ? '1' : '0';
         f.mode = 'held'; f.grabT = 0; f.vx = 0; f.vz = 0; f.vy = 0; f.sqv -= 4; f.fight = 1; f.gift = null;
         holdAt.set(f.x, 0, f.z); moveHeld(e);

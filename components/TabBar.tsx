@@ -52,7 +52,7 @@ export default function TabBar({ eventDay = false, liveOpen = false }: { eventDa
   ];
   const right: Item[] = [
     { href: '/live', label: '首映夜現場', icon: <IcLive />, locked: !liveOpen, lockMsg: '12/25 首映夜開場後解鎖' },
-    { href: '/camera', label: '底片相機', icon: <IcCamera />, locked: !(cam || path === '/camera'), lockMsg: '12/25 報到後解鎖，每人 16 張' },
+    { href: '/camera', label: '底片相機', icon: <IcCamera />, locked: !(cam || path === '/camera'), lockMsg: '12/25 解鎖' },
   ];
 
   const tab = (i: Item) => {

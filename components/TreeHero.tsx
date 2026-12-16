@@ -10,11 +10,11 @@ const Tree3D = dynamic(() => import('./Tree3D'), { ssr: false });
 export type TreeState = { lit: number; total: number; star: boolean; days: boolean[]; players: number };
 
 /** 包一層：定時更新點亮狀態。celebrate = 剛錄完的那一句（第幾天），先暗著再點亮 */
-export default function TreeHero({ tree, style, showTicks = false, celebrate = 0, right, meId, full = false, giftFor = null, litHint = '', redo = false }: { giftFor?: string | null; litHint?: string; redo?: boolean; tree: TreeState; style?: React.CSSProperties; showTicks?: boolean; celebrate?: number; right?: string; meId?: string; full?: boolean }) {
+export default function TreeHero({ tree, style, showTicks = false, celebrate = 0, right, meId, full = false, giftFor = null, litHint = '', redo = false, initialAvatars }: { initialAvatars?: Avatar[]; giftFor?: string | null; litHint?: string; redo?: boolean; tree: TreeState; style?: React.CSSProperties; showTicks?: boolean; celebrate?: number; right?: string; meId?: string; full?: boolean }) {
   const [t, setT] = useState(tree);
   const [hold, setHold] = useState(celebrate > 0 && tree.days[celebrate - 1] ? celebrate : 0);
   const [note, setNote] = useState(false);
-  const [av, setAv] = useState<Avatar[] | undefined>(undefined);
+  const [av, setAv] = useState<Avatar[] | undefined>(initialAvatars);
   const [gifts, setGifts] = useState<string[] | undefined>(undefined);
   const [giftColors, setGiftColors] = useState<Record<string, string>>({});
   const [drop, setDrop] = useState<string | null>(null);
