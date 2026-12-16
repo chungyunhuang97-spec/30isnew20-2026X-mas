@@ -5,6 +5,7 @@ import { fujiPixel, PARTY_FUJI } from '@/lib/partyLut';
 /**
  * 底片相機的成像參數。相機（CameraView）和後台的濾鏡設定器（/greenroom/tuner）都讀這裡，
  * 設定器調好按「複製參數」貼給 Claude，直接換掉下面的 CAMERA_LOOK 就好。
+ * 設定器的「目前相機」就是 CAMERA_LOOK；GRADE_NEUTRAL 是不調色。
  *
  * 調色分兩層：先（可選）套富士底片感，再疊一層 grade 微調（GRADE_NEUTRAL 等於不調）。
  * 其他數字：smooth 磨皮、spot 去痘倍數、film 暗角、sharp 銳利、glGrain 細顆粒、clarity 局部對比、grain 粗顆粒。
@@ -20,11 +21,19 @@ export const GRADE_NEUTRAL: Grade = {
   split: 0, teal: 0, skin: 0, neutral: [0, 0, 0], crush: 0, expo: 1,
 };
 
-/** 12/11 富士底片感＋12/14 清晰度調高（磨皮 .08、銳利 .35）。跟這次改版前的成像完全一樣 */
+/**
+ * 12/16 Joe 用濾鏡設定器（/greenroom/tuner）調的室內閃光版：富士底色＋低對比、亮部柔肩 .75、黑位壓深，
+ * 暗部整體壓暗、亮部偏冷，磨皮 .25、去痘 1.4，不加暗角。
+ * 改版前（12/14）是 fuji＋GRADE_NEUTRAL，smooth .08、spot 1、film .45、sharp .35、glGrain .2、clarity 0、grain .26。
+ */
 export const CAMERA_LOOK: CameraLook = {
   fuji: true,
-  grade: GRADE_NEUTRAL,
-  smooth: .08, spot: 1, film: .45, sharp: .35, glGrain: .2, clarity: 0, grain: .26,
+  grade: {
+    sat: 1.04, contrast: -.49, lift: 0, white: .75,
+    shadow: [-.08, -.08, -.08], mid: [-.016, -.002, -.032], high: [-.062, -.08, .08],
+    split: .44, teal: 0, skin: 1, neutral: [-.004, .008, .038], crush: .095, expo: 1.03,
+  },
+  smooth: .25, spot: 1.4, film: 0, sharp: .21, glGrain: .31, clarity: .08, grain: .11,
 };
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);
