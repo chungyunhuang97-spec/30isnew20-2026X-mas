@@ -8,8 +8,8 @@ import { useEffect, useState } from 'react';
 export const TOUR_STEPS = [
   { en: ['Your', 'fee'], zh: '你會抽到一筆片酬', d: '這是你今晚的出價預算，只有你自己看得到。每一輪沒標到，片酬再加 100 萬。' },
   { en: ['How to', 'bid'], zh: '每件禮物 30 秒', d: '一次加 50 萬，最後 5 秒有人出價就延長。標不到不扣錢，自己準備的禮物不能標。' },
-  { en: ['Prop', 'card'], zh: '每人一張道具卡，不要說出去', d: '偷看卡看到第四個關鍵字，換物卡留到終局直接換走別人的禮物。拿到哪一張請保密，換物卡在誰手上是今晚最大的懸念。' },
-  { en: ['Final', 'call'], zh: '最後 60 秒', d: '禮物分完後進入終局，手上有換物卡的人可以出手。時間到就拆禮物，公開是誰準備的。' },
+  { en: ['Prop', 'card'], zh: '每人一張道具卡，不要說出去', d: '抽片酬時會一起翻開，怎麼用卡片上會寫。拿到什麼請保密，別讓任何人知道你手上握著什麼。' },
+  { en: ['Final', 'call'], zh: '最後 60 秒', d: '禮物分完後還有最後 60 秒，這段時間任何事都可能發生。時間到就拆禮物，公開是誰準備的。' },
 ];
 
 function Visual({ i }: { i: number }) {
@@ -32,10 +32,10 @@ function Visual({ i }: { i: number }) {
     </div>); }
   if (i === 2) return (
     <div style={{ display: 'flex', justifyContent: 'center', gap: 12 }}>
-      {[['Peek', '偷看卡'], ['Swap', '換物卡']].map(([e, z], k) => (
-        <div key={e} style={{ width: 120, height: 158, borderRadius: 14, border: `1px solid ${k ? 'rgba(251,239,223,.2)' : 'rgba(242,201,138,.45)'}`, padding: 14, display: 'flex', flexDirection: 'column', transform: `rotate(${k ? 5 : -5}deg)`, background: 'linear-gradient(135deg,rgba(251,239,223,.08),rgba(251,239,223,.02))' }}>
-          <span className="cap" style={{ color: k ? undefined : 'var(--candle)' }}>{z}</span>
-          <span className="disp" style={{ fontSize: 26, marginTop: 'auto' }}>{e}</span><span className="it" style={{ fontSize: 15, color: 'var(--t2)' }}>card</span>
+      {[0, 1].map(k => (
+        <div key={k} style={{ width: 120, height: 158, borderRadius: 14, border: `1px solid ${k ? 'rgba(251,239,223,.2)' : 'rgba(242,201,138,.45)'}`, padding: 14, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', transform: `rotate(${k ? 5 : -5}deg)`, background: 'repeating-linear-gradient(135deg,rgba(251,239,223,.05) 0 1px,transparent 1px 9px),linear-gradient(135deg,rgba(251,239,223,.08),rgba(251,239,223,.02))' }}>
+          <span className="thin" style={{ fontSize: 54, color: k ? 'var(--t3)' : 'var(--candle)' }}>?</span>
+          <span className="cap" style={{ marginTop: 8 }}>Prop card</span>
         </div>))}
     </div>);
   return (
