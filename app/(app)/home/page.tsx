@@ -9,7 +9,7 @@ import { getLive } from '@/lib/live';
 import { preload } from 'react-dom';
 import { listAvatars } from '@/lib/avatars';
 import { lookFiles, versioned } from '@/lib/modelUrl';
-import { me, getSettings, treeState, today, liveOpenFor, type Clip } from '@/lib/state';
+import { me, canJoin, getSettings, treeState, today, liveOpenFor, type Clip } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +40,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   else if (t.line === FINAL_LINE) status = '最後一句今晚全員一起錄';
   else status = '倒數合唱已經結束';
 
-  const bar = p.kind === 'player' ? 'var(--nav-clear)' : 'calc(16px + var(--safe-b))';
+  const join = canJoin(p);
+  const bar = join ? 'var(--nav-clear)' : 'calc(16px + var(--safe-b))';
   return (
     <main className="home-fixed">
       {/* 這頁整頁固定：只轉樹，不上下捲 */}
@@ -55,11 +56,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
           <span>{t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'}</span>
         </div>
       </div>
-      <TreeHero initialAvatars={avatars ?? undefined} litHint={litHint} redo={sp.redo === '1'} giftFor={sp.gift === '1' && p.kind === 'player' ? p.id : null} tree={tree} meId={p.id} celebrate={celebrate ? (t.line ?? 0) : 0}
+      <TreeHero initialAvatars={avatars ?? undefined} litHint={litHint} redo={sp.redo === '1'} giftFor={sp.gift === '1' && p.kind === 'player' ? p.id : null} tree={tree} meId={join ? p.id : undefined} celebrate={celebrate ? (t.line ?? 0) : 0}
         style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: bar }} />
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: `calc(${bar} + 14px)`, zIndex: 3, display: 'flex', justifyContent: 'center', gap: 8, padding: '0 16px', pointerEvents: 'none' }}>
         {isLive && <Link href="/live" className="pill hot">Live now · 回到現場</Link>}
-        {p.kind === 'player' && !isLive && <Link href="/chorus" className={`pill ${t.canRecord && !done.has(t.line!) ? 'hot' : ''}`}>{status}</Link>}
+        {join && !isLive && <Link href="/chorus" className={`pill ${t.canRecord && !done.has(t.line!) ? 'hot' : ''}`}>{status}</Link>}
       </div>
       <style>{`.pill{pointer-events:auto;display:inline-flex;align-items:center;height:38px;padding:0 16px;border-radius:99px;font-size:12.5px;letter-spacing:.08em;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
         background:linear-gradient(180deg,rgba(251,239,223,.14),rgba(251,239,223,.05));border:1px solid rgba(251,239,223,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 6px 18px rgba(0,0,0,.3);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4)}

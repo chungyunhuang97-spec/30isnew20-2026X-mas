@@ -1,6 +1,6 @@
 import { ok, bad, body } from '@/lib/http';
 import { rest } from '@/lib/db';
-import { me } from '@/lib/state';
+import { me, canJoin } from '@/lib/state';
 import { ping } from '@/lib/live';
 import { outfitColorsFor } from '@/lib/wardrobe';
 export const runtime = 'nodejs';
@@ -13,6 +13,7 @@ const pick = (v: unknown, list: string[]) => typeof v === 'string' && list.inclu
 export async function PUT(req: Request) {
   const p = await me();
   if (!p) return bad('未登入', 401);
+  if (!canJoin(p)) return bad('請先用 LINE 登入才能設定小人', 403);
   const b = await body<{ hair?: string; hairColor?: string; outfit?: string; outfitColor?: string; face?: string }>(req);
   const hair_color = typeof b.hairColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(b.hairColor) ? b.hairColor.toLowerCase() : null;
   const outfit = pick(b.outfit, OUTFIT);

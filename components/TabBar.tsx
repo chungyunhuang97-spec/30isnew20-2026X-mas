@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
  * 懸浮導覽列（Figma 2275-1013）：合唱、小卡、聖誕樹（中間凸出）、LIVE、CAMERA。
  * 玻璃 A 曜石、中間選中呼吸光暈、兩側選中燭光微暈。LIVE 與 CAMERA 開放前上鎖。
  */
-export default function TabBar({ eventDay = false, liveOpen = false }: { eventDay?: boolean; liveOpen?: boolean }) {
+export default function TabBar({ eventDay = false, liveOpen = false, guest = false }: { eventDay?: boolean; liveOpen?: boolean; guest?: boolean }) {
   const path = usePathname();
   const [cam, setCam] = useState(false);
   const [fresh, setFresh] = useState(false);
@@ -47,11 +47,11 @@ export default function TabBar({ eventDay = false, liveOpen = false }: { eventDa
   type Item = { href: string; label: string; icon: React.ReactNode; locked?: boolean; lockMsg?: string };
   const left: Item[] = [
     { href: '/chorus', label: '合唱', icon: <IcChorus /> },
-    { href: '/card', label: '小卡', icon: <IcGift /> },
+    ...(guest ? [] : [{ href: '/card', label: '小卡', icon: <IcGift /> }]),
   ];
   const right: Item[] = [
     { href: '/live', label: '首映夜現場', icon: <IcLive />, locked: !liveOpen, lockMsg: '12/25 首映夜開場後解鎖' },
-    { href: '/camera', label: '底片相機', icon: <IcCamera />, locked: !(cam || path === '/camera'), lockMsg: '12/25 解鎖' },
+    ...(guest ? [] : [{ href: '/camera', label: '底片相機', icon: <IcCamera />, locked: !(cam || path === '/camera'), lockMsg: '12/25 解鎖' }]),
   ];
 
   const tab = (i: Item) => {
@@ -108,6 +108,7 @@ const CSS = `
 
 /* 兩側：未選灰、選中米白＋燭光微暈 */
 .gtabs .side{width:88px;display:flex;justify-content:space-between}
+.gtabs .side:has(> :only-child){justify-content:center}
 .gtabs .tab{all:unset;position:relative;width:32px;height:32px;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .gtabs .tab::after{content:'';position:absolute;inset:-9px -12px}
 .gtabs .tab::before{content:'';position:absolute;inset:-9px;border-radius:50%;background:radial-gradient(closest-side,rgba(242,201,138,.30),rgba(242,201,138,0));opacity:0;transform:scale(.5);transition:opacity .3s,transform .45s cubic-bezier(.3,1.4,.5,1)}
