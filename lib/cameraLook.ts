@@ -51,7 +51,6 @@ export const FILM_PRESETS: { id: string; label: string; look: CameraLook }[] = [
     split: .5, teal: .3, skin: .85, neutral: [-.015, .004, .02], crush: .02, expo: 1.03 } } },
 ];
 
-function FILM_PRESETS_CINESTILL(): CameraLook { return JSON.parse(JSON.stringify(FILM_PRESETS.find(p => p.id === 'cinestill')!.look)); }
 
 /**
  * 12/16 晚 Joe 實拍比較後選「夜拍電影」，磨皮去痘選 A 輕（磨皮 .45、去痘 2、膚色銳化 .3，對照 磨皮去痘-強度對照.jpg），
@@ -60,18 +59,15 @@ function FILM_PRESETS_CINESTILL(): CameraLook { return JSON.parse(JSON.stringify
  * 暗部整體壓暗、亮部偏冷，磨皮 .25、去痘 1.4，不加暗角。
  * 改版前（12/14）是 fuji＋GRADE_NEUTRAL，smooth .08、spot 1、film .45、sharp .35、glGrain .2、clarity 0、grain .26。
  */
-export const CAMERA_LOOK: CameraLook = (() => {
-  const l = FILM_PRESETS_CINESTILL();
-  l.grade.contrast = .26; // 臉部輪廓深一點
-  // 12/16 深夜 Joe 反映整張偏黃：亮部改中性偏冷、青橙分離與光暈減弱，加自動白平衡 .5（室內黃燈）
-  l.grade.high = [-.01, -.015, .03]; l.grade.split = .3;
-  // 12/16 深夜 Joe：亮部有點過曝、再冷一點 → 曝光 1.03→.98、亮部柔肩 .84→.78、冷暖 -.3
-  // 之後 Joe 用相機測試模式的調整器實拍調出：白平衡 .82、冷暖 -.71、曝光 .94、亮部 .6、對比 .43、黑位 .04、飽和 .97
-  l.grade.expo = .94; l.grade.white = .6; l.grade.contrast = .43; l.grade.crush = .04; l.grade.sat = .97;
-  // 下半部：光暈 .89、磨皮 .7、去痘 3、臉部線條 .49、顆粒 .3
-  // 12/17 Joe 放大看噪點太多：拿掉顆粒（grain、glGrain 0），磨皮 .7→.6
-  return { ...l, smooth: .6, spot: 3, skinSharp: .3, clarity: .49, grain: 0, glGrain: 0, halation: .89, wb: .82, temp: -.71 };
-})();
+// 12/17 Joe 在相機測試模式調整器調好、複製貼回的參數（之前的版本：夜拍電影＋收黃＋壓亮部，見 git 歷史）
+export const CAMERA_LOOK: CameraLook = {
+  fuji: true, smooth: .67, spot: 5, sharp: .21, glGrain: 0, clarity: .45, grain: .1, film: .5, halation: 1,
+  grade: {
+    sat: 1.08, contrast: .38, lift: .04, white: .4, shadow: [-.035, .01, .04], mid: [.01, .002, -.008], high: [-.01, -.015, .03],
+    split: .3, teal: .3, skin: .85, neutral: [-.015, .004, .02], crush: .06, expo: .93,
+  },
+  skinSharp: .3, wb: .91, temp: -.63,
+};
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);
 
