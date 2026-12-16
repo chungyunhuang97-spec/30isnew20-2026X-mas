@@ -93,8 +93,9 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
       g.computeVertexNormals(); return g;
     }
     const TIERS: [number, number, number][] = [[.98, 1.0, .66], [.76, .84, 1.64], [.55, .68, 2.44], [.35, .52, 3.06]];
+    const treeHit: THREE.Object3D[] = []; // 點樹用
     TIERS.forEach(([r, h, y]) => {
-      const m = new THREE.Mesh(tier(r, h), glass); m.position.y = y; m.rotation.y = y * 1.7; G.add(m);
+      const m = new THREE.Mesh(tier(r, h), glass); m.position.y = y; m.rotation.y = y * 1.7; G.add(m); treeHit.push(m);
       const col = new THREE.Mesh(new THREE.CylinderGeometry(.052, .058, .07, 32), gold); col.position.y = y + h + .02; G.add(col);
     });
     const ROD_TOP = 3.72;
@@ -133,7 +134,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
     const TOTAL = Math.max(1, total);
     // 每一天＝螺旋上的一段燈串（由下往上），錄了那天整段亮起
     const PER = 16, bulbR = .014, haloS = .1;
-    type Bulb = { m: THREE.MeshStandardMaterial; h: THREE.Sprite; lit: boolean; k: number; pop: number; at: number };
+    type Bulb = { m: THREE.MeshStandardMaterial; h: THREE.Sprite; lit: boolean; k: number; pop: number; at: number; tw?: boolean };
     const bulbs: Bulb[] = [];
     const bead = new THREE.SphereGeometry(bulbR, 10, 6);
     const seg = .92 / TOTAL;
@@ -164,6 +165,44 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
       const fade = new THREE.Mesh(new THREE.CircleGeometry(6.02, 64), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }));
       fade.rotation.x = -Math.PI / 2; fade.position.y = .002; scene.add(fade);
     }
+    // 地面（12/16 Joe 選 C＋D）：酒紅絲絨圓地毯加雙金線，外圈放幾簇蠟燭、地毯上撒一點金色碎紙
+    const STAGE_Y = .03;
+    {
+      const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d')!;
+      x.fillStyle = '#24060b'; x.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(${Math.random() < .5 ? '255,200,200' : '0,0,0'},${Math.random() * .05})`; x.fillRect(Math.random() * 512, Math.random() * 512, 2, 2); }
+      x.strokeStyle = 'rgba(216,174,100,.55)'; x.lineWidth = 3; x.beginPath(); x.arc(256, 256, 236, 0, Math.PI * 2); x.stroke();
+      x.lineWidth = 1.2; x.beginPath(); x.arc(256, 256, 226, 0, Math.PI * 2); x.stroke();
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      const side = new THREE.MeshPhysicalMaterial({ color: '#3a0710', roughness: .9, sheen: 1, sheenColor: new THREE.Color('#a8404c') });
+      const face = new THREE.MeshPhysicalMaterial({ map: t, roughness: .95, sheen: .6, sheenColor: new THREE.Color('#7a2a34'), sheenRoughness: .6, envMapIntensity: .2 });
+      const rug = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, STAGE_Y, 160), [side, face, side]); rug.position.y = STAGE_Y / 2; G.add(rug);
+      // 金色碎紙：一個 InstancedMesh，一次畫完
+      const conf = new THREE.InstancedMesh(new THREE.PlaneGeometry(.035, .02), new THREE.MeshPhysicalMaterial({ color: '#d8ae64', metalness: 1, roughness: .3, side: THREE.DoubleSide }), 160);
+      const o = new THREE.Object3D();
+      for (let i = 0; i < 160; i++) { const a = Math.random() * Math.PI * 2, r = 1.4 + Math.random() * 2; o.position.set(Math.cos(a) * r, STAGE_Y + .004, Math.sin(a) * r); o.rotation.set(-Math.PI / 2 + (Math.random() - .5) * .4, 0, Math.random() * 6); o.updateMatrix(); conf.setMatrixAt(i, o.matrix); }
+      G.add(conf);
+    }
+    // 蠟燭：5 簇各 3 根，放在小人散步範圍外；火焰會輕輕閃（不加點光源，iPhone 才不會變慢）
+    const flames: { s: THREE.Sprite; f: THREE.Object3D; ph: number }[] = [];
+    {
+      const wax = new THREE.MeshPhysicalMaterial({ color: '#f1e6d4', roughness: .5, transmission: .2, thickness: .2, emissive: '#ffb46b', emissiveIntensity: .15 });
+      const flameM = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.6, 1.2) });
+      const gc = document.createElement('canvas'); gc.width = gc.height = 64;
+      { const x = gc.getContext('2d')!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,210,150,.9)'); g.addColorStop(1, 'rgba(255,180,100,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
+      const glowT = new THREE.CanvasTexture(gc);
+      const spots: [number, number][] = [[-3.05, 1.55], [3.25, .75], [-1.55, -3.05], [2.35, -2.45], [.95, 3.3]];
+      spots.forEach(([cx, cz], k) => {
+        for (let j = 0; j < 3; j++) {
+          const h = .18 + ((k + j) % 3) * .12, r = .07 + (j % 2) * .02;
+          const px = cx + (j - 1) * .17, pz = cz + ((j * 7) % 3 - 1) * .1;
+          const cnd = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 24), wax); cnd.position.set(px, STAGE_Y + h / 2, pz); G.add(cnd);
+          const fl = new THREE.Mesh(new THREE.SphereGeometry(.018, 8, 8), flameM); fl.scale.set(1, 1.8, 1); fl.position.set(px, STAGE_Y + h + .03, pz); G.add(fl);
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowT, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .55 })); sp.scale.setScalar(.5); sp.position.set(px, STAGE_Y + h + .04, pz); G.add(sp);
+          flames.push({ s: sp, f: fl, ph: Math.random() * 10 });
+        }
+      });
+    }
     // 打光（第六輪）：暖色天光＋主光＋背後輪廓光，讓頭髮邊緣亮起來、和深紅背景分開
     scene.add(new THREE.HemisphereLight(0xfff0e0, 0x3a1219, .5));
     const key = new THREE.DirectionalLight(0xfff2e0, 1.6); key.position.set(.6, 1.4, 1.4); scene.add(key);
@@ -187,13 +226,13 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
     }
 
     // 小人：大頭果凍小人，臉是本人畫的。會散步、跟彼此打招呼、看樹、拍禮物；按住可以抓起來（會掙扎）
-    const AV = new THREE.Group(); G.add(AV);
+    const AV = new THREE.Group(); G.add(AV); AV.position.y = STAGE_Y;
     const figMat = figureMaterial();
     const FS = 1.25, LIFT = .85;
     type Mode = 'drop' | 'walk' | 'idle' | 'held' | 'fall' | 'act';
     type Goal = 'wander' | 'tree' | 'gift';
-    type Act = 'look' | 'pat' | 'wave';
-    type Fig = FigureParts & { id: string; name: string; lk: string; dressed: boolean; x: number; z: number; y: number; vy: number; vx: number; vz: number; hd: number; tx: number; tz: number; mode: Mode; goal: Goal; act: Act; actT: number; actLen: number; gift: Gift | null; greetCD: number; wait: number; ph: number; sq: number; sqv: number; tilt: THREE.Vector2; lastX: number; lastZ: number; seed: number; grabT: number; fight: number; shown: boolean };
+    type Act = 'look' | 'pat' | 'wave' | 'sit' | 'dizzy' | 'stare';
+    type Fig = FigureParts & { id: string; name: string; lk: string; dressed: boolean; x: number; z: number; y: number; vy: number; vx: number; vz: number; hd: number; tx: number; tz: number; mode: Mode; goal: Goal; act: Act; actT: number; actLen: number; gift: Gift | null; greetCD: number; wait: number; ph: number; sq: number; sqv: number; tilt: THREE.Vector2; lastX: number; lastZ: number; seed: number; grabT: number; fight: number; shown: boolean; shake: number; dizzy: boolean; bump: Fig | null; seat: Gift | null; stars: THREE.Group | null };
     const figs = new Map<string, Fig>();
     let avInit = false;
     const RMIN = 2.0, RMAX = 3.05;
@@ -308,7 +347,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         parts.g.scale.setScalar(FS);
         const ang = yaw + (Math.random() - .5) * 1.8, r = RMIN + .15 + Math.random() * .8;
         const falling = avInit || a.id === drop;
-        f = { ...parts, id: a.id, name: a.name, lk: lookKey(a), dressed: !!a.outfit, x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: falling ? 4.4 + Math.random() * .8 : 0, vy: 0, vx: 0, vz: 0, hd: ang + (Math.random() - .5), tx: 0, tz: 0, mode: falling ? 'drop' : 'idle', goal: 'wander', act: 'look', actT: 0, actLen: 0, gift: null, greetCD: 4 + Math.random() * 6, wait: Math.random() * 3, ph: Math.random() * 6, sq: 0, sqv: 0, tilt: new THREE.Vector2(), lastX: 0, lastZ: 0, seed: Math.random() * 10, grabT: 0, fight: 0, shown: false };
+        f = { ...parts, id: a.id, name: a.name, lk: lookKey(a), dressed: !!a.outfit, x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: falling ? 4.4 + Math.random() * .8 : 0, vy: 0, vx: 0, vz: 0, hd: ang + (Math.random() - .5), tx: 0, tz: 0, mode: falling ? 'drop' : 'idle', goal: 'wander', act: 'look', actT: 0, actLen: 0, gift: null, greetCD: 4 + Math.random() * 6, wait: Math.random() * 3, ph: Math.random() * 6, sq: 0, sqv: 0, tilt: new THREE.Vector2(), lastX: 0, lastZ: 0, seed: Math.random() * 10, grabT: 0, fight: 0, shown: false, shake: 0, dizzy: false, bump: null, seat: null, stars: null };
         f.g.userData.fig = a.id;
         const ff = f, needs = !!(a.outfit || a.hair);
         if (needs) {
@@ -342,7 +381,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         let o: THREE.Object3D | null = h.object; while (o && !o.userData.fig) o = o.parent;
         const f = o ? figs.get(o.userData.fig) : null; if (!f || !f.g.visible) continue;
         held = f; tag.textContent = f.name || ''; tag.style.opacity = f.name ? '1' : '0';
-        f.mode = 'held'; f.grabT = 0; f.vx = 0; f.vz = 0; f.vy = 0; f.sqv -= 4; f.fight = 1; f.gift = null;
+        f.mode = 'held'; f.grabT = 0; f.vx = 0; f.vz = 0; f.vy = 0; f.sqv -= 4; f.fight = 1; f.gift = null; f.shake = 0; f.seat = null; f.dizzy = false; f.bump = null; if (f.stars) f.stars.visible = false;
         holdAt.set(f.x, 0, f.z); moveHeld(e);
         if (navigator.vibrate) try { navigator.vibrate([10, 40, 14]); } catch { }
         return true;
@@ -357,7 +396,33 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         holdAt.set(hit.x / (r || 1) * cl, 0, hit.z / (r || 1) * cl);
       }
     }
-    function release() { tag.style.opacity = '0'; if (!held) return; held.mode = 'fall'; held.vy = .6; held = null; }
+    // 名字標籤：抓著時一直顯示；點一下小人時顯示 2 秒
+    let tagFig: Fig | null = null, tagUntil = 0;
+    function release(tap = false) {
+      if (!held) { tag.style.opacity = '0'; return; }
+      const f = held; held = null; f.mode = 'fall';
+      if (tap) {
+        // 點一下：跳一下、轉頭看你，名字停留 2 秒
+        f.vy = 2.3; f.vx = f.vz = 0; f.sqv -= 3; f.shake = 0;
+        tmpV.copy(cam.position).sub(f.g.getWorldPosition(new THREE.Vector3())); f.hd = Math.atan2(tmpV.x, tmpV.z) - G.rotation.y;
+        tagFig = f; tagUntil = performance.now() + 2000; tag.textContent = f.name || ''; tag.style.opacity = f.name ? '1' : '0';
+        return;
+      }
+      tag.style.opacity = '0';
+      // 放手：保留甩出去的速度（可以丟到禮物上、丟向別人）；甩太久會頭暈
+      f.vy = .6; f.vx *= .9; f.vz *= .9;
+      f.dizzy = f.shake > 3.2;
+    }
+    const giftTop = (gf: Gift) => { const b = new THREE.Box3().setFromObject(gf.g); return b.max.y - AV.position.y; };
+    const starTex = halo;
+    function starsFor(f: Fig) {
+      if (!f.stars) {
+        const g = new THREE.Group(); g.position.y = .46;
+        for (let i = 0; i < 3; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, color: '#ffd98f', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); sp.scale.setScalar(.13); g.add(sp); }
+        f.head.add(g); f.stars = g;
+      }
+      f.stars.visible = true; return f.stars;
+    }
 
     const tmpV = new THREE.Vector3();
     function stepAvatars(dt: number, t: number) {
@@ -377,10 +442,41 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         let walking = false;
         if (f.mode === 'drop' || f.mode === 'fall') {
           f.vy -= 9.8 * dt * .6; f.y += f.vy * dt;
-          if (f.y <= 0) {
-            f.y = 0;
-            if (Math.abs(f.vy) > .9) { f.sqv -= Math.min(6, Math.abs(f.vy) * 1.6); f.vy = -f.vy * .3; }
-            else { f.vy = 0; f.mode = 'idle'; f.wait = 1 + Math.random() * 2; }
+          if (f.mode === 'fall' && (f.vx || f.vz)) {
+            // 被丟出去：水平慣性，慢慢停下；不飛出地毯
+            f.x += f.vx * dt; f.z += f.vz * dt; const dmp = Math.max(0, 1 - dt * 1.2); f.vx *= dmp; f.vz *= dmp;
+            const r = Math.hypot(f.x, f.z); if (r > 3.6) { f.x *= 3.6 / r; f.z *= 3.6 / r; f.vx *= -.3; f.vz *= -.3; }
+            if (r < RMIN - .1 && f.y < 1.1) { f.x *= (RMIN - .1) / r; f.z *= (RMIN - .1) / r; f.vx *= -.4; f.vz *= -.4; }
+            // 撞到別人：兩個一起彈開，落地後互看一眼
+            const sp = Math.hypot(f.vx, f.vz);
+            if (sp > 1 && f.y < .8 && !f.bump) for (const o of list) {
+              if (o === f || o.mode === 'held' || (o.mode === 'act' && o.act === 'sit') || !o.g.visible) continue;
+              const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz);
+              if (d < .42 && d > 0) {
+                const nx = dx / d, nz = dz / d;
+                o.mode = 'fall'; o.vy = 1.5; o.vx = nx * sp * .7; o.vz = nz * sp * .7; o.sqv -= 4; o.bump = f; o.gift = null;
+                f.vx = -nx * sp * .35; f.vz = -nz * sp * .35; f.vy = Math.max(f.vy, 1); f.sqv -= 4; f.bump = o;
+                if (navigator.vibrate) try { navigator.vibrate(18); } catch { }
+                break;
+              }
+            }
+          }
+          // 落在禮物上：坐著晃腳
+          let floor = 0, seat: Gift | null = null;
+          if (f.mode === 'fall' && f.vy < 0) for (const gf of gifts.values()) {
+            if (gf.y !== 0 || Math.hypot(gf.x - f.x, gf.z - f.z) > .26) continue;
+            const top = giftTop(gf) - .25; if (top > 0 && f.y <= top && f.y > top - .25) { floor = top; seat = gf; break; }
+          }
+          if (f.y <= floor) {
+            f.y = floor;
+            if (seat) { f.vy = 0; f.vx = f.vz = 0; f.seat = seat; startAct(f, 'sit', 4.5 + Math.random() * 2); f.sqv -= 3; seat.sqv -= 2; seat.wobv += 2; }
+            else if (Math.abs(f.vy) > .9) { f.sqv -= Math.min(6, Math.abs(f.vy) * 1.6); f.vy = -f.vy * .3; }
+            else {
+              f.vy = 0; f.vx = f.vz = 0; f.mode = 'idle'; f.wait = 1 + Math.random() * 2;
+              if (f.dizzy) { f.dizzy = false; startAct(f, 'dizzy', 3.2); starsFor(f); }
+              else if (f.bump) { const o = f.bump; f.tx = o.x; f.tz = o.z; startAct(f, 'stare', 1.5); }
+              f.bump = null;
+            }
           }
         } else if (f.mode === 'held') {
           // 彈簧拉著走：剛抓起來的前半秒比較用力抵抗，之後偶爾掙扎一下
@@ -389,6 +485,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
           const K = 55 * resist, D = 7;
           f.vx += ((holdAt.x - f.x) * K - f.vx * D) * dt; f.vz += ((holdAt.z - f.z) * K - f.vz * D) * dt;
           f.x += f.vx * dt; f.z += f.vz * dt;
+          f.shake = f.shake * Math.exp(-dt * .8) + Math.hypot(f.vx, f.vz) * dt;
           f.y += (LIFT - f.y) * Math.min(1, dt * (f.grabT < .45 ? 3 : 9));
           if (Math.sin(t * 1.3 + f.seed) > .82) f.fight = Math.min(1, f.fight + dt * 4); else f.fight = Math.max(0, f.fight - dt * 2.5);
           if (f.grabT < .45) f.fight = 1;
@@ -414,14 +511,22 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
           let want = f.hd;
           if (f.act === 'look') want = Math.atan2(-f.x, -f.z);
           else if (f.act === 'pat' && f.gift) want = Math.atan2(f.gift.x - f.x, f.gift.z - f.z);
-          else if (f.act === 'wave') want = Math.atan2(f.tx - f.x, f.tz - f.z);
+          else if (f.act === 'wave' || f.act === 'stare') want = Math.atan2(f.tx - f.x, f.tz - f.z);
+          else if (f.act === 'sit') { tmpV.copy(cam.position); want = Math.atan2(tmpV.x * Math.cos(-G.rotation.y) + tmpV.z * Math.sin(-G.rotation.y) - f.x, -tmpV.x * Math.sin(-G.rotation.y) + tmpV.z * Math.cos(-G.rotation.y) - f.z); }
+          else if (f.act === 'dizzy') want = f.hd + Math.sin(f.actT * 5) * dt * 2;
           f.hd += angDiff(want, f.hd) * Math.min(1, dt * 5);
           if (f.act === 'pat' && f.gift && Math.floor(f.actT * 4) !== Math.floor((f.actT - dt) * 4)) { f.gift.wobv += (Math.random() - .5) * 2.2; f.gift.sqv -= .8; }
-          if (f.act === 'wave' && f.actT < .5) f.y = Math.max(0, Math.sin(f.actT / .5 * Math.PI)) * .07; else if (f.y > 0 && f.vy === 0) f.y = 0;
-          if (f.actT >= f.actLen) { f.mode = 'idle'; f.wait = 1 + Math.random() * 3; f.gift = null; }
+          if ((f.act === 'wave' || f.act === 'stare') && f.actT < .5) f.y = Math.max(0, Math.sin(f.actT / .5 * Math.PI)) * .07; else if (f.act !== 'sit' && f.y > 0 && f.vy === 0) f.y = 0;
+          if (f.act === 'sit' && f.seat) { f.x = f.seat.x; f.z = f.seat.z; }
+          if (f.actT >= f.actLen) {
+            if (f.act === 'sit') { const a = Math.atan2(f.x, f.z); f.mode = 'fall'; f.vy = 1.8; f.vx = Math.sin(a) * .9; f.vz = Math.cos(a) * .9; f.seat = null; f.sqv -= 2; } // 自己跳下來
+            else { f.mode = 'idle'; f.wait = 1 + Math.random() * 3; }
+            if (f.act === 'dizzy' && f.stars) f.stars.visible = false;
+            f.gift = null;
+          }
         }
         // 不走進底座、彼此不重疊、繞過禮物
-        if (f.mode !== 'held' && f.y < .3) {
+        if (f.mode !== 'held' && !(f.mode === 'act' && f.act === 'sit') && f.y < .3) {
           const r = Math.hypot(f.x, f.z); if (r < RMIN) { f.x *= RMIN / r; f.z *= RMIN / r; }
           for (const o of list) if (o !== f && o.mode !== 'held') {
             const dx = f.x - o.x, dz = f.z - o.z, d = Math.hypot(dx, dz);
@@ -449,24 +554,34 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         const kick = f.mode === 'held' ? 9 + f.fight * 12 : 9;
         let lk = walking ? Math.sin(f.ph) * .55 : air ? Math.sin(t * kick + f.seed) * (.45 + f.fight * .35) : 0;
         if (f.mode === 'act' && f.act === 'pat') lk = .15;
-        f.legL.rotation.x += (lk - f.legL.rotation.x) * Math.min(1, dt * 14); f.legR.rotation.x += (-lk - f.legR.rotation.x) * Math.min(1, dt * 14);
+        const sitting = f.mode === 'act' && f.act === 'sit';
+        const lkL = sitting ? -1.25 + Math.sin(t * 5 + f.seed) * .35 : lk, lkR = sitting ? -1.25 + Math.sin(t * 5 + f.seed + 2) * .35 : -lk; // 坐著：腿往前晃
+        f.legL.rotation.x += (lkL - f.legL.rotation.x) * Math.min(1, dt * 14); f.legR.rotation.x += (lkR - f.legR.rotation.x) * Math.min(1, dt * 14);
         let aL = air ? (f.dressed ? .5 + Math.sin(t * (7 + f.fight * 10) + f.seed) * (.12 + f.fight * .15) : 2.1 + Math.sin(t * (7 + f.fight * 10) + f.seed) * (.25 + f.fight * .4)) : .2, aR = aL, xL = walking ? -Math.sin(f.ph) * .4 : 0, xR = -xL;
         let headX = 0;
         if (f.mode === 'act') {
           if (f.act === 'wave') { aR = f.dressed ? .6 + Math.sin(f.actT * 14) * .12 : 2.5 + Math.sin(f.actT * 14) * .4; aL = .2; }
           else if (f.act === 'look') { headX = -.42; aL = aR = .7; xL = xR = -.5; }
+          else if (f.act === 'stare') { aL = aR = .55; headX = -.1; }
+          else if (f.act === 'sit') { aL = aR = .35; xL = xR = -.35; }
+          else if (f.act === 'dizzy') { aL = aR = .5 + Math.sin(f.actT * 7) * .2; }
           else if (f.act === 'pat') { aL = aR = .3; xL = -1.25 + Math.max(0, Math.sin(f.actT * 25)) * .35; xR = -1.25 + Math.max(0, Math.sin(f.actT * 25 + Math.PI)) * .35; headX = .25; }
         }
         f.armL.rotation.z += (-aL - f.armL.rotation.z) * Math.min(1, dt * 10); f.armR.rotation.z += (aR - f.armR.rotation.z) * Math.min(1, dt * 10);
         f.armL.rotation.x += (xL - f.armL.rotation.x) * Math.min(1, dt * 10); f.armR.rotation.x += (xR - f.armR.rotation.x) * Math.min(1, dt * 10);
         f.head.rotation.x += (headX - f.head.rotation.x) * Math.min(1, dt * 5);
-        f.head.rotation.z = (f.mode === 'idle' ? Math.sin(t * .7 + f.seed) * .08 : f.mode === 'act' && f.act === 'wave' ? Math.sin(f.actT * 3) * .15 : 0) - f.tilt.y * .8;
+        const dz = f.mode === 'act' && f.act === 'dizzy' ? Math.max(0, 1 - f.actT / f.actLen) : 0;
+        f.head.rotation.z = (f.mode === 'idle' ? Math.sin(t * .7 + f.seed) * .08 : f.mode === 'act' && f.act === 'wave' ? Math.sin(f.actT * 3) * .15 : 0) + Math.sin(f.actT * 6) * .32 * dz - f.tilt.y * .8;
+        if (dz) { f.head.rotation.x += Math.cos(f.actT * 6) * .2 * dz; f.root.rotation.z += Math.sin(f.actT * 6 + .8) * .14 * dz; } // 頭暈：頭和身體畫圈
+        if (f.stars?.visible) f.stars.children.forEach((sp, i) => { const a = t * 3.2 + i * Math.PI * 2 / 3; sp.position.set(Math.cos(a) * .14, Math.sin(t * 6 + i) * .015, Math.sin(a) * .14); });
         f.head.scale.set(1 + s * .5, 1 - s * .6, 1 + s * .5);
         f.body.position.y = walking ? Math.abs(Math.sin(f.ph)) * .025 : f.mode === 'idle' ? Math.sin(t * 2 + f.seed) * .004 : 0;
         f.g.position.set(f.x, f.y, f.z); f.g.rotation.y = f.hd;
       }
-      if (held) {
-        held.head.getWorldPosition(tagP); tagP.y += .36; tagP.project(cam);
+      const tf = held || (tagFig && performance.now() < tagUntil ? tagFig : null);
+      if (!held && tagFig && !tf) { tag.style.opacity = '0'; tagFig = null; }
+      if (tf) {
+        tf.head.getWorldPosition(tagP); tagP.y += .36; tagP.project(cam);
         tag.style.left = `${(tagP.x * .5 + .5) * el.clientWidth}px`; tag.style.top = `${(-tagP.y * .5 + .5) * el.clientHeight}px`;
       }
     }
@@ -491,6 +606,14 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
     const dist = 10.4, target = new THREE.Vector3(0, 1.9, 0);
 
     function startFinale() { bulbs.forEach(b => { b.lit = true; b.k = 0; }); fin = 0; idle = 0; vy = 0; if (navigator.vibrate) try { navigator.vibrate([30, 60, 30]); } catch { } }
+    // 點樹：一道光順著燈串爬上去，經過的燈閃一下；附近的小人抬頭看
+    let tw = -1;
+    function twinkleTree() {
+      if (fin >= 0 && fin < 3) return;
+      tw = 0; bulbs.forEach(b => { b.tw = false; });
+      if (navigator.vibrate) try { navigator.vibrate(10); } catch { }
+      for (const f of figs.values()) if (f.g.visible && (f.mode === 'idle' || (f.mode === 'walk' && f.goal !== 'gift') || (f.mode === 'act' && (f.act === 'look' || f.act === 'wave')))) startAct(f, 'look', 1.8 + Math.random() * .8);
+    }
     let inited = false;
     function setLit(mask: boolean[], st: boolean) {
       starOn = st;
@@ -511,8 +634,19 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
     dom.style.touchAction = 'pan-y'; // 直向滑動交給頁面捲動；抓到小人時才擋下
     const onTouch = (e: TouchEvent) => { if (held) e.preventDefault(); };
     dom.addEventListener('touchstart', onTouch, { passive: false });
-    const onDown = (e: PointerEvent) => { if (tryGrab(e)) { dom.setPointerCapture(e.pointerId); return; } drag = true; lx = e.clientX; ly = e.clientY; idle = 0; dom.setPointerCapture(e.pointerId); };
-    const onUp = () => { drag = false; release(); };
+    // 點一下（短按、沒怎麼移動）：點小人會跳一下並顯示名字；點樹會讓燈串閃一圈
+    let downAt = 0, downX = 0, downY = 0;
+    const onDown = (e: PointerEvent) => {
+      downAt = performance.now(); downX = e.clientX; downY = e.clientY;
+      if (tryGrab(e)) { dom.setPointerCapture(e.pointerId); return; }
+      drag = true; lx = e.clientX; ly = e.clientY; idle = 0; dom.setPointerCapture(e.pointerId);
+    };
+    const onUp = (e: PointerEvent) => {
+      const tap = e.type === 'pointerup' && performance.now() - downAt < 280 && Math.hypot(e.clientX - downX, e.clientY - downY) < 10;
+      if (held) { release(tap); drag = false; return; }
+      drag = false; release();
+      if (tap) { toNdc(e); if (ray.intersectObjects(treeHit, false).length) twinkleTree(); }
+    };
     const onMove = (e: PointerEvent) => { if (held) { moveHeld(e); return; } if (!drag) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; vy = -dx * .0065; vp = dy * .004; yaw += vy; pitch = Math.max(-.12, Math.min(1.05, pitch + vp)); };
     dom.addEventListener('pointerdown', onDown); dom.addEventListener('pointerup', onUp); dom.addEventListener('pointercancel', onUp); dom.addEventListener('pointermove', onMove);
 
@@ -543,11 +677,15 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
     function frame() {
       const dt = Math.min(clk.getDelta(), .05), t = clk.elapsedTime;
       breatheFigure(t);
+      for (const c of flames) { const k = .85 + Math.sin(t * 9 + c.ph) * .06 + Math.sin(t * 23 + c.ph * 2) * .04; c.s.material.opacity = .5 * k; c.s.scale.setScalar(.5 * k); c.f.scale.set(k, 1.8 * (2 - k), k); }
       if (!drag) { yaw += vy; pitch = Math.max(-.12, Math.min(1.05, pitch + vp)); vy *= .93; vp *= .85; idle += dt; if (idle > 2) { yaw += dt * .12; pitch += (.16 - pitch) * dt * .6; } }
       place();
       const on = fin >= 0; if (on) fin += dt;
       const climb = on ? Math.min(1, fin / 2.6) : 1;
-      spark.forEach((h, i) => { if (on && fin < 2.9) { const u = Math.max(0, ease(climb) - i * .012); h.position.copy(curve.getPoint(Math.min(.999, .02 + u * .97))); h.material.opacity = (1 - i / 10) * .9 * (fin < 2.6 ? 1 : 1 - (fin - 2.6) / .3); } else h.material.opacity = 0; });
+      if (tw >= 0) { tw += dt; if (tw > 1.9) tw = -1; }
+      const twU = tw >= 0 ? ease(Math.min(1, tw / 1.6)) : -1;
+      if (twU >= 0) bulbs.forEach(b => { if (!b.tw && twU * .97 + .02 >= b.at) { b.tw = true; b.pop = 1; } });
+      spark.forEach((h, i) => { if (!(on && fin < 2.9) && twU >= 0) { const u = Math.max(0, twU - i * .012); h.position.copy(curve.getPoint(Math.min(.999, .02 + u * .97))); h.material.opacity = (1 - i / 10) * .7 * (tw < 1.6 ? 1 : Math.max(0, 1 - (tw - 1.6) / .3)); return; } if (on && fin < 2.9) { const u = Math.max(0, ease(climb) - i * .012); h.position.copy(curve.getPoint(Math.min(.999, .02 + u * .97))); h.material.opacity = (1 - i / 10) * .9 * (fin < 2.6 ? 1 : 1 - (fin - 2.6) / .3); } else h.material.opacity = 0; });
       bulbs.forEach((b, i) => {
         let tg = b.lit ? 1 : 0;
         if (on && ease(climb) * .97 + .02 < b.at) tg = 0;
