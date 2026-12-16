@@ -18,6 +18,8 @@ export type CameraLook = {
   halation?: number;
   /** 膚色上的銳化比例（1 照常、0 膚色不銳化，避免磨掉的痘疤被拉回來；沒寫就是 1） */
   skinSharp?: number;
+  /** 自動白平衡強度（0 不動、1 拉成全中性），室內黃燈用；沒寫就是 0 */
+  wb?: number;
 };
 
 export const GRADE_NEUTRAL: Grade = {
@@ -59,7 +61,9 @@ function FILM_PRESETS_CINESTILL(): CameraLook { return JSON.parse(JSON.stringify
 export const CAMERA_LOOK: CameraLook = (() => {
   const l = FILM_PRESETS_CINESTILL();
   l.grade.contrast = .26; // 臉部輪廓深一點
-  return { ...l, smooth: .45, spot: 2, skinSharp: .3, clarity: .22, grain: .06, glGrain: .18 };
+  // 12/16 深夜 Joe 反映整張偏黃：亮部改中性偏冷、青橙分離與光暈減弱，加自動白平衡 .5（室內黃燈）
+  l.grade.high = [-.01, -.015, .03]; l.grade.split = .3;
+  return { ...l, smooth: .45, spot: 2, skinSharp: .3, clarity: .22, grain: .06, glGrain: .18, halation: .3, wb: .5 };
 })();
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);

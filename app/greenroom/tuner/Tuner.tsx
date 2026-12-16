@@ -26,6 +26,7 @@ const PRESETS: { id: string; label: string; look: () => CameraLook }[] = [
 
 type Num = { k: string; label: string; min: number; max: number; step: number; hint?: string };
 const TONE: Num[] = [
+  { k: 'wb', label: '自動白平衡', min: 0, max: 1, step: .01, hint: '室內黃燈偏黃時往右拉' },
   { k: 'expo', label: '曝光', min: .6, max: 1.5, step: .01, hint: '閃光照太亮往左、太暗往右' },
   { k: 'contrast', label: '對比', min: -.6, max: 1, step: .01 },
   { k: 'white', label: '亮部柔肩', min: .75, max: 1, step: .005, hint: '越小越能救回閃光打亮的臉和額頭' },

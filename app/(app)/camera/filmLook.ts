@@ -108,3 +108,29 @@ export function halation(x: CanvasRenderingContext2D, w: number, h: number, amt:
   x.globalAlpha = Math.min(1, amt * .7); x.drawImage(b, 0, 0, w, h);
   x.restore();
 }
+
+/**
+ * 自動白平衡（部分）：室內黃燈會讓整張偏黃。用中間亮度、不太飽和的像素平均當成「應該是灰色」的參考，
+ * 往中性拉 amt（0 不動、1 完全拉成中性）。只拉一部分，保留現場的暖氣氛。
+ */
+export function autoWhite(x: CanvasRenderingContext2D, w: number, h: number, amt: number) {
+  if (!amt || amt <= 0) return;
+  const img = x.getImageData(0, 0, w, h), d = img.data;
+  let sr = 0, sg = 0, sb = 0, n = 0;
+  for (let i = 0; i < d.length; i += 16) {
+    const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx < 40 || mx > 245 || mx - mn > 90) continue;
+    sr += r; sg += g; sb += b; n++;
+  }
+  if (n < 50) return;
+  const m = (sr + sg + sb) / 3;
+  const k = (v: number) => Math.pow(m / Math.max(1, v), amt);
+  const kr = k(sr), kg = k(sg), kb = k(sb);
+  // 保持整體亮度不變
+  const norm = 3 / (kr + kg + kb);
+  const lr = kr * norm, lg = kg * norm, lb = kb * norm;
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = Math.min(255, d[i] * lr); d[i + 1] = Math.min(255, d[i + 1] * lg); d[i + 2] = Math.min(255, d[i + 2] * lb);
+  }
+  x.putImageData(img, 0, 0);
+}
