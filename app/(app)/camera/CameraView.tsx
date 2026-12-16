@@ -24,9 +24,9 @@ const KNOBS: Knob[] = [
   { k: 'sat', label: '飽和', min: .6, max: 1.3, step: .01, grade: true },
   { k: 'halation', label: '光暈', min: 0, max: 1, step: .01 },
   { k: 'smooth', label: '磨皮', min: 0, max: 1, step: .01 },
-  { k: 'spot', label: '去痘', min: 0, max: 3, step: .05 },
-  { k: 'clarity', label: '臉部線條', min: 0, max: .5, step: .01 },
-  { k: 'grain', label: '顆粒', min: 0, max: .3, step: .01 },
+  { k: 'spot', label: '去痘', min: 0, max: 5, step: .05 },
+  { k: 'clarity', label: '臉部線條', min: 0, max: 1, step: .01 },
+  { k: 'grain', label: '顆粒', min: 0, max: .6, step: .01 },
 ];
 const ADJ_KEY = 'cam-adjust-v1';
 const BASE = JSON.stringify(CAMERA_LOOK);
