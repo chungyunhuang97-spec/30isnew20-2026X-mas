@@ -1,6 +1,6 @@
 import { FilmGL } from '@/lib/filmgl';
 import { cameraLut, type CameraLook } from '@/lib/cameraLook';
-import { addGrain, clarity } from './filmLook';
+import { addGrain, clarity, halation } from './filmLook';
 
 /** 底片尺寸：135 底片 2:3，直拍出直幅、橫拍出橫幅 */
 const SHORT = 1200, LONG = 1800;
@@ -96,6 +96,7 @@ export class Developer {
       x.drawImage(this.glCanvas, 0, 0);
     } else x.drawImage(raw, 0, 0);
     clarity(x, W, H, look.clarity);
+    halation(x, W, H, look.halation ?? 0);
     addGrain(x, W, H, look.grain);
     return out;
   }

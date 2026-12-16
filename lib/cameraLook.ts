@@ -8,12 +8,14 @@ import { fujiPixel, PARTY_FUJI } from '@/lib/partyLut';
  * 設定器的「目前相機」就是 CAMERA_LOOK；GRADE_NEUTRAL 是不調色。
  *
  * 調色分兩層：先（可選）套富士底片感，再疊一層 grade 微調（GRADE_NEUTRAL 等於不調）。
- * 其他數字：smooth 磨皮、spot 去痘倍數、film 暗角、sharp 銳利、glGrain 細顆粒、clarity 局部對比、grain 粗顆粒。
+ * 其他數字：smooth 磨皮、spot 去痘倍數、film 暗角、sharp 銳利、glGrain 細顆粒、clarity 局部對比、grain 粗顆粒、
+ * halation 光暈（亮處往外暈一圈暖紅，底片的高光溢出，沒寫就是 0）。
  */
 export type CameraLook = {
   fuji: boolean;
   grade: Grade;
   smooth: number; spot: number; film: number; sharp: number; glGrain: number; clarity: number; grain: number;
+  halation?: number;
 };
 
 export const GRADE_NEUTRAL: Grade = {
@@ -35,6 +37,27 @@ export const CAMERA_LOOK: CameraLook = {
   },
   smooth: .25, spot: 1.4, film: 0, sharp: .21, glGrain: .31, clarity: .08, grain: .11,
 };
+
+/**
+ * 12/16 Joe 說實拍「感覺好但沒有底片感」，色調方向的預設（濾鏡設定器「從這裡開始」可直接選來比）。
+ * 共同做法：黑位不再壓死改成霧面抬起、亮部柔肩帶奶油色、暗部偏青綠（底片的色彩交叉）、加回暗角與光暈。
+ * 質感（磨皮、去痘、顆粒）沿用 Joe 目前的數字。
+ */
+const KEEP = { smooth: .25, spot: 1.4, sharp: .21, glGrain: .31, clarity: .08, grain: .11 };
+export const FILM_PRESETS: { id: string; label: string; look: CameraLook }[] = [
+  { id: 'instax', label: '拍立得', look: { fuji: true, ...KEEP, sharp: .12, film: .6, halation: .35, grade: {
+    sat: .86, contrast: -.25, lift: .075, white: .82, shadow: [-.025, .012, .035], mid: [.012, .01, -.012], high: [.035, .028, -.025],
+    split: .2, teal: .2, skin: .9, neutral: [-.01, .008, .016], crush: 0, expo: 1.05 } } },
+  { id: 'superia', label: '富士閃光', look: { fuji: true, ...KEEP, film: .45, halation: .22, grade: {
+    sat: .95, contrast: .05, lift: .045, white: .8, shadow: [-.03, .03, .012], mid: [.008, .004, -.01], high: [.025, .022, -.015],
+    split: .3, teal: .45, skin: .9, neutral: [-.012, .014, .006], crush: .015, expo: 1.02 } } },
+  { id: 'gold', label: '柯達暖金', look: { fuji: true, ...KEEP, film: .4, halation: .3, grade: {
+    sat: 1, contrast: 0, lift: .05, white: .8, shadow: [.012, 0, -.012], mid: [.03, .016, -.03], high: [.045, .032, -.03],
+    split: .15, teal: 0, skin: .8, neutral: [.008, .004, -.01], crush: .01, expo: 1.03 } } },
+  { id: 'cinestill', label: '夜拍電影', look: { fuji: true, ...KEEP, film: .5, halation: .55, grade: {
+    sat: .92, contrast: .2, lift: .04, white: .84, shadow: [-.035, .01, .04], mid: [.01, .002, -.008], high: [.04, .02, -.02],
+    split: .5, teal: .3, skin: .85, neutral: [-.015, .004, .02], crush: .02, expo: 1.03 } } },
+];
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);
 
