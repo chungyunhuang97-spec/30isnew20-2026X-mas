@@ -84,9 +84,11 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
       @keyframes ringPulse{50%{transform:scale(1.06)}}
       .au-body{flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:10px}
       .au-panel{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:22px;border:1px solid rgba(251,239,223,.14);background:rgba(20,10,12,.55);padding:14px 18px 16px;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
-      .au-hist{flex:1;min-height:0;overflow:hidden}
+      .au-hist{min-height:0;overflow:hidden}
+      .au-step{flex:1;min-height:0;margin:6px 0 10px}
+      .au-step .thin{font-size:52px!important;line-height:1.05}
       .au-card{margin:0 -6px}
-      @media (max-height:720px){.au-card{width:80%;margin:-10px auto -14px}.au-hist{display:none}.au-panel{padding:10px 16px 12px}.au-no{font-size:44px}.au-ring{zoom:.85}.au-hd{margin-top:2px}}`}</style>
+      @media (max-height:720px){.au-step .thin{font-size:40px!important}.au-card{width:80%;margin:-10px auto -14px}.au-hist{display:none}.au-panel{padding:10px 16px 12px}.au-no{font-size:44px}.au-ring{zoom:.85}.au-hd{margin-top:2px}}`}</style>
     </main>
   );
 }
@@ -298,7 +300,7 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
                 <span className="cap">Fee {wan(me?.fee)}</span>
               </div>
             ) : (<>
-              <div className="row" style={{ alignItems: 'center', margin: '6px 0 10px' }}>
+              <div className="row au-step" style={{ alignItems: 'center' }}>
                 <button className="btn small line" style={{ width: 52 }} aria-label="少 50" disabled={amt - STEP < minBid} onClick={() => setAmt(a => a - STEP)}>−</button>
                 <div style={{ textAlign: 'center' }}>
                   <div className="thin" style={{ fontSize: 34 }}>{wan(amt)}</div>
