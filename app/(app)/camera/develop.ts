@@ -94,7 +94,7 @@ export class Developer {
     const gl = this.gl;
     if (gl && this.glCanvas) {
       if (this.glCanvas.width !== W || this.glCanvas.height !== H) { this.glCanvas.width = W; this.glCanvas.height = H; } // 橫拍、直拍輪流時換方向
-      const key = JSON.stringify([look.fuji, look.grade]);
+      const key = JSON.stringify([look.fuji, look.grade, look.temp ?? 0]);
       if (key !== this.lutKey) { gl.setLut(cameraLut(look)); this.lutKey = key; }
       gl.smooth = look.smooth; gl.spot = look.spot; gl.skinSharp = look.skinSharp ?? 1; gl.lutAmount = 1; gl.film = look.film; gl.sharp = look.sharp; gl.grain = look.glGrain;
       gl.render(raw, false);

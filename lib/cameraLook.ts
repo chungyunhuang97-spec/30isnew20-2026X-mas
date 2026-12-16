@@ -20,6 +20,8 @@ export type CameraLook = {
   skinSharp?: number;
   /** 自動白平衡強度（0 不動、1 拉成全中性），室內黃燈用；沒寫就是 0 */
   wb?: number;
+  /** 冷暖（-1 偏冷藍、0 不動、1 偏暖黃），在調色最後做；沒寫就是 0 */
+  temp?: number;
 };
 
 export const GRADE_NEUTRAL: Grade = {
@@ -63,7 +65,9 @@ export const CAMERA_LOOK: CameraLook = (() => {
   l.grade.contrast = .26; // 臉部輪廓深一點
   // 12/16 深夜 Joe 反映整張偏黃：亮部改中性偏冷、青橙分離與光暈減弱，加自動白平衡 .5（室內黃燈）
   l.grade.high = [-.01, -.015, .03]; l.grade.split = .3;
-  return { ...l, smooth: .45, spot: 2, skinSharp: .3, clarity: .22, grain: .06, glGrain: .18, halation: .3, wb: .5 };
+  // 12/16 深夜 Joe：亮部有點過曝、再冷一點 → 曝光 1.03→.98、亮部柔肩 .84→.78、冷暖 -.3
+  l.grade.expo = .98; l.grade.white = .78;
+  return { ...l, smooth: .45, spot: 2, skinSharp: .3, clarity: .22, grain: .06, glGrain: .18, halation: .3, wb: .5, temp: -.3 };
 })();
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);
@@ -72,10 +76,12 @@ const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTR
 export function cameraLut(look: CameraLook, size = 33): Lut {
   const data = new Uint8Array(size * size * size * 4);
   const plain = isNeutral(look.grade);
+  const t = look.temp ?? 0;
   for (let b = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) {
     let c: [number, number, number] = [r / (size - 1), g / (size - 1), b / (size - 1)];
     if (look.fuji) c = fujiPixel(c[0], c[1], c[2], PARTY_FUJI);
     if (!plain) c = gradePixel(c[0], c[1], c[2], look.grade);
+    if (t) c = [Math.min(1, c[0] * (1 + t * .07)), Math.min(1, c[1] * (1 + t * .012)), Math.min(1, c[2] * (1 - t * .08))];
     const j = (g * size * size + b * size + r) * 4;
     data[j] = Math.round(c[0] * 255); data[j + 1] = Math.round(c[1] * 255); data[j + 2] = Math.round(c[2] * 255); data[j + 3] = 255;
   }
