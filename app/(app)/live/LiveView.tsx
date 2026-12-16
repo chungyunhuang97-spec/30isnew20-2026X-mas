@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import GiftCard from '@/components/GiftCard';
 import Sheet from '@/components/Sheet';
+import LiveTour, { TOUR_KEY } from '@/components/LiveTour';
 import { useLive, useCountdown } from '@/components/useLive';
 import type { LiveState } from '@/lib/live';
 
@@ -41,6 +42,19 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
   const [toast, setToast] = useState('');
   const [flash, setFlash] = useState(false);
   const prevPhase = useRef<string | null>(null);
+  // 導覽：報到或抽片酬時第一次打開跳完整 4 步；開標後才第一次進來只看「怎麼出價」
+  const [tour, setTour] = useState<number[] | null>(null);
+  const tourChecked = useRef(false);
+  useEffect(() => {
+    if (!s || tourChecked.current || s.phase === 'pre') return;
+    tourChecked.current = true;
+    let seen = false; try { seen = localStorage.getItem(TOUR_KEY) === '1'; } catch { /* ignore */ }
+    if (seen) return;
+    if (s.phase === 'checkin' || s.phase === 'draw') setTour([0, 1, 2, 3]);
+    else if (s.phase === 'auction') setTour([1]);
+    else return;
+    try { localStorage.setItem(TOUR_KEY, '1'); } catch { /* ignore */ }
+  }, [s]);
 
   useEffect(() => {
     if (!s) return;
@@ -62,7 +76,11 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
     <main className={s.phase === 'auction' && s.lot ? 'lv-fix' : undefined} style={{ minHeight: '100dvh' }}>
       <div className="wrap row" style={{ paddingTop: 22 }}>
         <span className="cap">Premiere night · Live</span>
-        <span className="cap">{PHASE_EN[s.phase]}</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span className="cap">{PHASE_EN[s.phase]}</span>
+          {s.phase !== 'pre' && <button onClick={() => setTour([0, 1, 2, 3])} aria-label="今晚怎麼玩"
+            style={{ all: 'unset', cursor: 'pointer', width: 22, height: 22, borderRadius: 99, border: '1px solid var(--hair)', display: 'grid', placeItems: 'center', fontFamily: 'var(--en)', fontSize: 11, color: 'var(--t2)' }}>?</button>}
+        </span>
       </div>
       {s.phase === 'pre' && <Pre />}
       {s.phase === 'checkin' && <Checkin s={s} kind={kind} act={act} />}
@@ -71,6 +89,11 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
       {s.phase === 'settled' && <Settled s={s} kind={kind} />}
       {s.phase === 'endgame' && <Endgame s={s} kind={kind} act={act} now={now} />}
       {(s.phase === 'unwrap' || s.phase === 'done') && <Unwrap s={s} />}
+      {(() => {
+        const canCheckin = kind === 'player' && s.phase === 'checkin' && !s.me?.checkedIn;
+        return <LiveTour open={!!tour} steps={tour || []} last={canCheckin ? '我到了' : '知道了'} onClose={() => setTour(null)}
+          onLast={async () => { setTour(null); if (canCheckin) await act('/api/live/checkin', {}, '報到完成'); }} />;
+      })()}
       {toast && <div className="toast" role="status">{toast}</div>}
       {flash && <div aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 90, background: '#fff', animation: 'flashOut 1.4s ease-out forwards', pointerEvents: 'none' }} />}
       <style>{`@keyframes flashOut{0%{opacity:.95}15%{opacity:.2}30%{opacity:.85}100%{opacity:0}}
