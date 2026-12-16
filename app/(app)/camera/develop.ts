@@ -1,6 +1,6 @@
 import { FilmGL } from '@/lib/filmgl';
 import { cameraLut, type CameraLook } from '@/lib/cameraLook';
-import { addGrain, clarity, halation } from './filmLook';
+import { addGrain, autoWhite, clarity, halation } from './filmLook';
 
 /** 底片尺寸：135 底片 2:3，直拍出直幅、橫拍出橫幅 */
 const SHORT = 1200, LONG = 1800;
@@ -79,6 +79,11 @@ export class Developer {
 
   render(raw: HTMLCanvasElement, look: CameraLook): HTMLCanvasElement {
     const W = raw.width, H = raw.height;
+    if (look.wb) {
+      // 先在原始畫面做白平衡，再進底片調色
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const cx = c.getContext('2d')!; cx.drawImage(raw, 0, 0); autoWhite(cx, W, H, look.wb); raw = c;
+    }
     if (this.gl === undefined) {
       const c = document.createElement('canvas'); c.width = W; c.height = H;
       this.glCanvas = c;
@@ -89,7 +94,7 @@ export class Developer {
     const gl = this.gl;
     if (gl && this.glCanvas) {
       if (this.glCanvas.width !== W || this.glCanvas.height !== H) { this.glCanvas.width = W; this.glCanvas.height = H; } // 橫拍、直拍輪流時換方向
-      const key = JSON.stringify([look.fuji, look.grade]);
+      const key = JSON.stringify([look.fuji, look.grade, look.temp ?? 0]);
       if (key !== this.lutKey) { gl.setLut(cameraLut(look)); this.lutKey = key; }
       gl.smooth = look.smooth; gl.spot = look.spot; gl.skinSharp = look.skinSharp ?? 1; gl.lutAmount = 1; gl.film = look.film; gl.sharp = look.sharp; gl.grain = look.glGrain;
       gl.render(raw, false);
