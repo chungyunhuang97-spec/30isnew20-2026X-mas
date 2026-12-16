@@ -292,7 +292,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
       }, delay);
     }
     let batch: Fig[] | null = null, batchTimer = 0; const ready = new Set<Fig>();
-    const flushBatch = () => { if (!batch) return; const b = batch; batch = null; clearTimeout(batchTimer); b.forEach((f, i) => reveal(f, i * 90, false)); };
+    const flushBatch = () => { if (!batch) return; const b = batch.filter(f => ready.has(f)); batch = null; clearTimeout(batchTimer); b.forEach((f, i) => reveal(f, i * 90, false)); }; // 還沒穿好的之後各自現身
     function setAvatars(list: Avatar[], drop: string | null) {
       const ids = new Set(list.map(a => a.id));
       for (const [id, f] of figs) if (!ids.has(id)) { AV.remove(f.g); figs.delete(id); }
@@ -314,9 +314,8 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         if (needs) {
           f.g.visible = false;
           if (!avInit) { (batch ||= []).push(ff); ff.mode = 'idle'; ff.y = 0; }
-          const timer = setTimeout(() => { if (!avInit || !batch?.includes(ff)) reveal(ff); }, 15000); // 網路很慢或卡住時也不要永遠不出現
+          // 下載失敗時 applyLook 也會結束（衣服就不穿），所以一定會現身；不設逾時，免得網路慢時先露出裸體
           dress(f, lookOf(a), a.id === drop).then(() => {
-            clearTimeout(timer);
             if (batch?.includes(ff)) { ready.add(ff); if (batch.every(x => ready.has(x))) flushBatch(); }
             else reveal(ff);
           });
