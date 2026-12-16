@@ -314,7 +314,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         if (needs) {
           f.g.visible = false;
           if (!avInit) { (batch ||= []).push(ff); ff.mode = 'idle'; ff.y = 0; }
-          const timer = setTimeout(() => { if (!avInit || !batch?.includes(ff)) reveal(ff); }, 7000); // 網路很慢時也不要永遠不出現
+          const timer = setTimeout(() => { if (!avInit || !batch?.includes(ff)) reveal(ff); }, 15000); // 網路很慢或卡住時也不要永遠不出現
           dress(f, lookOf(a), a.id === drop).then(() => {
             clearTimeout(timer);
             if (batch?.includes(ff)) { ready.add(ff); if (batch.every(x => ready.has(x))) flushBatch(); }
