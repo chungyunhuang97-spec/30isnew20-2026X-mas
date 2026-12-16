@@ -59,7 +59,10 @@ export default function CardEditor({ initial, updatedAt, locked, lockText, color
 
     <div className="cp-mid">
       <div className={`cp-stack${editing ? ' ed' : ''}`}>
-        <GiftFloat3D color={color} className="cp-gift" />
+        <div className="cp-gw">
+          <i className="cp-spot" aria-hidden /><i className="cp-pool" aria-hidden />
+          <GiftFloat3D color={color} className="cp-gift" />
+        </div>
         {!editing && (
           <div className="cp-card">
             <div className="cp-kw">{[kws.slice(0, 2), kws.slice(2)].filter(r => r.length).map((r, i) => <div key={i}>{r.map(k => <span key={k}>#{k}</span>)}</div>)}</div>
@@ -122,10 +125,16 @@ const CSS = `
 .card-page{height:100dvh;overflow:hidden;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 22px) 0 var(--nav-clear)}
 .cp-top{display:flex;justify-content:space-between;padding:0 24px}
 .cp-mid{flex:1;min-height:0;touch-action:none;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
-.cp-mid::before{content:"";position:absolute;width:340px;height:340px;border-radius:50%;background:radial-gradient(circle,rgba(242,201,138,.10),transparent 65%);top:50%;left:50%;transform:translate(-50%,-58%);pointer-events:none}
 .cp-stack{position:relative;width:min(320px,calc(100% - 48px));display:flex;flex-direction:column;align-items:center}
-.cp-gift{width:200px;height:190px;margin-bottom:-38px;z-index:2}
-.cp-stack.ed .cp-gift{width:min(240px,62vw);height:min(230px,30dvh);margin:0}
+.cp-gw{position:relative;z-index:2;margin-bottom:-38px}
+.cp-stack.ed .cp-gw{margin:0}
+.cp-gift{position:relative;width:200px;height:190px}
+.cp-stack.ed .cp-gift{width:min(240px,62vw);height:min(230px,30dvh)}
+.cp-spot{position:absolute;left:50%;bottom:16%;width:420px;height:min(460px,62dvh);transform:translateX(-50%);pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,228,180,.20),rgba(242,201,138,.04) 80%,transparent);clip-path:polygon(44% 0,56% 0,82% 100%,18% 100%);filter:blur(6px);animation:cpSpot 6s ease-in-out infinite}
+.cp-pool{position:absolute;left:50%;bottom:6%;width:300px;height:70px;transform:translateX(-50%);border-radius:50%;pointer-events:none;
+  background:radial-gradient(closest-side,rgba(255,214,160,.28),rgba(242,201,138,.06) 70%,transparent);animation:cpSpot 6s ease-in-out infinite}
+@keyframes cpSpot{0%,100%{opacity:1}50%{opacity:.82}}
 .cp-card{position:relative;z-index:1;width:100%;border-radius:18px;padding:48px 20px 12px;text-align:center;border:1px solid rgba(251,239,223,.16);
   background:radial-gradient(90% 80% at 50% 0%,rgba(160,50,62,.35),transparent 70%),rgba(30,14,18,.78);box-shadow:0 20px 50px rgba(0,0,0,.35)}
 .cp-kw{font-size:19px;font-weight:300;line-height:1.6;letter-spacing:.04em}
@@ -146,5 +155,5 @@ const CSS = `
 .cp-save{background:#fbefdf;color:#1a0d10}.cp-save:disabled{opacity:.45;cursor:default}
 .cp-ghost{border:1px solid rgba(251,239,223,.2);color:var(--t2)}
 .cp-note{text-align:center;font-size:11px;color:var(--t3);margin:8px 0 0;min-height:16px}
-@media (max-height:700px){.cp-stack.ed .cp-gift{height:min(170px,24dvh)}.cp-gift{width:170px;height:160px;margin-bottom:-32px}}
+@media (max-height:700px){.cp-stack.ed .cp-gift{height:min(170px,24dvh)}.cp-gift{width:170px;height:160px}.cp-gw{margin-bottom:-32px}.cp-stack.ed .cp-gw{margin:0}}
 `;
