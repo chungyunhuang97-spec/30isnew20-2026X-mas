@@ -16,6 +16,8 @@ export type CameraLook = {
   grade: Grade;
   smooth: number; spot: number; film: number; sharp: number; glGrain: number; clarity: number; grain: number;
   halation?: number;
+  /** 膚色上的銳化比例（1 照常、0 膚色不銳化，避免磨掉的痘疤被拉回來；沒寫就是 1） */
+  skinSharp?: number;
 };
 
 export const GRADE_NEUTRAL: Grade = {
@@ -23,20 +25,6 @@ export const GRADE_NEUTRAL: Grade = {
   split: 0, teal: 0, skin: 0, neutral: [0, 0, 0], crush: 0, expo: 1,
 };
 
-/**
- * 12/16 Joe 用濾鏡設定器（/greenroom/tuner）調的室內閃光版：富士底色＋低對比、亮部柔肩 .75、黑位壓深，
- * 暗部整體壓暗、亮部偏冷，磨皮 .25、去痘 1.4，不加暗角。
- * 改版前（12/14）是 fuji＋GRADE_NEUTRAL，smooth .08、spot 1、film .45、sharp .35、glGrain .2、clarity 0、grain .26。
- */
-export const CAMERA_LOOK: CameraLook = {
-  fuji: true,
-  grade: {
-    sat: 1.04, contrast: -.49, lift: 0, white: .75,
-    shadow: [-.08, -.08, -.08], mid: [-.016, -.002, -.032], high: [-.062, -.08, .08],
-    split: .44, teal: 0, skin: 1, neutral: [-.004, .008, .038], crush: .095, expo: 1.03,
-  },
-  smooth: .25, spot: 1.4, film: 0, sharp: .21, glGrain: .31, clarity: .08, grain: .11,
-};
 
 /**
  * 12/16 Joe 說實拍「感覺好但沒有底片感」，色調方向的預設（濾鏡設定器「從這裡開始」可直接選來比）。
@@ -58,6 +46,21 @@ export const FILM_PRESETS: { id: string; label: string; look: CameraLook }[] = [
     sat: .92, contrast: .2, lift: .04, white: .84, shadow: [-.035, .01, .04], mid: [.01, .002, -.008], high: [.04, .02, -.02],
     split: .5, teal: .3, skin: .85, neutral: [-.015, .004, .02], crush: .02, expo: 1.03 } } },
 ];
+
+function FILM_PRESETS_CINESTILL(): CameraLook { return JSON.parse(JSON.stringify(FILM_PRESETS.find(p => p.id === 'cinestill')!.look)); }
+
+/**
+ * 12/16 晚 Joe 實拍比較後選「夜拍電影」，磨皮去痘選 A 輕（磨皮 .45、去痘 2、膚色銳化 .3，對照 磨皮去痘-強度對照.jpg），
+ * 並要臉部線條不要被磨掉：局部對比 clarity .22、對比 .26（對照 磨皮A-臉部線條對照.jpg）；顆粒調輕（grain .06、glGrain .18）。
+ * 再之前（12/16 下午）是 Joe 用濾鏡設定器（/greenroom/tuner）調的室內閃光版：富士底色＋低對比、亮部柔肩 .75、黑位壓深，
+ * 暗部整體壓暗、亮部偏冷，磨皮 .25、去痘 1.4，不加暗角。
+ * 改版前（12/14）是 fuji＋GRADE_NEUTRAL，smooth .08、spot 1、film .45、sharp .35、glGrain .2、clarity 0、grain .26。
+ */
+export const CAMERA_LOOK: CameraLook = (() => {
+  const l = FILM_PRESETS_CINESTILL();
+  l.grade.contrast = .26; // 臉部輪廓深一點
+  return { ...l, smooth: .45, spot: 2, skinSharp: .3, clarity: .22, grain: .06, glGrain: .18 };
+})();
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);
 
