@@ -18,7 +18,7 @@ const KNOBS: Knob[] = [
   { k: 'wb', label: '白平衡', min: 0, max: 1, step: .01 },
   { k: 'temp', label: '冷暖', min: -1, max: 1, step: .01 },
   { k: 'expo', label: '曝光', min: .8, max: 1.2, step: .01, grade: true },
-  { k: 'white', label: '亮部', min: .6, max: 1, step: .01, grade: true },
+  { k: 'white', label: '亮部', min: .4, max: 1, step: .01, grade: true },
   { k: 'contrast', label: '對比', min: -.5, max: 1, step: .01, grade: true },
   { k: 'crush', label: '黑位', min: 0, max: .1, step: .005, grade: true },
   { k: 'sat', label: '飽和', min: .6, max: 1.3, step: .01, grade: true },

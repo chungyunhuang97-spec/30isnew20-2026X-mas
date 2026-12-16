@@ -66,8 +66,9 @@ export const CAMERA_LOOK: CameraLook = (() => {
   // 12/16 深夜 Joe 反映整張偏黃：亮部改中性偏冷、青橙分離與光暈減弱，加自動白平衡 .5（室內黃燈）
   l.grade.high = [-.01, -.015, .03]; l.grade.split = .3;
   // 12/16 深夜 Joe：亮部有點過曝、再冷一點 → 曝光 1.03→.98、亮部柔肩 .84→.78、冷暖 -.3
-  l.grade.expo = .98; l.grade.white = .78;
-  return { ...l, smooth: .45, spot: 2, skinSharp: .3, clarity: .22, grain: .06, glGrain: .18, halation: .3, wb: .5, temp: -.3 };
+  // 之後 Joe 用相機測試模式的調整器實拍調出：白平衡 .82、冷暖 -.71、曝光 .94、亮部 .6、對比 .43、黑位 .04、飽和 .97、光暈 0
+  l.grade.expo = .94; l.grade.white = .6; l.grade.contrast = .43; l.grade.crush = .04; l.grade.sat = .97;
+  return { ...l, smooth: .45, spot: 2, skinSharp: .3, clarity: .22, grain: .06, glGrain: .18, halation: 0, wb: .82, temp: -.71 };
 })();
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);
