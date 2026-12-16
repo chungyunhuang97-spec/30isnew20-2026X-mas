@@ -50,12 +50,17 @@ export const FILM_PRESETS: { id: string; label: string; look: CameraLook }[] = [
 function FILM_PRESETS_CINESTILL(): CameraLook { return JSON.parse(JSON.stringify(FILM_PRESETS.find(p => p.id === 'cinestill')!.look)); }
 
 /**
- * 12/16 晚 Joe 實拍比較後選「夜拍電影」，磨皮去痘加強到 B 中（磨皮 .6、去痘 2.4、膚色少銳化 .15，對照 磨皮去痘-強度對照.jpg）。
+ * 12/16 晚 Joe 實拍比較後選「夜拍電影」，磨皮去痘選 A 輕（磨皮 .45、去痘 2、膚色銳化 .3，對照 磨皮去痘-強度對照.jpg），
+ * 並要臉部線條不要被磨掉：局部對比 clarity .22、對比 .26（對照 磨皮A-臉部線條對照.jpg）；顆粒調輕（grain .06、glGrain .18）。
  * 再之前（12/16 下午）是 Joe 用濾鏡設定器（/greenroom/tuner）調的室內閃光版：富士底色＋低對比、亮部柔肩 .75、黑位壓深，
  * 暗部整體壓暗、亮部偏冷，磨皮 .25、去痘 1.4，不加暗角。
  * 改版前（12/14）是 fuji＋GRADE_NEUTRAL，smooth .08、spot 1、film .45、sharp .35、glGrain .2、clarity 0、grain .26。
  */
-export const CAMERA_LOOK: CameraLook = { ...FILM_PRESETS_CINESTILL(), smooth: .6, spot: 2.4, skinSharp: .15 };
+export const CAMERA_LOOK: CameraLook = (() => {
+  const l = FILM_PRESETS_CINESTILL();
+  l.grade.contrast = .26; // 臉部輪廓深一點
+  return { ...l, smooth: .45, spot: 2, skinSharp: .3, clarity: .22, grain: .06, glGrain: .18 };
+})();
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);
 
