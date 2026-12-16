@@ -1,17 +1,16 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CAMERA_LOOK, FILM_PRESETS, type CameraLook } from '@/lib/cameraLook';
+import { CAMERA_LOOK, type CameraLook } from '@/lib/cameraLook';
 import { Developer, normalize } from './develop';
 import { useLive } from '@/components/useLive';
 import type { CameraState } from '@/lib/camera';
 import BidStrip from './BidStrip';
 import ZoomImage from '@/components/ZoomImage';
 
-/** 測試模式拍完可以切換比較的濾鏡（12/16 Joe 要先實拍比較再決定保留哪個） */
+/** 測試模式拍完可以切換比較的濾鏡。12/16 Joe 選定夜拍電影後只留定案的一組（多放幾組就會出現切換鈕） */
 const TRY_LOOKS: { id: string; label: string; look: CameraLook }[] = [
   { id: 'now', label: '目前', look: CAMERA_LOOK },
-  ...FILM_PRESETS.filter(p => ['instax', 'superia', 'cinestill'].includes(p.id)).map(p => ({ id: p.id, label: p.label, look: p.look })),
 ];
 type Print = { url: string; blob: Blob };
 type Shot = { raw: HTMLCanvasElement; prints: Record<string, Print> };
@@ -233,7 +232,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
           </div>
           {cam.test && (
             <div className="cam-foot">
-              <span className="faint" style={{ fontSize: 12, flex: 1 }}>測試模式，拍完可以切換濾鏡比較。</span>
+              <span className="faint" style={{ fontSize: 12, flex: 1 }}>測試模式，拍完馬上看成像。</span>
               <button className="btn small line" style={{ flex: 'none', width: 'auto', padding: '0 14px' }} onClick={reload}>重裝底片</button>
             </div>
           )}
@@ -254,9 +253,9 @@ export default function CameraView({ initial }: { initial: CameraState }) {
             {!zoomed && view! < shots.length - 1 && <button className="tv-nav l" onClick={() => setView(view! + 1)} aria-label="前一張" />}
             {!zoomed && view! > 0 && <button className="tv-nav r" onClick={() => setView(view! - 1)} aria-label="下一張" />}
           </div>
-          <div className="tv-looks" role="radiogroup" aria-label="比較濾鏡">
+          {TRY_LOOKS.length > 1 && <div className="tv-looks" role="radiogroup" aria-label="比較濾鏡">
             {TRY_LOOKS.map(l => <button key={l.id} role="radio" aria-checked={pick === l.id} className={pick === l.id ? 'on' : ''} onClick={() => setPick(l.id)}>{l.label}</button>)}
-          </div>
+          </div>}
           <div className="tv-act">
             <button className="btn solid" onClick={() => saveToPhotos(shown!)}>存到相簿</button>
             <button className="btn line" onClick={() => setView(null)}>繼續拍</button>
