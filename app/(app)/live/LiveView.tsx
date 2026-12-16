@@ -96,7 +96,9 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
       <style>{`@keyframes flashOut{0%{opacity:.95}15%{opacity:.2}30%{opacity:.85}100%{opacity:0}}
       @keyframes rise{from{opacity:0;transform:translateY(14px)}}
       .rise{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
-      .lv-fix{height:100dvh;overflow:hidden;display:flex;flex-direction:column;padding-bottom:var(--nav-clear)}
+      .lv-fix{position:fixed;inset:0;height:100dvh;overflow:hidden;overscroll-behavior:none;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:var(--nav-clear)}
+      html:has(main.lv-fix),body:has(main.lv-fix){overflow:hidden;overscroll-behavior:none;height:100%}
+      .page:has(> main.lv-fix){padding-bottom:0}
       .au{flex:1;min-height:0;display:flex;flex-direction:column}
       .au-hd{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
       .au-no{font-size:56px;line-height:1.05}
