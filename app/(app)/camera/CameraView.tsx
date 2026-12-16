@@ -1,12 +1,20 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CAMERA_LOOK } from '@/lib/cameraLook';
+import { CAMERA_LOOK, FILM_PRESETS, type CameraLook } from '@/lib/cameraLook';
 import { Developer, normalize } from './develop';
 import { useLive } from '@/components/useLive';
 import type { CameraState } from '@/lib/camera';
 import BidStrip from './BidStrip';
 import ZoomImage from '@/components/ZoomImage';
+
+/** 測試模式拍完可以切換比較的濾鏡（12/16 Joe 要先實拍比較再決定保留哪個） */
+const TRY_LOOKS: { id: string; label: string; look: CameraLook }[] = [
+  { id: 'now', label: '目前', look: CAMERA_LOOK },
+  ...FILM_PRESETS.filter(p => ['instax', 'superia', 'cinestill'].includes(p.id)).map(p => ({ id: p.id, label: p.label, look: p.look })),
+];
+type Print = { url: string; blob: Blob };
+type Shot = { raw: HTMLCanvasElement; prints: Record<string, Print> };
 
 type Job = { blob: Blob; tries: number; selfie: boolean };
 
@@ -18,7 +26,10 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   const [pending, setPending] = useState(0);
   const [note, setNote] = useState('');
   /** 測試模式：這次拍的照片（只存在這支手機），拍完馬上看 */
-  const [shots, setShots] = useState<{ url: string; blob: Blob }[]>([]);
+  const [shots, setShots] = useState<Shot[]>([]);
+  /** 測試模式正在看的濾鏡 */
+  const [pick, setPick] = useState('now');
+  const [rendering, setRendering] = useState(false);
   const [view, setView] = useState<number | null>(null);
   /** 照片放大中：不換張 */
   const [zoomed, setZoomed] = useState(false);
@@ -55,10 +66,13 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   }
 
   /** 把 iPhone 拍的照片沖成底片調的 JPEG（只在背景處理，正式模式拍的人看不到） */
-  async function develop(f: Blob, selfie: boolean): Promise<Blob | null> {
+  async function develop(f: Blob, selfie: boolean): Promise<{ blob: Blob | null; raw: HTMLCanvasElement }> {
     const raw = await normalize(f, selfie);
+    return { blob: await print(raw, CAMERA_LOOK), raw };
+  }
+  function print(raw: HTMLCanvasElement, look: CameraLook): Promise<Blob | null> {
     if (!dev.current) dev.current = new Developer();
-    const out = dev.current.render(raw, CAMERA_LOOK);
+    const out = dev.current.render(raw, look);
     return new Promise(res => out.toBlob(b => res(b), 'image/jpeg', .9));
   }
 
@@ -78,11 +92,11 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     setBusy(true); setNote('');
     click(); setBlink(true); setTimeout(() => setBlink(false), 160);
     navigator.vibrate?.(20);
-    let blob: Blob | null = null;
-    try { blob = await develop(f, selfie); } catch { blob = null; }
-    if (blob && cam.test) {
+    let blob: Blob | null = null, raw: HTMLCanvasElement | null = null;
+    try { ({ blob, raw } = await develop(f, selfie)); } catch { blob = null; }
+    if (blob && raw && cam.test) {
       const url = URL.createObjectURL(blob);
-      setShots(a => [{ url, blob: blob! }, ...a]);
+      setShots(a => [{ raw: raw!, prints: { now: { url, blob: blob! } } }, ...a]);
       setView(0);
     }
     if (blob) {
@@ -128,15 +142,14 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   }
 
   /** 叫出系統分享選單，iPhone 選「儲存影像」就會進相簿；不支援的瀏覽器才退回下載 */
-  async function saveToPhotos(url: string) {
-    const shot = shots.find(x => x.url === url); if (!shot) return;
-    const file = new File([shot.blob], `30-is-the-new-20-${Date.now()}.jpg`, { type: 'image/jpeg' });
+  async function saveToPhotos(p: Print) {
+    const file = new File([p.blob], `30-is-the-new-20-${Date.now()}.jpg`, { type: 'image/jpeg' });
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     if (nav.share && nav.canShare?.({ files: [file] })) {
       try { await nav.share({ files: [file] }); } catch { /* 使用者取消 */ }
       return;
     }
-    const a = document.createElement('a'); a.href = url; a.download = file.name; a.click();
+    const a = document.createElement('a'); a.href = p.url; a.download = file.name; a.click();
   }
 
   async function reload() {
@@ -144,7 +157,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
       const r = await fetch('/api/photos', { method: 'DELETE' });
       const j = await r.json();
       if (!r.ok) { setNote(j.error); return; }
-      shots.forEach(u => URL.revokeObjectURL(u.url));
+      shots.forEach(u => Object.values(u.prints).forEach(p => URL.revokeObjectURL(p.url)));
       setShots([]); setCam(j); setNote('換好新的一捲了');
     } catch { setNote('網路不穩，再按一次'); }
   }
@@ -154,6 +167,18 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   const used = cam.roll - left;
 
   const shot = view != null ? shots[view] : null;
+  const shown = shot ? (shot.prints[pick] || shot.prints.now) : null;
+  // 切到還沒沖的濾鏡：用這張的原始畫面再沖一次（只在這支手機，不會上傳）
+  useEffect(() => {
+    if (!shot || shot.prints[pick] || rendering) return;
+    const look = TRY_LOOKS.find(l => l.id === pick)?.look; if (!look) return;
+    setRendering(true);
+    const at = shot;
+    print(at.raw, look).then(b => {
+      if (b) { const p = { url: URL.createObjectURL(b), blob: b }; setShots(a => a.map(x => x === at ? { ...x, prints: { ...x.prints, [pick]: p } } : x)); }
+    }).finally(() => setRendering(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shot, pick, rendering]);
   const swipe = (dx: number) => {
     if (view == null || Math.abs(dx) < 40) return;
     // 往右滑看前一張（比較早拍的），往左滑看下一張
@@ -199,7 +224,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
             <div className="cam-left"><span className="thin" style={{ fontSize: 22 }}>{String(left).padStart(2, '0')}</span><span className="cap" style={{ marginLeft: 6 }}>left</span></div>
             <button className="shutter" onClick={() => shoot()} disabled={busy || left <= 0 || !cam.canShoot} aria-label="按快門"><span /></button>
             <div className="cam-right">
-              {cam.test && shots.length > 0 && <button className="cam-thumb" onClick={() => setView(0)} aria-label="看拍好的照片"><img src={shots[0].url} alt="" /><span>{shots.length}</span></button>}
+              {cam.test && shots.length > 0 && <button className="cam-thumb" onClick={() => setView(0)} aria-label="看拍好的照片"><img src={shots[0].prints.now.url} alt="" /><span>{shots.length}</span></button>}
               <button className="cam-selfie" onClick={() => shoot(true)} disabled={busy || left <= 0 || !cam.canShoot} aria-label="自拍">
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.3"><path d="M3 6.5h2.6l1.4-2h6l1.4 2H17v9H3z" strokeLinejoin="round" /><circle cx="10" cy="10.6" r="2.4" /></svg>
                 <span>自拍</span>
@@ -208,7 +233,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
           </div>
           {cam.test && (
             <div className="cam-foot">
-              <span className="faint" style={{ fontSize: 12, flex: 1 }}>測試模式，拍完馬上看成像。</span>
+              <span className="faint" style={{ fontSize: 12, flex: 1 }}>測試模式，拍完可以切換濾鏡比較。</span>
               <button className="btn small line" style={{ flex: 'none', width: 'auto', padding: '0 14px' }} onClick={reload}>重裝底片</button>
             </div>
           )}
@@ -224,12 +249,16 @@ export default function CameraView({ initial }: { initial: CameraState }) {
             <button className="vf-x" style={{ position: 'static' }} onClick={() => setView(null)} aria-label="關閉"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" strokeWidth="1.3" /></svg></button>
           </div>
           <div className="tv-img">
-            <ZoomImage key={shot.url} src={shot.url} alt="拍好的照片" onZoom={setZoomed} />
+            <ZoomImage key={shown!.url} src={shown!.url} alt="拍好的照片" onZoom={setZoomed} />
+            {rendering && <div className="vf-note">沖洗中</div>}
             {!zoomed && view! < shots.length - 1 && <button className="tv-nav l" onClick={() => setView(view! + 1)} aria-label="前一張" />}
             {!zoomed && view! > 0 && <button className="tv-nav r" onClick={() => setView(view! - 1)} aria-label="下一張" />}
           </div>
+          <div className="tv-looks" role="radiogroup" aria-label="比較濾鏡">
+            {TRY_LOOKS.map(l => <button key={l.id} role="radio" aria-checked={pick === l.id} className={pick === l.id ? 'on' : ''} onClick={() => setPick(l.id)}>{l.label}</button>)}
+          </div>
           <div className="tv-act">
-            <button className="btn solid" onClick={() => saveToPhotos(shot.url)}>存到相簿</button>
+            <button className="btn solid" onClick={() => saveToPhotos(shown!)}>存到相簿</button>
             <button className="btn line" onClick={() => setView(null)}>繼續拍</button>
           </div>
         </div>
@@ -296,6 +325,9 @@ const CSS = `
 .tv-img img{max-width:100%;max-height:100%;object-fit:contain;border-radius:3px;box-shadow:0 20px 60px rgba(0,0,0,.6);animation:develop 1s ease-out;user-select:none;-webkit-user-drag:none}
 .tv-nav{all:unset;position:absolute;top:0;bottom:0;width:28%;cursor:pointer}
 .tv-nav.l{left:0}.tv-nav.r{right:0}
+.tv-looks{flex:none;display:flex;gap:6px;justify-content:center;margin:-4px 0 12px}
+.tv-looks button{all:unset;flex:1;max-width:96px;height:36px;border-radius:99px;border:1px solid var(--hair);display:grid;place-items:center;font-size:12px;color:var(--t2);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tv-looks button.on{background:var(--cream);color:var(--black);border-color:var(--cream)}
 .tv-act{flex:none;display:flex;gap:10px}
 .tv-act .btn{flex:1}
 @keyframes develop{from{filter:brightness(1.8) saturate(0) blur(4px);opacity:.3}}
