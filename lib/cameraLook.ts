@@ -69,7 +69,8 @@ export const CAMERA_LOOK: CameraLook = (() => {
   // 之後 Joe 用相機測試模式的調整器實拍調出：白平衡 .82、冷暖 -.71、曝光 .94、亮部 .6、對比 .43、黑位 .04、飽和 .97
   l.grade.expo = .94; l.grade.white = .6; l.grade.contrast = .43; l.grade.crush = .04; l.grade.sat = .97;
   // 下半部：光暈 .89、磨皮 .7、去痘 3、臉部線條 .49、顆粒 .3
-  return { ...l, smooth: .7, spot: 3, skinSharp: .3, clarity: .49, grain: .3, glGrain: .18, halation: .89, wb: .82, temp: -.71 };
+  // 12/17 Joe 放大看噪點太多：拿掉顆粒（grain、glGrain 0），磨皮 .7→.6
+  return { ...l, smooth: .6, spot: 3, skinSharp: .3, clarity: .49, grain: 0, glGrain: 0, halation: .89, wb: .82, temp: -.71 };
 })();
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);
