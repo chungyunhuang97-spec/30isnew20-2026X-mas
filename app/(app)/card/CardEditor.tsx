@@ -45,8 +45,9 @@ export default function CardEditor({ initial, updatedAt, locked, lockText, color
     setC(next); setSaved(next); setAt(j.card.updated_at);
     if (done(next)) setEditing(false);
     // 第一次填完：回到樹，看自己的禮物從天上掉下來
-    if (done(next) && !wasDone) { setMsg('填好了，禮物放到樹下'); setTimeout(() => router.push('/home?gift=1'), 1200); return; }
+    // 先清掉瀏覽器裡暫存的舊頁面（不然回到小卡頁會看到存檔前的空白小卡）
     router.refresh();
+    if (done(next) && !wasDone) { setMsg('填好了，禮物放到樹下'); setTimeout(() => router.push('/home?gift=1'), 1200); return; }
     setMsg(done(next) ? '存好了' : '先存起來了，記得填完');
     setTimeout(() => setMsg(''), 2400);
   }

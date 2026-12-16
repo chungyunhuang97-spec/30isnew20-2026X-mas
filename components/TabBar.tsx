@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 
 /**
  * 懸浮導覽列（Figma 2275-1013）：合唱、小卡、聖誕樹（中間凸出）、LIVE、CAMERA。
@@ -9,7 +9,6 @@ import { usePathname, useRouter } from 'next/navigation';
  */
 export default function TabBar({ eventDay = false, liveOpen = false }: { eventDay?: boolean; liveOpen?: boolean }) {
   const path = usePathname();
-  const router = useRouter();
   const [cam, setCam] = useState(false);
   const [fresh, setFresh] = useState(false);
   const [note, setNote] = useState('');
@@ -64,7 +63,7 @@ export default function TabBar({ eventDay = false, liveOpen = false }: { eventDa
     </>);
     return i.locked
       ? <button key={i.href} type="button" className="tab" aria-label={`${i.label}（未解鎖）`} aria-disabled onClick={() => { say(i.lockMsg || '還沒解鎖'); try { navigator.vibrate?.(12); } catch { /* ignore */ } }}>{inner}</button>
-      : <Link key={i.href} href={i.href} onClick={() => setTap(i.href)} className={`tab${on ? ' on' : ''}`} aria-label={i.label} aria-current={on ? 'page' : undefined} onMouseEnter={() => router.prefetch(i.href)}>{inner}</Link>;
+      : <Link key={i.href} href={i.href} onClick={() => setTap(i.href)} className={`tab${on ? ' on' : ''}`} aria-label={i.label} aria-current={on ? 'page' : undefined}>{inner}</Link>;
   };
   const homeOn = activeHref === '/home';
 
@@ -73,7 +72,7 @@ export default function TabBar({ eventDay = false, liveOpen = false }: { eventDa
       <nav aria-label="主選單">
         <span className="glass" aria-hidden />
         <div className="side">{left.map(tab)}</div>
-        <Link href="/home" onClick={() => setTap('/home')} className={`ctr${homeOn ? ' on' : ''}`} aria-label="聖誕樹" aria-current={homeOn ? 'page' : undefined} onMouseEnter={() => router.prefetch('/home')}>
+        <Link href="/home" onClick={() => setTap('/home')} className={`ctr${homeOn ? ' on' : ''}`} aria-label="聖誕樹" aria-current={homeOn ? 'page' : undefined}>
           <span className="press"><span className="lift">
             <i className="halo" aria-hidden />
             {/* eslint-disable-next-line @next/next/no-img-element */}
