@@ -33,7 +33,7 @@ const KNOBS: (Knob | string)[] = [
   '質感',
   { k: 'halation', label: '光暈', min: 0, max: 1.5, step: .01 },
   { k: 'smooth', label: '磨皮', min: 0, max: 1, step: .01 },
-  { k: 'spot', label: '去痘', min: 0, max: 8, step: .05 },
+  { k: 'spot', label: '去痘', min: 0, max: 12, step: .05 },
   { k: 'clarity', label: '臉部線條', min: 0, max: 1, step: .01 },
   { k: 'sharp', label: '銳利', min: 0, max: 1, step: .01 },
   { k: 'skinSharp', label: '膚色銳利', min: 0, max: 1, step: .01 },

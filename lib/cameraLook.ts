@@ -61,14 +61,14 @@ export const FILM_PRESETS: { id: string; label: string; look: CameraLook }[] = [
  * 暗部整體壓暗、亮部偏冷，磨皮 .25、去痘 1.4，不加暗角。
  * 改版前（12/14）是 fuji＋GRADE_NEUTRAL，smooth .08、spot 1、film .45、sharp .35、glGrain .2、clarity 0、grain .26。
  */
-// 12/17 Joe 在相機測試模式調整器調好、複製貼回的參數（之前的版本：夜拍電影＋收黃＋壓亮部，見 git 歷史）
+// 12/17 Joe 在相機測試模式調整器（新版 21 條）調好、複製貼回的參數；更早的版本見 git 歷史
 export const CAMERA_LOOK: CameraLook = {
-  fuji: true, smooth: .67, spot: 5, sharp: .21, glGrain: 0, clarity: .45, grain: .1, film: .5, halation: 1,
+  fuji: true, smooth: .28, spot: 8, sharp: .05, glGrain: .12, clarity: .21, grain: 0, film: 0, halation: .85,
   grade: {
-    sat: 1.08, contrast: .38, lift: .04, white: .4, shadow: [-.035, .01, .04], mid: [.01, .002, -.008], high: [-.01, -.015, .03],
-    split: .3, teal: .3, skin: .85, neutral: [-.015, .004, .02], crush: .06, expo: .93,
+    sat: .92, contrast: .44, lift: .045, white: .56, shadow: [-.035, .01, .04], mid: [.01, .002, -.008], high: [-.01, -.015, .03],
+    split: 1, teal: 1, skin: 1, neutral: [-.015, .004, .02], crush: .045, expo: .96,
   },
-  skinSharp: .3, wb: .91, temp: -.63,
+  skinSharp: .73, wb: .99, temp: -.88, tint: -.03,
 };
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);
