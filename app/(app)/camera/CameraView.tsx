@@ -14,23 +14,35 @@ type Shot = { raw: HTMLCanvasElement; print: Print; key: string };
 
 /** 測試模式的調整器：拍完在預覽頁直接拉，調好按「複製參數」貼給 Claude 換掉 CAMERA_LOOK */
 type Knob = { k: string; label: string; min: number; max: number; step: number; grade?: boolean };
-const KNOBS: Knob[] = [
+const KNOBS: (Knob | string)[] = [
+  '色彩',
   { k: 'wb', label: '白平衡', min: 0, max: 1, step: .01 },
   { k: 'temp', label: '冷暖', min: -1, max: 1, step: .01 },
+  { k: 'tint', label: '綠／洋紅', min: -1, max: 1, step: .01 },
+  { k: 'sat', label: '飽和', min: .6, max: 1.3, step: .01, grade: true },
+  { k: 'split', label: '青橙分離', min: 0, max: 1, step: .01, grade: true },
+  { k: 'teal', label: '綠轉青', min: 0, max: 1, step: .01, grade: true },
+  { k: 'skin', label: '膚色保護', min: 0, max: 1, step: .01, grade: true },
+  '明暗',
   { k: 'expo', label: '曝光', min: .8, max: 1.2, step: .01, grade: true },
   { k: 'white', label: '亮部', min: .25, max: 1, step: .01, grade: true },
   { k: 'contrast', label: '對比', min: -.5, max: 1, step: .01, grade: true },
-  { k: 'crush', label: '黑位', min: 0, max: .1, step: .005, grade: true },
-  { k: 'sat', label: '飽和', min: .6, max: 1.3, step: .01, grade: true },
+  { k: 'crush', label: '黑位壓深', min: 0, max: .1, step: .005, grade: true },
+  { k: 'lift', label: '霧面黑', min: 0, max: .15, step: .005, grade: true },
+  { k: 'film', label: '暗角', min: 0, max: 1, step: .01 },
+  '質感',
   { k: 'halation', label: '光暈', min: 0, max: 1.5, step: .01 },
   { k: 'smooth', label: '磨皮', min: 0, max: 1, step: .01 },
   { k: 'spot', label: '去痘', min: 0, max: 8, step: .05 },
   { k: 'clarity', label: '臉部線條', min: 0, max: 1, step: .01 },
-  { k: 'grain', label: '顆粒', min: 0, max: .6, step: .01 },
+  { k: 'sharp', label: '銳利', min: 0, max: 1, step: .01 },
+  { k: 'skinSharp', label: '膚色銳利', min: 0, max: 1, step: .01 },
+  { k: 'grain', label: '粗顆粒', min: 0, max: .6, step: .01 },
+  { k: 'glGrain', label: '細顆粒', min: 0, max: .6, step: .01 },
 ];
 const ADJ_KEY = 'cam-adjust-v1';
 const BASE = JSON.stringify(CAMERA_LOOK);
-const knobGet = (l: CameraLook, n: Knob) => ((n.grade ? l.grade : l) as unknown as Record<string, number | undefined>)[n.k] ?? 0;
+const knobGet = (l: CameraLook, n: Knob) => ((n.grade ? l.grade : l) as unknown as Record<string, number | undefined>)[n.k] ?? (n.k === 'skinSharp' ? 1 : 0);
 const knobSet = (l: CameraLook, n: Knob, v: number): CameraLook => n.grade ? { ...l, grade: { ...l.grade, [n.k]: v } } : { ...l, [n.k]: v };
 
 type Job = { blob: Blob; tries: number; selfie: boolean };
@@ -289,7 +301,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
             <button className="vf-x" style={{ position: 'static' }} onClick={() => setView(null)} aria-label="關閉"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" strokeWidth="1.3" /></svg></button>
           </div>
           <div className="tv-img">
-            <ZoomImage key={view!} src={shown!.url} alt="拍好的照片" onZoom={setZoomed} />
+            <ZoomImage key={view!} resetKey={view!} src={shown!.url} alt="拍好的照片" onZoom={setZoomed} />
             {rendering && <div className="vf-note">沖洗中</div>}
             {!zoomed && view! < shots.length - 1 && <button className="tv-nav l" onClick={() => setView(view! + 1)} aria-label="前一張" />}
             {!zoomed && view! > 0 && <button className="tv-nav r" onClick={() => setView(view! - 1)} aria-label="下一張" />}
@@ -297,6 +309,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
           {adj && (
             <div className="tv-adj" onTouchStart={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}>
               {KNOBS.map(n => {
+                if (typeof n === 'string') return <h3 key={n} className="adj-h">{n}</h3>;
                 const v = knobGet(look, n), d = knobGet(CAMERA_LOOK, n);
                 return (
                   <label key={n.k} className="adj-row">
@@ -311,7 +324,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
                 <button className="btn small line" onClick={() => { setLook(CAMERA_LOOK); setCopied(''); }}>還原</button>
               </div>
               {copied && (copied.startsWith('{') ? <textarea className="adj-copy" readOnly value={copied} onFocus={e => e.target.select()} /> : <p className="adj-tip">{copied}</p>)}
-              <p className="adj-tip">往左拉亮部可以壓過曝；冷暖往左偏藍。調過的數字會變色，之後在這支手機拍的測試照也會用這組。</p>
+              <p className="adj-tip">放大的照片在拉桿時會保持原位，可以盯著局部看。往左拉亮部可以壓過曝；冷暖往左偏藍。調過的數字會變色，之後在這支手機拍的測試照也會用這組。</p>
             </div>
           )}
           <div className="tv-act">
@@ -384,6 +397,8 @@ const CSS = `
 .tv-nav{all:unset;position:absolute;top:0;bottom:0;width:28%;cursor:pointer}
 .tv-nav.l{left:0}.tv-nav.r{right:0}
 .tv-adj{flex:none;max-height:38dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:-6px 0 12px;padding:4px 2px;touch-action:pan-y}
+.adj-h{font-size:10px;letter-spacing:.16em;color:var(--candle);font-weight:400;margin:12px 0 2px}
+.adj-h:first-child{margin-top:0}
 .adj-row{display:grid;grid-template-columns:64px 1fr 44px;align-items:center;gap:10px;min-height:32px}
 .adj-l{font-size:12px;color:var(--t2)}
 .adj-row input{width:100%;accent-color:var(--candle)}

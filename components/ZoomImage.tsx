@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
  * 可以放大看細節的照片：兩指縮放、放大後一指拖曳、點兩下放大或還原。
  * 沒放大時，外面的左右滑換張照常可用（外層用 onZoom 知道現在有沒有放大）。
  */
-export default function ZoomImage({ src, alt, className, onZoom }: { src: string; alt: string; className?: string; onZoom?: (zoomed: boolean) => void }) {
+export default function ZoomImage({ src, alt, className, onZoom, resetKey }: { src: string; alt: string; className?: string; onZoom?: (zoomed: boolean) => void; /** 這個值變了才回到原尺寸（沒給就是換 src 時） */ resetKey?: string | number }) {
   const box = useRef<HTMLDivElement>(null);
   const img = useRef<HTMLImageElement>(null);
   const [t, setT] = useState({ s: 1, x: 0, y: 0 });
@@ -15,7 +15,7 @@ export default function ZoomImage({ src, alt, className, onZoom }: { src: string
   const lastTap = useRef(0);
   const [anim, setAnim] = useState(false);
 
-  useEffect(() => { setT({ s: 1, x: 0, y: 0 }); }, [src]);
+  useEffect(() => { setT({ s: 1, x: 0, y: 0 }); }, [resetKey ?? src]);
   useEffect(() => { onZoom?.(t.s > 1.01); }, [t.s > 1.01]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** 拖曳範圍：放大後照片邊緣不能拖進畫面裡 */
