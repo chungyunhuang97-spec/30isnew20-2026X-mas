@@ -35,7 +35,11 @@ export default async function Chorus() {
   else status = '倒數合唱已經結束';
 
   return (
-    <main>
+    <main className="ch-fix">
+      <style>{`.ch-fix{position:fixed;inset:0;height:100dvh;overflow:hidden;overscroll-behavior:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:var(--nav-clear)}
+html:has(main.ch-fix),body:has(main.ch-fix){overflow:hidden;overscroll-behavior:none;height:100%}
+.page:has(> main.ch-fix){padding-bottom:0}
+@media (max-height:720px){.ch-fix .wrap{padding-top:12px!important}.ch-fix h1{font-size:28px!important}}`}</style>
       <div className="wrap row" style={{ paddingTop: 22, alignItems: 'center' }}>
         <span className="cap">Chorus · Day {dayNo}{t.simulated ? ' · 模擬' : ''}</span>
         <LogoutLink />

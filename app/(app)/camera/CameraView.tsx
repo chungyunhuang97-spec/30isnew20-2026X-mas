@@ -5,7 +5,6 @@ import { CAMERA_LOOK, type CameraLook } from '@/lib/cameraLook';
 import { Developer, normalize } from './develop';
 import { useLive } from '@/components/useLive';
 import type { CameraState } from '@/lib/camera';
-import BidStrip from './BidStrip';
 import ZoomImage from '@/components/ZoomImage';
 
 type Print = { url: string; blob: Blob };
@@ -48,7 +47,7 @@ const knobSet = (l: CameraLook, n: Knob, v: number): CameraLook => n.grade ? { .
 type Job = { blob: Blob; tries: number; selfie: boolean };
 
 export default function CameraView({ initial }: { initial: CameraState }) {
-  const { s: live, now, load } = useLive();
+  const { s: live } = useLive();
   const [cam, setCam] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [blink, setBlink] = useState(false);
@@ -239,7 +238,6 @@ export default function CameraView({ initial }: { initial: CameraState }) {
 
   return (
     <main className="cam">
-      {live && <div className="cam-top"><BidStrip s={live} now={now} load={load} /></div>}
 
       {cam.developed ? (
         <Gone title="In the" it="darkroom." sub={`你拍了 ${cam.used} 張。底片已經收去沖洗，回憶頁準備好時會在這裡通知你。`} />
@@ -353,8 +351,6 @@ const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 const CSS = `
 /* 只有出價列有內容時才佔頂端：iOS 26 Safari 看到頂端的固定元素會在狀態列下面加一條模糊玻璃帶 */
-.cam-top{position:fixed;left:0;right:0;top:0;z-index:95;padding-top:env(safe-area-inset-top,0px);background:rgba(28,11,15,.94)}
-.cam-top:empty{display:none}
 .bidstrip{position:relative;display:flex;align-items:center;gap:12px;padding:10px 16px 12px;background:rgba(28,11,15,.94);border-bottom:1px solid var(--hair);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:var(--t1);font-size:13px;overflow:hidden;animation:bsIn .3s cubic-bezier(.2,.8,.2,1)}
 .bidstrip.urgent{border-bottom-color:rgba(242,201,138,.5)}
 .bs-kw{font-size:12px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.04em}
@@ -363,7 +359,9 @@ const CSS = `
 .bs-go{font-size:12px;color:var(--candle);letter-spacing:.12em}
 .bs-bar{position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--candle);transform-origin:left;transition:transform .2s linear}
 @keyframes bsIn{from{transform:translateY(-100%)}}
-.cam{position:relative;height:calc(100dvh - 104px - var(--safe-b));display:flex;flex-direction:column;overflow:hidden}
+.cam{position:fixed;inset:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none;padding-bottom:var(--nav-clear)}
+html:has(main.cam),body:has(main.cam){overflow:hidden;overscroll-behavior:none;height:100%}
+.page:has(> main.cam){padding-bottom:0}
 .shoot{flex:1;min-height:0;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 14px) 20px 6px}
 .vf-box{flex:1;min-height:0;display:flex;justify-content:center;align-items:center}
 .vf{position:relative;height:100%;max-width:100%;aspect-ratio:2/3;border-radius:6px;overflow:hidden;background:#070405;box-shadow:inset 0 0 0 1px var(--hair),0 20px 60px rgba(0,0,0,.45)}
