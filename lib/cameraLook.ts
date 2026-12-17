@@ -22,6 +22,8 @@ export type CameraLook = {
   wb?: number;
   /** 冷暖（-1 偏冷藍、0 不動、1 偏暖黃），在調色最後做；沒寫就是 0 */
   temp?: number;
+  /** 色調（-1 偏綠、0 不動、1 偏洋紅），跟冷暖一起在最後做；沒寫就是 0 */
+  tint?: number;
 };
 
 export const GRADE_NEUTRAL: Grade = {
@@ -75,12 +77,13 @@ const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTR
 export function cameraLut(look: CameraLook, size = 33): Lut {
   const data = new Uint8Array(size * size * size * 4);
   const plain = isNeutral(look.grade);
-  const t = look.temp ?? 0;
+  const t = look.temp ?? 0, ti = look.tint ?? 0;
   for (let b = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) {
     let c: [number, number, number] = [r / (size - 1), g / (size - 1), b / (size - 1)];
     if (look.fuji) c = fujiPixel(c[0], c[1], c[2], PARTY_FUJI);
     if (!plain) c = gradePixel(c[0], c[1], c[2], look.grade);
     if (t) c = [Math.min(1, c[0] * (1 + t * .07)), Math.min(1, c[1] * (1 + t * .012)), Math.min(1, c[2] * (1 - t * .08))];
+    if (ti) c = [Math.min(1, c[0] * (1 + ti * .03)), Math.min(1, c[1] * (1 - ti * .06)), Math.min(1, c[2] * (1 + ti * .03))];
     const j = (g * size * size + b * size + r) * 4;
     data[j] = Math.round(c[0] * 255); data[j + 1] = Math.round(c[1] * 255); data[j + 2] = Math.round(c[2] * 255); data[j + 3] = 255;
   }
