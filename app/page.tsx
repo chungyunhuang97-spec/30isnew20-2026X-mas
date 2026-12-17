@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function Landing() {
   if (await me()) redirect('/home');
-  const tree = await treeState(await getSettings());
+  const s = await getSettings();
+  const tree = await treeState(s);
   return (
     <main style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: '#0b0708' }}>
       <header style={{ height: 41, padding: '12px', borderBottom: '1px solid var(--hair)', background: '#0b0708', position: 'relative', zIndex: 3 }}>
@@ -24,9 +25,10 @@ export default async function Landing() {
         <div style={{ width: '100%', maxWidth: 432 }}>
           <p style={{ fontSize: 13, lineHeight: '24.05px', letterSpacing: '.6px', color: 'rgba(251,239,223,.62)', margin: 0 }}>聖誕首映夜・活動前一週，每天唱一句，一起把樹點亮。交換者和來賓都用 LINE 登入。</p>
           <a className="btn solid" href="/liff" style={{ marginTop: 26 }}>用 LINE 登入</a>
-          <div style={{ textAlign: 'center', marginTop: 16, fontSize: 12, letterSpacing: '.6px' }}>
+          {/* 手動選名字只在主辦後台打開「手動登入備案」時出現，平常一律用 LINE，避免名字被別人先選走 */}
+          {s.manual_login && <div style={{ textAlign: 'center', marginTop: 16, fontSize: 12, letterSpacing: '.6px' }}>
             <Link href="/claim" className="faint" style={{ borderBottom: '1px solid var(--hair)', paddingBottom: 2 }}>LINE 登不進去？手動選名字</Link>
-          </div>
+          </div>}
         </div>
       </div>
     </main>

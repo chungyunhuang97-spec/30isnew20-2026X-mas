@@ -23,6 +23,7 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
+  const [noGL, setNoGL] = useState(false);
   const lookRef = useRef(look); lookRef.current = look;
 
   useEffect(() => {
@@ -32,7 +33,9 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
     // 先在背景把全部模型抓下來，切換時比較快
     let stop = false; const idle = setTimeout(() => preloadAll(start, () => stop), 1200);
     const el = host.current; if (!el) return;
-    const R = new THREE.WebGLRenderer({ antialias: true });
+    let R: THREE.WebGLRenderer;
+    // 手機建立不了 3D 時不要整頁壞掉：預覽區改顯示文字，選項照樣能選、能存
+    try { R = new THREE.WebGLRenderer({ antialias: true }); } catch { setNoGL(true); return () => { stop = true; clearTimeout(idle); }; }
     R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.outputColorSpace = THREE.SRGBColorSpace;
     el.appendChild(R.domElement);
@@ -131,6 +134,7 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
         <div style={{ display: 'flex', gap: 12, alignItems: 'stretch' }}>
           <div style={{ position: 'relative', width: '41%', flex: 'none', minHeight: 290, border: '1px solid var(--candle)', borderRadius: 11.4, overflow: 'hidden' }}>
             <div ref={host} style={{ position: 'absolute', inset: 0 }} />
+            {noGL && <p style={{ position: 'absolute', inset: 0, margin: 0, display: 'grid', placeItems: 'center', padding: 16, textAlign: 'center', fontSize: 12, lineHeight: 1.7, color: 'var(--t3)' }}>這支手機暫時無法預覽 3D<br />選好一樣可以儲存</p>}
             <div style={{ position: 'absolute', left: 0, right: 0, bottom: 10, textAlign: 'center', pointerEvents: 'none', color: 'rgba(251,239,223,.6)', fontSize: 6.5, letterSpacing: '2px' }}>{loading ? '載入中' : '拖曳轉一圈'}</div>
           </div>
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>

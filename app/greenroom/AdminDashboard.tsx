@@ -309,7 +309,7 @@ export default function AdminDashboard() {
                 <div className="tg2"><button className={!d.settings.star_lit ? 'on' : ''} onClick={() => d.settings.star_lit && setting('star_lit', false)}>未點亮</button><button className={d.settings.star_lit ? 'on' : ''} onClick={() => !d.settings.star_lit && setting('star_lit', true)}>點亮</button></div></div>
               <div><div className="l"><div>總人數上限</div><div className="fnt">交換者加來賓。目前 {d.people.length} 人，滿了新來賓就不能按「我是來賓」</div></div>
                 <input type="number" min={1} max={60} defaultValue={d.settings.max_people ?? 15} style={{ width: 80 }} onBlur={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 1 && n !== (d.settings.max_people ?? 15)) setting('max_people', n); }} /></div>
-              <div><div className="l"><div>手動登入備案</div><div className="fnt">當天 LINE 出問題再開</div></div>
+              <div><div className="l"><div>手動登入備案</div><div className="fnt">LINE 出問題再開。開啟後登入頁才會出現「手動選名字」</div></div>
                 <div className="tg2"><button className={!d.settings.manual_login ? 'on' : ''} onClick={() => d.settings.manual_login && setting('manual_login', false)}>關閉</button><button className={d.settings.manual_login ? 'on' : ''} onClick={() => !d.settings.manual_login && setting('manual_login', true)}>開啟</button></div></div>
             </div></div>
           <div className="t s2"><h3><span>Google Drive</span><i>雲端存檔</i></h3><div className="scroll"><DrivePanel /></div></div>
