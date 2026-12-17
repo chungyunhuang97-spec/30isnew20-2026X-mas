@@ -56,12 +56,12 @@ export function cardLocked(s: Settings, now = Date.now()): boolean {
   return now >= Date.parse(s.card_lock_at);
 }
 
-/** 12/25 最後一句（現場全員合唱）只有主辦 Joe 的帳號能錄 */
-export const FINAL_RECORDER = 'Joe';
+/** 12/25 最後一句（現場全員合唱）只有主辦的帳號能錄。名單上主辦叫「崇耘」，舊名「Joe」也認 */
+export const FINAL_RECORDERS = ['崇耘', 'joe'];
 /** 能錄合唱、設定小人：交換者，或用 LINE 登入的來賓（暱稱進場的備案來賓不行，認不出是誰） */
 export const canJoin = (p?: { kind: string; line_user_id: string | null } | null) => !!p && (p.kind === 'player' || !!p.line_user_id);
 
-export const isFinalRecorder = (p?: { kind: string; name: string } | null) => !!p && p.kind === 'player' && p.name.trim().toLowerCase() === FINAL_RECORDER.toLowerCase();
+export const isFinalRecorder = (p?: { kind: string; name: string } | null) => !!p && p.kind === 'player' && FINAL_RECORDERS.includes(p.name.trim().toLowerCase());
 
 export function today(s: Settings, p?: { kind: string; name: string } | null) {
   const date = s.sim_date || taipeiDate();

@@ -10,6 +10,8 @@ export function useLive(asAdmin = false) {
   const offset = useRef(0);
   const busy = useRef(false);
   const again = useRef(false);
+  const lastOk = useRef(Date.now());
+  const [stale, setStale] = useState(false);
 
   const load = useCallback(async () => {
     if (busy.current) { again.current = true; return; }
@@ -23,6 +25,7 @@ export function useLive(asAdmin = false) {
         const t1 = Date.now();
         offset.current = j.serverNow - (t0 + t1) / 2;
         setS(prev => (prev && prev.version === j.version && prev.serverNow > j.serverNow ? prev : j));
+        lastOk.current = Date.now(); setStale(false);
       }
     } catch { /* 網路抖一下，下次輪詢再來 */ }
     finally {
@@ -68,8 +71,20 @@ export function useLive(asAdmin = false) {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
   }, [load, open, online]);
 
+  // 斷線判斷：超過 6 秒沒有成功抓到狀態（或手機說自己離線），畫面上提示「重新連線中」
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      setStale(!navigator.onLine || Date.now() - lastOk.current > 6000);
+    }, 1000);
+    const back = () => { lastOk.current = Date.now(); setStale(false); load(); };
+    const vis = () => { if (document.visibilityState === 'visible') lastOk.current = Math.max(lastOk.current, Date.now() - 3000); };
+    window.addEventListener('online', back); document.addEventListener('visibilitychange', vis);
+    return () => { clearInterval(t); window.removeEventListener('online', back); document.removeEventListener('visibilitychange', vis); };
+  }, [load]);
+
   const now = useCallback(() => Date.now() + offset.current, []);
-  return { s, load, now, online };
+  return { s, load, now, online, stale };
 }
 
 /** 每 200ms 更新的倒數秒數 */
@@ -84,4 +99,19 @@ export function useCountdown(endsAt: string | null | undefined, now: () => numbe
     return () => clearInterval(t);
   }, [endsAt, now]);
   return left;
+}
+
+/** 這一頁開著時讓螢幕保持亮著（iOS 16.4 以上、Android Chrome）。切到背景會被系統收回，回來再要一次 */
+export function useWakeLock(on = true) {
+  useEffect(() => {
+    if (!on) return;
+    type Lock = { release: () => Promise<void> };
+    const wl = (navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<Lock> } }).wakeLock;
+    if (!wl) return;
+    let lock: Lock | null = null; let stop = false;
+    const get = async () => { try { const l = await wl.request('screen'); if (stop) l.release().catch(() => {}); else lock = l; } catch { /* 低電量模式或不支援 */ } };
+    const vis = () => { if (document.visibilityState === 'visible') get(); };
+    get(); document.addEventListener('visibilitychange', vis);
+    return () => { stop = true; document.removeEventListener('visibilitychange', vis); lock?.release().catch(() => {}); };
+  }, [on]);
 }

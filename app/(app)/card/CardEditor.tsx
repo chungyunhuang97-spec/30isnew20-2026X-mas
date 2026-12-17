@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Sheet from '@/components/Sheet';
 
 const GiftFloat3D = dynamic(() => import('@/components/GiftFloat3D'), { ssr: false });
+import Safe3D from '@/components/Safe3D';
 
 type C = { kw1: string; kw2: string; kw3: string; kw4: string; line: string };
 const EMPTY: C = { kw1: '', kw2: '', kw3: '', kw4: '', line: '' };
@@ -61,7 +62,7 @@ export default function CardEditor({ initial, updatedAt, locked, lockText, color
       <div className={`cp-stack${editing ? ' ed' : ''}`}>
         <div className="cp-gw">
           <i className="cp-spot" aria-hidden /><i className="cp-pool" aria-hidden />
-          <GiftFloat3D color={color} className="cp-gift" />
+          <Safe3D fallback={null}><GiftFloat3D color={color} className="cp-gift" /></Safe3D>
         </div>
         {!editing && (
           <div className="cp-card">

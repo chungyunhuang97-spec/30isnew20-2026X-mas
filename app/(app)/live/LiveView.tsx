@@ -4,9 +4,10 @@ import dynamic from 'next/dynamic';
 import GiftCard from '@/components/GiftCard';
 import Sheet from '@/components/Sheet';
 import LiveTour, { TOUR_KEY } from '@/components/LiveTour';
-import { useLive, useCountdown } from '@/components/useLive';
+import { useLive, useCountdown, useWakeLock } from '@/components/useLive';
 import type { LiveState } from '@/lib/live';
 
+import Safe3D from '@/components/Safe3D';
 const FeeEnvelope3D = dynamic(() => import('@/components/FeeEnvelope3D'), { ssr: false });
 const kw = (k: string[]) => k.filter(Boolean).map(x => `#${x}`).join(' ') || '（沒填關鍵字）';
 const STEP = 50;
@@ -38,7 +39,9 @@ function alarm() {
 }
 
 export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
-  const { s, load, now } = useLive();
+  const { s, load, now, stale } = useLive();
+  // 首映夜進行中螢幕不要自己暗掉（開場前與謝幕後不用）
+  useWakeLock(!!s && s.phase !== 'pre' && s.phase !== 'done');
   const [toast, setToast] = useState('');
   const [flash, setFlash] = useState(false);
   const prevPhase = useRef<string | null>(null);
@@ -89,13 +92,17 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
       {s.phase === 'auction' && <Auction s={s} kind={kind} act={act} now={now} load={load} onHelp={() => setTour([0, 1, 2, 3])} />}
       {s.phase === 'settled' && <Settled s={s} kind={kind} />}
       {s.phase === 'endgame' && <Endgame s={s} kind={kind} act={act} now={now} />}
-      {(s.phase === 'unwrap' || s.phase === 'done') && <Unwrap s={s} />}
+      {(s.phase === 'unwrap' || s.phase === 'done') && <Unwrap s={s} kind={kind} />}
       <LiveTour open={!!tour} steps={tour || []} last="開始" onClose={() => setTour(null)} onLast={() => setTour(null)} />
       {toast && <div className="toast" role="status">{toast}</div>}
+      {stale && <div className="lv-net" role="status"><i aria-hidden />重新連線中</div>}
       {flash && <div aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 90, background: '#fff', animation: 'flashOut 1.4s ease-out forwards', pointerEvents: 'none' }} />}
       <style>{`@keyframes flashOut{0%{opacity:.95}15%{opacity:.2}30%{opacity:.85}100%{opacity:0}}
       @keyframes rise{from{opacity:0;transform:translateY(14px)}}
       .rise{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+      .lv-net{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 10px);transform:translateX(-50%);z-index:80;display:flex;align-items:center;gap:8px;height:30px;padding:0 14px;border-radius:99px;font-size:12px;letter-spacing:.12em;color:var(--t1);background:rgba(20,8,9,.72);border:1px solid rgba(251,239,223,.18);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);animation:rise .4s ease both;pointer-events:none}
+      .lv-net i{width:6px;height:6px;border-radius:99px;background:var(--candle);animation:netBlink 1.2s ease-in-out infinite}
+      @keyframes netBlink{50%{opacity:.25}}
       .lv-fix{position:fixed;inset:0;height:100dvh;overflow:hidden;overscroll-behavior:none;display:flex;flex-direction:column;padding-top:calc(env(safe-area-inset-top,0px) + 14px);padding-bottom:var(--nav-clear)}
       html:has(main.lv-fix),body:has(main.lv-fix){overflow:hidden;overscroll-behavior:none;height:100%}
       .page:has(> main.lv-fix){padding-bottom:0}
@@ -196,9 +203,25 @@ function Draw({ s, kind }: P) {
   return (
     <div className="wrap">
       <Title en="Your" it="casting fee" sub="片酬只有你自己看得到。每一輪沒得標，片酬再加 100 萬。" />
-      <FeeEnvelope3D fee={me.baseFee} name={s.roster.find(r => r.id === me.id)?.name || ''} seen={seenInit} onReveal={reveal}
-        prop={me.prop} propSeen={propSeen} onPropSeen={() => { setPropSeen(true); try { localStorage.setItem(pkey, '1'); } catch { /* ignore */ } }} />
+      <Safe3D fallback={<FeeFallback fee={me.baseFee} name={s.roster.find(r => r.id === me.id)?.name || ''} prop={me.prop} onReveal={reveal} />}>
+        <FeeEnvelope3D fee={me.baseFee} name={s.roster.find(r => r.id === me.id)?.name || ''} seen={seenInit} onReveal={reveal}
+          prop={me.prop} propSeen={propSeen} onPropSeen={() => { setPropSeen(true); try { localStorage.setItem(pkey, '1'); } catch { /* ignore */ } }} />
+      </Safe3D>
       <p className="faint" style={{ fontSize: 12, marginTop: 22 }}>主辦開出第一件禮物後，畫面會自動切換。</p>
+    </div>
+  );
+}
+
+/** 手機顯示不了 3D 信封時：直接用平面卡片給片酬和道具卡，流程照常 */
+function FeeFallback({ fee, name, prop, onReveal }: { fee: number; name: string; prop: 'peek' | 'swap' | null; onReveal: () => void }) {
+  useEffect(() => { onReveal(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div style={{ marginTop: 18 }}>
+      <div style={{ padding: '28px 22px', borderRadius: 18, textAlign: 'center', border: '1px solid rgba(242,201,138,.4)', background: 'linear-gradient(160deg,rgba(251,239,223,.1),rgba(251,239,223,.02))', animation: 'propFlip .7s cubic-bezier(.2,.8,.2,1) both' }}>
+        <span className="cap">For {name}</span>
+        <div style={{ fontFamily: 'var(--en)', fontWeight: 200, fontSize: 64, lineHeight: 1.1, color: 'var(--candle)', marginTop: 8 }}>{wan(fee)}<span style={{ fontSize: 18, marginLeft: 6, color: 'var(--t2)' }}>萬</span></div>
+      </div>
+      <PropCard prop={prop} />
     </div>
   );
 }
@@ -513,11 +536,24 @@ function Endgame({ s, kind, act, now }: P & { act: Act; now: () => number }) {
   );
 }
 
-function Unwrap({ s }: { s: LiveState }) {
+/** 謝幕：主辦按「結束」後，給大家往完整合唱、沖洗照片的入口 */
+function Curtain({ player }: { player: boolean }) {
+  return (
+    <div className="rise" style={{ marginTop: 22, padding: '20px 20px 18px', borderRadius: 18, border: '1px solid rgba(242,201,138,.35)', background: 'linear-gradient(160deg,rgba(251,239,223,.08),rgba(251,239,223,.02))' }}>
+      <div className="row"><span className="cap" style={{ color: 'var(--candle)' }}>Curtain call</span><span className="cap">12.25.2026</span></div>
+      <p style={{ fontSize: 14, margin: '10px 0 16px' }}>謝謝今晚的每一位主角。</p>
+      <a className="btn solid" href="/film">看完整合唱影片</a>
+      {player && <a className="btn line" href="/camera" style={{ marginTop: 10 }}>底片沖洗進度</a>}
+    </div>
+  );
+}
+
+function Unwrap({ s, kind }: { s: LiveState; kind: 'player' | 'guest' }) {
   const mine = s.me?.gift;
   return (
     <div className="wrap" style={{ paddingBottom: 40 }}>
       <Title en="Starring" it="everyone." sub="拆吧。每份禮物是誰準備的，現在公開。" />
+      {s.phase === 'done' && <Curtain player={kind === 'player'} />}
       {mine && <MyGift s={s} />}
       <div style={{ marginTop: 30 }}>
         {(s.unwrap || []).map(u => (

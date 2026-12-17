@@ -10,7 +10,7 @@ export default async function Claim() {
   const [pending, ps, s] = await Promise.all([getPending(), players(), getSettings()]);
   const list = ps.map(p => ({
     id: p.id, name: p.name,
-    disabled: pending ? (!!p.line_user_id && p.line_user_id !== pending.sub) : (!!p.line_user_id && !s.manual_login),
+    disabled: pending ? (!!p.line_user_id && p.line_user_id !== pending.sub) : !s.manual_login,
     bound: !!p.line_user_id,
   }));
   return (
@@ -20,7 +20,7 @@ export default async function Claim() {
       <p className="muted" style={{ fontSize: 13, margin: '0 0 28px' }}>
         {pending
           ? `${pending.name ? pending.name + '，' : ''}第一次登入，交換者請選你在名單上的名字，其他朋友按最下面的「我是來賓」。之後就會自動帶入。`
-          : 'LINE 登不進去的時候用這裡。已經綁好 LINE 的名字要主辦打開手動登入才能選。'}
+          : s.manual_login ? 'LINE 登不進去的時候用這裡，選你的名字就能進去。' : '手動登入目前沒有開放，請回上一頁用 LINE 登入。'}
       </p>
       <ClaimList list={list} guest={!!pending} />
       {!list.length && <p className="faint">主辦還沒建立名單。</p>}

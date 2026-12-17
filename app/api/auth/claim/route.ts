@@ -24,9 +24,9 @@ export async function POST(req: Request) {
     return ok({ next: '/home' });
   }
 
-  // 備案：手動選名字。已綁 LINE 的名字只有主辦打開「手動登入」時才能選
+  // 備案：手動選名字。只有主辦在後台打開「手動登入」時才能用，平常一律走 LINE
   const s = await getSettings();
-  if (p.line_user_id && !s.manual_login) return bad('這個名字已綁定 LINE，請用 LINE 登入');
+  if (!s.manual_login) return bad('請用 LINE 登入', 403);
   await setSession({ role: 'player', pid: p.id });
   return ok({ next: '/home' });
 }

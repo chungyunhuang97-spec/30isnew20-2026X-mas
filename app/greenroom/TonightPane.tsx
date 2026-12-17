@@ -6,6 +6,7 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import type { LiveState } from '@/lib/live';
 
 const GiftFloat3D = dynamic(() => import('@/components/GiftFloat3D'), { ssr: false });
+import Safe3D from '@/components/Safe3D';
 
 const wan = (n: number | null | undefined) => (n == null ? '--' : n.toLocaleString('en-US'));
 const LOT_SECONDS = 30, ENDGAME_SECONDS = 60;
@@ -97,7 +98,7 @@ export default function TonightPane({ s, now, online, load, eventOpen, today, si
     lotBody = (
       <div className="stage">
         {lot.round > 1 && <span className="en" style={{ color: 'var(--candle)' }}>Second call</span>}
-        <GiftFloat3D color={lot.color} className="giftbox" />
+        <Safe3D fallback={null}><GiftFloat3D color={lot.color} className="giftbox" /></Safe3D>
         <div className="k">{lot.card.kws.filter(Boolean).map(k => <span key={k}>#{k}</span>)}</div>
         {lot.card.line && <p className="line">「{lot.card.line}」</p>}
         {lot.state === 'open' && !lot.endsAt
