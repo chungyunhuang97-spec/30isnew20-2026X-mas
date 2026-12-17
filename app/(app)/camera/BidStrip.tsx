@@ -31,7 +31,9 @@ export default function BidStrip({ s, now, load }: { s: LiveState; now: () => nu
   const secs = Math.ceil(left / 1000);
   const fee = me?.fee ?? 0;
   let block: string | null = null;
-  if (me?.fee == null) block = '沒有入座';
+  const waiting = !lot.endsAt;
+  if (waiting) block = '等待開始';
+  else if (me?.fee == null) block = '沒有入座';
   else if (lot.isMine) block = '你的禮物';
   else if (me.gift) block = '已得標';
   else if (top?.mine) block = '你最高';
@@ -57,9 +59,9 @@ export default function BidStrip({ s, now, load }: { s: LiveState; now: () => nu
           <span className="faint" style={{ fontSize: 11 }}>{top ? `萬 · ${top.mine ? '你' : top.name}` : '還沒人出價'}</span>
         </div>
       </div>
-      <span className="thin" style={{ fontSize: 30, color: secs <= 5 ? 'var(--candle)' : 'var(--cream)', minWidth: 38, textAlign: 'right' }}>{String(secs).padStart(2, '0')}</span>
+      <span className="thin" style={{ fontSize: 30, color: secs <= 5 ? 'var(--candle)' : 'var(--cream)', minWidth: 38, textAlign: 'right' }}>{waiting ? '--' : String(secs).padStart(2, '0')}</span>
       <button className="bs-bid" disabled={!!block || sending} onClick={bid}>{block || `出 ${minBid.toLocaleString('en-US')}`}</button>
-      <div className="bs-bar" style={{ transform: `scaleX(${Math.min(1, left / 30000)})` }} />
+      <div className="bs-bar" style={{ transform: `scaleX(${waiting ? 1 : Math.min(1, left / 30000)})` }} />
     </div>
   );
 }

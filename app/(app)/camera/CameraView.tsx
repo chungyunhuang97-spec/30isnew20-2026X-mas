@@ -352,7 +352,8 @@ function Gone({ title, it, sub }: { title: string; it: string; sub: string }) {
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 const CSS = `
-.cam-top{position:fixed;left:0;right:0;top:0;z-index:95;padding-top:var(--safe-t,0px)}
+.cam-top{position:fixed;left:0;right:0;top:0;z-index:95}
+.cam-top .bidstrip{padding-top:calc(env(safe-area-inset-top,0px) + 10px)}
 .bidstrip{position:relative;display:flex;align-items:center;gap:12px;padding:10px 16px 12px;background:rgba(28,11,15,.94);border-bottom:1px solid var(--hair);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:var(--t1);font-size:13px;overflow:hidden;animation:bsIn .3s cubic-bezier(.2,.8,.2,1)}
 .bidstrip.urgent{border-bottom-color:rgba(242,201,138,.5)}
 .bs-kw{font-size:12px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.04em}
