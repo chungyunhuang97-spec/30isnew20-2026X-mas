@@ -79,3 +79,58 @@ export function clarity(x: CanvasRenderingContext2D, w: number, h: number, amt: 
   }
   x.putImageData(img, 0, 0);
 }
+
+/**
+ * 光暈（halation）：底片的感光層後面會反光，亮的地方（閃光打亮的臉、燈、白衣服）外圍暈出一圈偏紅橘的光。
+ * 做法：抓亮部、縮小到 1/8 糊開、染成暖紅，用 screen 疊回去。
+ */
+export function halation(x: CanvasRenderingContext2D, w: number, h: number, amt: number) {
+  if (!amt || amt <= 0) return;
+  const sw = Math.max(8, Math.round(w / 8)), sh = Math.max(8, Math.round(h / 8));
+  const a = document.createElement('canvas'); a.width = sw; a.height = sh;
+  const ax = a.getContext('2d')!; ax.imageSmoothingQuality = 'high';
+  ax.drawImage(x.canvas, 0, 0, sw, sh);
+  const img = ax.getImageData(0, 0, sw, sh), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const L = (.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]) / 255;
+    const k = Math.min(1, Math.max(0, (L - .62) / .3));
+    const v = k * k * 255;
+    d[i] = v; d[i + 1] = v * .42; d[i + 2] = v * .22; d[i + 3] = 255;
+  }
+  ax.putImageData(img, 0, 0);
+  // 再縮小一次放大，糊得更開
+  const b = document.createElement('canvas'); b.width = Math.max(4, Math.round(sw / 3)); b.height = Math.max(4, Math.round(sh / 3));
+  const bx = b.getContext('2d')!; bx.imageSmoothingQuality = 'high'; bx.drawImage(a, 0, 0, b.width, b.height);
+  x.save();
+  x.globalCompositeOperation = 'screen';
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  x.globalAlpha = Math.min(1, amt * .9); x.drawImage(a, 0, 0, w, h);
+  x.globalAlpha = Math.min(1, amt * .7); x.drawImage(b, 0, 0, w, h);
+  x.restore();
+}
+
+/**
+ * 自動白平衡（部分）：室內黃燈會讓整張偏黃。用中間亮度、不太飽和的像素平均當成「應該是灰色」的參考，
+ * 往中性拉 amt（0 不動、1 完全拉成中性）。只拉一部分，保留現場的暖氣氛。
+ */
+export function autoWhite(x: CanvasRenderingContext2D, w: number, h: number, amt: number) {
+  if (!amt || amt <= 0) return;
+  const img = x.getImageData(0, 0, w, h), d = img.data;
+  let sr = 0, sg = 0, sb = 0, n = 0;
+  for (let i = 0; i < d.length; i += 16) {
+    const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx < 40 || mx > 245 || mx - mn > 90) continue;
+    sr += r; sg += g; sb += b; n++;
+  }
+  if (n < 50) return;
+  const m = (sr + sg + sb) / 3;
+  const k = (v: number) => Math.pow(m / Math.max(1, v), amt);
+  const kr = k(sr), kg = k(sg), kb = k(sb);
+  // 保持整體亮度不變
+  const norm = 3 / (kr + kg + kb);
+  const lr = kr * norm, lg = kg * norm, lb = kb * norm;
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = Math.min(255, d[i] * lr); d[i + 1] = Math.min(255, d[i + 1] * lg); d[i + 2] = Math.min(255, d[i + 2] * lb);
+  }
+  x.putImageData(img, 0, 0);
+}

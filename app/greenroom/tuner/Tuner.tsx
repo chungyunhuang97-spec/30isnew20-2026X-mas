@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CAMERA_LOOK, GRADE_NEUTRAL, type CameraLook } from '@/lib/cameraLook';
+import { CAMERA_LOOK, FILM_PRESETS, GRADE_NEUTRAL, type CameraLook } from '@/lib/cameraLook';
 import { GRADES, type Grade } from '@/lib/grade';
 import { Developer, normalize } from '../../(app)/camera/develop';
 
@@ -19,12 +19,15 @@ const fullGrade = (g: Grade): Grade => ({ ...GRADE_NEUTRAL, ...g });
 
 const PRESETS: { id: string; label: string; look: () => CameraLook }[] = [
   { id: 'now', label: '目前相機', look: () => clone(CAMERA_LOOK) },
+  ...FILM_PRESETS.map(p => ({ id: p.id, label: p.label, look: () => clone({ ...p.look, grade: fullGrade(p.look.grade) }) })),
   { id: 'plain', label: '不調色', look: () => clone({ ...CAMERA_LOOK, fuji: false, grade: GRADE_NEUTRAL }) },
   ...GRADES.map(g => ({ id: g.id, label: g.label, look: () => ({ ...clone(CAMERA_LOOK), fuji: false, grade: fullGrade(JSON.parse(JSON.stringify(g.g))) }) })),
 ];
 
 type Num = { k: string; label: string; min: number; max: number; step: number; hint?: string };
 const TONE: Num[] = [
+  { k: 'wb', label: '自動白平衡', min: 0, max: 1, step: .01, hint: '室內黃燈偏黃時往右拉' },
+  { k: 'temp', label: '冷暖', min: -1, max: 1, step: .01, hint: '往左偏冷藍、往右偏暖黃' },
   { k: 'expo', label: '曝光', min: .6, max: 1.5, step: .01, hint: '閃光照太亮往左、太暗往右' },
   { k: 'contrast', label: '對比', min: -.6, max: 1, step: .01 },
   { k: 'white', label: '亮部柔肩', min: .75, max: 1, step: .005, hint: '越小越能救回閃光打亮的臉和額頭' },
@@ -41,8 +44,10 @@ const TEXTURE: Num[] = [
   { k: 'smooth', label: '磨皮', min: 0, max: .8, step: .01 },
   { k: 'spot', label: '去痘倍數', min: 0, max: 2.5, step: .05 },
   { k: 'sharp', label: '銳利', min: 0, max: 1, step: .01 },
+  { k: 'skinSharp', label: '膚色上的銳利比例', min: 0, max: 1, step: .01, hint: '調低可避免痘疤、毛孔被銳化拉回來' },
   { k: 'clarity', label: '局部對比（立體感）', min: 0, max: .6, step: .01 },
   { k: 'film', label: '暗角', min: 0, max: 1, step: .01 },
+  { k: 'halation', label: '光暈（高光溢出）', min: 0, max: 1, step: .01, hint: '亮處外圍暈出暖紅光，底片感很關鍵' },
   { k: 'glGrain', label: '細顆粒', min: 0, max: 1, step: .01 },
   { k: 'grain', label: '粗顆粒', min: 0, max: 1, step: .01 },
 ];
@@ -114,8 +119,8 @@ export default function Tuner() {
   }
 
   const setNum = (k: string, v: number) => setLook(l => (k in l.grade ? { ...l, grade: { ...l.grade, [k]: v } } : { ...l, [k]: v }));
-  const getNum = (k: string) => (k in look.grade ? (look.grade as unknown as Record<string, number>)[k] : (look as unknown as Record<string, number>)[k]) ?? 0;
-  const defNum = (k: string) => (k in GRADE_NEUTRAL ? (GRADE_NEUTRAL as unknown as Record<string, number>)[k] : (CAMERA_LOOK as unknown as Record<string, number>)[k]);
+  const getNum = (k: string) => (k in look.grade ? (look.grade as unknown as Record<string, number>)[k] : (look as unknown as Record<string, number>)[k]) ?? (k === 'skinSharp' ? 1 : 0);
+  const defNum = (k: string) => (k in GRADE_NEUTRAL ? (GRADE_NEUTRAL as unknown as Record<string, number>)[k] : (CAMERA_LOOK as unknown as Record<string, number>)[k]) ?? 0;
   const setRgb = (z: typeof ZONES[number]['k'], i: number, v: number) => setLook(l => {
     const a = [...(l.grade[z] ?? [0, 0, 0])] as [number, number, number]; a[i] = v;
     return { ...l, grade: { ...l.grade, [z]: a } };

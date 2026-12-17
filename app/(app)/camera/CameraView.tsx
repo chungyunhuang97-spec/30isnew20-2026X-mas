@@ -1,12 +1,49 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CAMERA_LOOK } from '@/lib/cameraLook';
+import { CAMERA_LOOK, type CameraLook } from '@/lib/cameraLook';
 import { Developer, normalize } from './develop';
 import { useLive } from '@/components/useLive';
 import type { CameraState } from '@/lib/camera';
 import BidStrip from './BidStrip';
 import ZoomImage from '@/components/ZoomImage';
+
+type Print = { url: string; blob: Blob };
+/** key：這張目前是用哪組參數沖的（參數一變就重沖） */
+type Shot = { raw: HTMLCanvasElement; print: Print; key: string };
+
+/** 測試模式的調整器：拍完在預覽頁直接拉，調好按「複製參數」貼給 Claude 換掉 CAMERA_LOOK */
+type Knob = { k: string; label: string; min: number; max: number; step: number; grade?: boolean };
+const KNOBS: (Knob | string)[] = [
+  '色彩',
+  { k: 'wb', label: '白平衡', min: 0, max: 1, step: .01 },
+  { k: 'temp', label: '冷暖', min: -1, max: 1, step: .01 },
+  { k: 'tint', label: '綠／洋紅', min: -1, max: 1, step: .01 },
+  { k: 'sat', label: '飽和', min: .6, max: 1.3, step: .01, grade: true },
+  { k: 'split', label: '青橙分離', min: 0, max: 1, step: .01, grade: true },
+  { k: 'teal', label: '綠轉青', min: 0, max: 1, step: .01, grade: true },
+  { k: 'skin', label: '膚色保護', min: 0, max: 1, step: .01, grade: true },
+  '明暗',
+  { k: 'expo', label: '曝光', min: .8, max: 1.2, step: .01, grade: true },
+  { k: 'white', label: '亮部', min: .25, max: 1, step: .01, grade: true },
+  { k: 'contrast', label: '對比', min: -.5, max: 1, step: .01, grade: true },
+  { k: 'crush', label: '黑位壓深', min: 0, max: .1, step: .005, grade: true },
+  { k: 'lift', label: '霧面黑', min: 0, max: .15, step: .005, grade: true },
+  { k: 'film', label: '暗角', min: 0, max: 1, step: .01 },
+  '質感',
+  { k: 'halation', label: '光暈', min: 0, max: 1.5, step: .01 },
+  { k: 'smooth', label: '磨皮', min: 0, max: 1, step: .01 },
+  { k: 'spot', label: '去痘', min: 0, max: 12, step: .05 },
+  { k: 'clarity', label: '臉部線條', min: 0, max: 1, step: .01 },
+  { k: 'sharp', label: '銳利', min: 0, max: 1, step: .01 },
+  { k: 'skinSharp', label: '膚色銳利', min: 0, max: 1, step: .01 },
+  { k: 'grain', label: '粗顆粒', min: 0, max: .6, step: .01 },
+  { k: 'glGrain', label: '細顆粒', min: 0, max: .6, step: .01 },
+];
+const ADJ_KEY = 'cam-adjust-v1';
+const BASE = JSON.stringify(CAMERA_LOOK);
+const knobGet = (l: CameraLook, n: Knob) => ((n.grade ? l.grade : l) as unknown as Record<string, number | undefined>)[n.k] ?? (n.k === 'skinSharp' ? 1 : 0);
+const knobSet = (l: CameraLook, n: Knob, v: number): CameraLook => n.grade ? { ...l, grade: { ...l.grade, [n.k]: v } } : { ...l, [n.k]: v };
 
 type Job = { blob: Blob; tries: number; selfie: boolean };
 
@@ -18,7 +55,12 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   const [pending, setPending] = useState(0);
   const [note, setNote] = useState('');
   /** 測試模式：這次拍的照片（只存在這支手機），拍完馬上看 */
-  const [shots, setShots] = useState<{ url: string; blob: Blob }[]>([]);
+  const [shots, setShots] = useState<Shot[]>([]);
+  /** 測試模式用的參數（調整器改的是這個；正式模式一律 CAMERA_LOOK） */
+  const [look, setLook] = useState<CameraLook>(CAMERA_LOOK);
+  const [adj, setAdj] = useState(false);
+  const [copied, setCopied] = useState('');
+  const [rendering, setRendering] = useState(false);
   const [view, setView] = useState<number | null>(null);
   /** 照片放大中：不換張 */
   const [zoomed, setZoomed] = useState(false);
@@ -55,10 +97,13 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   }
 
   /** 把 iPhone 拍的照片沖成底片調的 JPEG（只在背景處理，正式模式拍的人看不到） */
-  async function develop(f: Blob, selfie: boolean): Promise<Blob | null> {
+  async function develop(f: Blob, selfie: boolean): Promise<{ blob: Blob | null; raw: HTMLCanvasElement }> {
     const raw = await normalize(f, selfie);
+    return { blob: await print(raw, cam.test ? look : CAMERA_LOOK), raw };
+  }
+  function print(raw: HTMLCanvasElement, look: CameraLook): Promise<Blob | null> {
     if (!dev.current) dev.current = new Developer();
-    const out = dev.current.render(raw, CAMERA_LOOK);
+    const out = dev.current.render(raw, look);
     return new Promise(res => out.toBlob(b => res(b), 'image/jpeg', .9));
   }
 
@@ -78,11 +123,11 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     setBusy(true); setNote('');
     click(); setBlink(true); setTimeout(() => setBlink(false), 160);
     navigator.vibrate?.(20);
-    let blob: Blob | null = null;
-    try { blob = await develop(f, selfie); } catch { blob = null; }
-    if (blob && cam.test) {
+    let blob: Blob | null = null, raw: HTMLCanvasElement | null = null;
+    try { ({ blob, raw } = await develop(f, selfie)); } catch { blob = null; }
+    if (blob && raw && cam.test) {
       const url = URL.createObjectURL(blob);
-      setShots(a => [{ url, blob: blob! }, ...a]);
+      setShots(a => [{ raw: raw!, print: { url, blob: blob! }, key: JSON.stringify(look) }, ...a]);
       setView(0);
     }
     if (blob) {
@@ -128,15 +173,14 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   }
 
   /** 叫出系統分享選單，iPhone 選「儲存影像」就會進相簿；不支援的瀏覽器才退回下載 */
-  async function saveToPhotos(url: string) {
-    const shot = shots.find(x => x.url === url); if (!shot) return;
-    const file = new File([shot.blob], `30-is-the-new-20-${Date.now()}.jpg`, { type: 'image/jpeg' });
+  async function saveToPhotos(p: Print) {
+    const file = new File([p.blob], `30-is-the-new-20-${Date.now()}.jpg`, { type: 'image/jpeg' });
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     if (nav.share && nav.canShare?.({ files: [file] })) {
       try { await nav.share({ files: [file] }); } catch { /* 使用者取消 */ }
       return;
     }
-    const a = document.createElement('a'); a.href = url; a.download = file.name; a.click();
+    const a = document.createElement('a'); a.href = p.url; a.download = file.name; a.click();
   }
 
   async function reload() {
@@ -144,7 +188,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
       const r = await fetch('/api/photos', { method: 'DELETE' });
       const j = await r.json();
       if (!r.ok) { setNote(j.error); return; }
-      shots.forEach(u => URL.revokeObjectURL(u.url));
+      shots.forEach(u => URL.revokeObjectURL(u.print.url));
       setShots([]); setCam(j); setNote('換好新的一捲了');
     } catch { setNote('網路不穩，再按一次'); }
   }
@@ -154,6 +198,39 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   const used = cam.roll - left;
 
   const shot = view != null ? shots[view] : null;
+  const shown = shot ? shot.print : null;
+  const lookKey = JSON.stringify(look);
+  // 上次調的數字留在這支手機（CAMERA_LOOK 換過就作廢）
+  useEffect(() => {
+    try {
+      const j = JSON.parse(localStorage.getItem(ADJ_KEY) || 'null');
+      if (j && j.base === BASE && j.look) setLook(l => ({ ...l, ...j.look, grade: { ...l.grade, ...j.look.grade } }));
+    } catch { /* ignore */ }
+  }, []);
+  useEffect(() => {
+    try { if (lookKey === BASE) localStorage.removeItem(ADJ_KEY); else localStorage.setItem(ADJ_KEY, JSON.stringify({ base: BASE, look })); } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lookKey]);
+  // 參數變了：用這張的原始畫面重沖（只在這支手機，不會上傳）。拉桿停一下才沖，避免一直卡
+  useEffect(() => {
+    if (!shot || shot.key === lookKey || rendering) return;
+    const t = setTimeout(() => {
+      setRendering(true);
+      const at = shot, k = lookKey;
+      print(at.raw, look).then(b => {
+        const p = b ? { url: URL.createObjectURL(b), blob: b } : null;
+        setShots(a => a.map(x => x === at ? { ...x, print: p || x.print, key: k } : x));
+        if (p) setTimeout(() => URL.revokeObjectURL(at.print.url), 1000);
+      }).finally(() => setRendering(false));
+    }, 220);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shot, lookKey, rendering]);
+  async function copyLook() {
+    const txt = JSON.stringify(look);
+    try { await navigator.clipboard.writeText(txt); setCopied('已複製，貼回對話給我就好'); }
+    catch { setCopied(txt); }
+  }
   const swipe = (dx: number) => {
     if (view == null || Math.abs(dx) < 40) return;
     // 往右滑看前一張（比較早拍的），往左滑看下一張
@@ -199,7 +276,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
             <div className="cam-left"><span className="thin" style={{ fontSize: 22 }}>{String(left).padStart(2, '0')}</span><span className="cap" style={{ marginLeft: 6 }}>left</span></div>
             <button className="shutter" onClick={() => shoot()} disabled={busy || left <= 0 || !cam.canShoot} aria-label="按快門"><span /></button>
             <div className="cam-right">
-              {cam.test && shots.length > 0 && <button className="cam-thumb" onClick={() => setView(0)} aria-label="看拍好的照片"><img src={shots[0].url} alt="" /><span>{shots.length}</span></button>}
+              {cam.test && shots.length > 0 && <button className="cam-thumb" onClick={() => setView(0)} aria-label="看拍好的照片"><img src={shots[0].print.url} alt="" /><span>{shots.length}</span></button>}
               <button className="cam-selfie" onClick={() => shoot(true)} disabled={busy || left <= 0 || !cam.canShoot} aria-label="自拍">
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.3"><path d="M3 6.5h2.6l1.4-2h6l1.4 2H17v9H3z" strokeLinejoin="round" /><circle cx="10" cy="10.6" r="2.4" /></svg>
                 <span>自拍</span>
@@ -224,12 +301,35 @@ export default function CameraView({ initial }: { initial: CameraState }) {
             <button className="vf-x" style={{ position: 'static' }} onClick={() => setView(null)} aria-label="關閉"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" strokeWidth="1.3" /></svg></button>
           </div>
           <div className="tv-img">
-            <ZoomImage key={shot.url} src={shot.url} alt="拍好的照片" onZoom={setZoomed} />
+            <ZoomImage key={view!} resetKey={view!} src={shown!.url} alt="拍好的照片" onZoom={setZoomed} />
+            {rendering && <div className="vf-note">沖洗中</div>}
             {!zoomed && view! < shots.length - 1 && <button className="tv-nav l" onClick={() => setView(view! + 1)} aria-label="前一張" />}
             {!zoomed && view! > 0 && <button className="tv-nav r" onClick={() => setView(view! - 1)} aria-label="下一張" />}
           </div>
+          {adj && (
+            <div className="tv-adj" onTouchStart={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}>
+              {KNOBS.map(n => {
+                if (typeof n === 'string') return <h3 key={n} className="adj-h">{n}</h3>;
+                const v = knobGet(look, n), d = knobGet(CAMERA_LOOK, n);
+                return (
+                  <label key={n.k} className="adj-row">
+                    <span className="adj-l">{n.label}</span>
+                    <input type="range" min={n.min} max={n.max} step={n.step} value={v} onChange={e => setLook(l => knobSet(l, n, +e.target.value))} />
+                    <span className={`adj-v${Math.abs(v - d) > 1e-6 ? ' on' : ''}`}>{v.toFixed(n.step < .01 ? 3 : 2)}</span>
+                  </label>
+                );
+              })}
+              <div className="adj-btns">
+                <button className="btn small solid" onClick={copyLook}>複製參數</button>
+                <button className="btn small line" onClick={() => { setLook(CAMERA_LOOK); setCopied(''); }}>還原</button>
+              </div>
+              {copied && (copied.startsWith('{') ? <textarea className="adj-copy" readOnly value={copied} onFocus={e => e.target.select()} /> : <p className="adj-tip">{copied}</p>)}
+              <p className="adj-tip">放大的照片在拉桿時會保持原位，可以盯著局部看。往左拉亮部可以壓過曝；冷暖往左偏藍。調過的數字會變色，之後在這支手機拍的測試照也會用這組。</p>
+            </div>
+          )}
           <div className="tv-act">
-            <button className="btn solid" onClick={() => saveToPhotos(shot.url)}>存到相簿</button>
+            <button className="btn solid" onClick={() => saveToPhotos(shown!)}>存到相簿</button>
+            <button className={`btn line${adj ? ' on' : ''}`} onClick={() => setAdj(a => !a)}>{adj ? '完成' : '調整'}</button>
             <button className="btn line" onClick={() => setView(null)}>繼續拍</button>
           </div>
         </div>
@@ -290,14 +390,26 @@ const CSS = `
 .cam-thumb{all:unset;position:relative;flex:none;width:30px;height:44px;border-radius:3px;overflow:hidden;cursor:pointer;box-shadow:0 0 0 1px var(--hair)}
 .cam-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .cam-thumb span{position:absolute;right:2px;bottom:2px;font-size:9px;line-height:1;padding:2px 3px;border-radius:3px;background:rgba(8,4,5,.7);color:var(--cream)}
-.test-view{position:fixed;inset:0;z-index:96;background:rgba(8,4,5,.97);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 10px) 20px calc(env(safe-area-inset-bottom,0px) + 16px);animation:fadeIn .25s ease-out;touch-action:pan-y}
+.test-view{position:fixed;inset:0;z-index:96;background:#080405;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 10px) 20px calc(env(safe-area-inset-bottom,0px) + 16px);animation:fadeIn .25s ease-out;touch-action:pan-y}
 .tv-top{flex:none;display:flex;align-items:center;justify-content:space-between;min-height:44px}
 .tv-img{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin:10px 0 16px}
 .tv-img img{max-width:100%;max-height:100%;object-fit:contain;border-radius:3px;box-shadow:0 20px 60px rgba(0,0,0,.6);animation:develop 1s ease-out;user-select:none;-webkit-user-drag:none}
 .tv-nav{all:unset;position:absolute;top:0;bottom:0;width:28%;cursor:pointer}
 .tv-nav.l{left:0}.tv-nav.r{right:0}
+.tv-adj{flex:none;max-height:38dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:-6px 0 12px;padding:4px 2px;touch-action:pan-y}
+.adj-h{font-size:10px;letter-spacing:.16em;color:var(--candle);font-weight:400;margin:12px 0 2px}
+.adj-h:first-child{margin-top:0}
+.adj-row{display:grid;grid-template-columns:64px 1fr 44px;align-items:center;gap:10px;min-height:32px}
+.adj-l{font-size:12px;color:var(--t2)}
+.adj-row input{width:100%;accent-color:var(--candle)}
+.adj-v{font-size:11px;color:var(--t3);text-align:right;font-variant-numeric:tabular-nums}
+.adj-v.on{color:var(--candle)}
+.adj-btns{display:flex;gap:8px;margin-top:8px}
+.adj-btns .btn{flex:1}
+.adj-tip{font-size:11px;color:var(--t3);line-height:1.7;margin:8px 0 0}
+.adj-copy{width:100%;box-sizing:border-box;height:72px;margin-top:8px;font-size:10px;background:rgba(251,239,223,.06);color:var(--t1);border:1px solid var(--hair);border-radius:6px;padding:6px}
 .tv-act{flex:none;display:flex;gap:10px}
-.tv-act .btn{flex:1}
+.tv-act .btn{flex:1;min-width:0;padding:0 8px;white-space:nowrap}
 @keyframes develop{from{filter:brightness(1.8) saturate(0) blur(4px);opacity:.3}}
 @keyframes fadeIn{from{opacity:0}}
 `;
