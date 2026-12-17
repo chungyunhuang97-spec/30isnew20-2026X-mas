@@ -73,20 +73,20 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
 
   if (!s) return <main className="wrap" style={{ paddingTop: 60 }}><div className="skel" style={{ width: 120 }} /><div className="skel" style={{ width: '70%', marginTop: 18, height: 40 }} /></main>;
 
+  const fix = s.phase === 'auction' && !!s.lot;
   return (
-    <main className={s.phase === 'auction' && s.lot ? 'lv-fix' : undefined} style={{ minHeight: '100dvh' }}>
-      <div className="wrap row" style={{ paddingTop: 22 }}>
+    <main className={fix ? 'lv-fix' : undefined} style={{ minHeight: '100dvh' }}>
+      {!fix && <div className="wrap row" style={{ paddingTop: 22 }}>
         <span className="cap">Premiere night · Live</span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span className="cap">{PHASE_EN[s.phase]}</span>
-          {s.phase !== 'pre' && <button onClick={() => setTour([0, 1, 2, 3])} aria-label="今晚怎麼玩"
-            style={{ all: 'unset', cursor: 'pointer', width: 22, height: 22, borderRadius: 99, border: '1px solid var(--hair)', display: 'grid', placeItems: 'center', fontFamily: 'var(--en)', fontSize: 11, color: 'var(--t2)' }}>?</button>}
+          {s.phase !== 'pre' && <HelpBtn onClick={() => setTour([0, 1, 2, 3])} />}
         </span>
-      </div>
+      </div>}
       {s.phase === 'pre' && <Pre />}
       {s.phase === 'checkin' && <Checkin s={s} kind={kind} act={act} />}
       {s.phase === 'draw' && <Draw s={s} kind={kind} />}
-      {s.phase === 'auction' && <Auction s={s} kind={kind} act={act} now={now} load={load} />}
+      {s.phase === 'auction' && <Auction s={s} kind={kind} act={act} now={now} load={load} onHelp={() => setTour([0, 1, 2, 3])} />}
       {s.phase === 'settled' && <Settled s={s} kind={kind} />}
       {s.phase === 'endgame' && <Endgame s={s} kind={kind} act={act} now={now} />}
       {(s.phase === 'unwrap' || s.phase === 'done') && <Unwrap s={s} />}
@@ -96,7 +96,7 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
       <style>{`@keyframes flashOut{0%{opacity:.95}15%{opacity:.2}30%{opacity:.85}100%{opacity:0}}
       @keyframes rise{from{opacity:0;transform:translateY(14px)}}
       .rise{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
-      .lv-fix{position:fixed;inset:0;height:100dvh;overflow:hidden;overscroll-behavior:none;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:var(--nav-clear)}
+      .lv-fix{position:fixed;inset:0;height:100dvh;overflow:hidden;overscroll-behavior:none;display:flex;flex-direction:column;padding-top:calc(env(safe-area-inset-top,0px) + 14px);padding-bottom:var(--nav-clear)}
       html:has(main.lv-fix),body:has(main.lv-fix){overflow:hidden;overscroll-behavior:none;height:100%}
       .page:has(> main.lv-fix){padding-bottom:0}
       .au{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -217,7 +217,12 @@ function PropCard({ prop, used }: { prop: 'peek' | 'swap' | null; used?: boolean
   );
 }
 
-function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number; load: () => void }) {
+function HelpBtn({ onClick }: { onClick: () => void }) {
+  return <button onClick={onClick} aria-label="今晚怎麼玩"
+    style={{ all: 'unset', cursor: 'pointer', width: 22, height: 22, borderRadius: 99, border: '1px solid var(--hair)', display: 'grid', placeItems: 'center', fontFamily: 'var(--en)', fontSize: 11, color: 'var(--t2)' }}>?</button>;
+}
+
+function Auction({ s, kind, act, now, load, onHelp }: P & { act: Act; now: () => number; load: () => void; onHelp: () => void }) {
   const lot = s.lot;
   const left = useCountdown(lot?.state === 'open' ? lot.endsAt : null, now);
   const top = lot?.bids[0] || null;
@@ -272,7 +277,10 @@ function Auction({ s, kind, act, now, load }: P & { act: Act; now: () => number;
     <div className="au">
       <div className="wrap au-hd">
         <div>
-          <span className="cap" style={{ color: lot.round > 1 ? 'var(--candle)' : undefined }}>{lot.round > 1 ? 'Second call' : 'Now bidding'}</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span className="cap" style={{ color: lot.round > 1 ? 'var(--candle)' : undefined }}>{lot.round > 1 ? 'Second call' : 'Now bidding'}</span>
+            <HelpBtn onClick={onHelp} />
+          </span>
           {lot.round > 1 ? <div className="it au-no" style={{ color: 'var(--candle)' }}>Encore</div>
             : <div className="thin au-no">{pad(lot.no)}<span style={{ fontSize: 18, color: 'var(--t3)', marginLeft: 6 }}>/ {pad(s.totalLots)}</span></div>}
           {sold > 0 && <span className="cap" style={{ color: 'var(--t3)' }}>已拍出 {sold} 件</span>}
