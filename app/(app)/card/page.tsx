@@ -19,7 +19,7 @@ export default async function CardPage() {
   return (
     <main className="card-page">
       <CardEditor initial={card ? { kw1: card.kw1, kw2: card.kw2, kw3: card.kw3, kw4: card.kw4, line: card.line } : null}
-        updatedAt={card?.updated_at || null} locked={cardLocked(s)} lockText={lockText} color={giftColorOf(p.id, order)} />
+        updatedAt={card?.updated_at || null} locked={cardLocked(s)} lockText={lockText} lockAt={s.card_lock_at} color={giftColorOf(p.id, order)} />
     </main>
   );
 }

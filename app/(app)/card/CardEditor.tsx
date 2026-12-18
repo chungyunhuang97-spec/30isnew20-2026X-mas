@@ -6,6 +6,7 @@ import Sheet from '@/components/Sheet';
 
 const GiftFloat3D = dynamic(() => import('@/components/GiftFloat3D'), { ssr: false });
 import Safe3D from '@/components/Safe3D';
+import Countdown from '@/components/Countdown';
 
 type C = { kw1: string; kw2: string; kw3: string; kw4: string; line: string };
 const EMPTY: C = { kw1: '', kw2: '', kw3: '', kw4: '', line: '' };
@@ -19,7 +20,7 @@ const PH = ['關鍵字一', '關鍵字二', '關鍵字三', '關鍵字四'];
  * 還沒填完：下面是填寫卡片，四個關鍵字加一句台詞，不用打 #。
  * 填完：小卡疊在禮物下方，按「編輯」回到填寫。
  */
-export default function CardEditor({ initial, updatedAt, locked, lockText, color }: { initial: C | null; updatedAt: string | null; locked: boolean; lockText: string; color: string }) {
+export default function CardEditor({ initial, updatedAt, locked, lockText, lockAt, color }: { initial: C | null; updatedAt: string | null; locked: boolean; lockText: string; lockAt: string; color: string }) {
   const router = useRouter();
   const [c, setC] = useState<C>(initial || EMPTY);
   const [saved, setSaved] = useState<C>(initial || EMPTY);
@@ -56,10 +57,13 @@ export default function CardEditor({ initial, updatedAt, locked, lockText, color
   const kws = [saved.kw1, saved.kw2, saved.kw3, saved.kw4].filter(Boolean);
 
   return (<>
-    <div className="cp-top"><span className="cap">Pitch your gift</span><span className="cap">{locked ? 'Locked' : `Lock ${lockText}`}</span></div>
 
     <div className="cp-mid">
       <div className={`cp-stack${editing ? ' ed' : ''}`}>
+        <div className="cp-head">
+          <h1 className="disp cp-title">Pitch your <span className="it brick">gift.</span></h1>
+          <div className="cp-lock">{locked ? <span className="cap">Locked · 當天大家看到的樣子</span> : <><span className="cap">Lock in</span><Countdown className="cp-cd" to={lockAt} /></>}</div>
+        </div>
         <div className="cp-gw">
           <i className="cp-spot" aria-hidden /><i className="cp-pool" aria-hidden />
           <Safe3D fallback={null}><GiftFloat3D color={color} className="cp-gift" /></Safe3D>
@@ -124,9 +128,13 @@ export default function CardEditor({ initial, updatedAt, locked, lockText, color
 const CSS = `
 .page:has(> .card-page){padding-bottom:0}
 .card-page{height:100dvh;overflow:hidden;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 22px) 0 var(--nav-clear)}
-.cp-top{display:flex;justify-content:space-between;padding:0 24px}
 .cp-mid{flex:1;min-height:0;touch-action:none;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
 .cp-stack{position:relative;width:min(320px,calc(100% - 48px));display:flex;flex-direction:column;align-items:center}
+.cp-head{position:relative;z-index:3;text-align:center;margin-bottom:6px}
+.cp-title{font-size:32px;line-height:1.05;margin:0}
+.cp-lock{display:flex;justify-content:center;align-items:baseline;gap:10px;margin-top:10px}
+.cp-cd{font-family:var(--en);font-weight:300;font-size:17px;letter-spacing:.08em;color:var(--candle)}.cp-cd .cd-u{font-size:12px;color:var(--t2)}
+.cp-stack.ed .cp-head{margin-bottom:0}.cp-stack.ed .cp-title{font-size:26px}.cp-stack.ed .cp-lock{margin-top:6px}
 .cp-gw{position:relative;z-index:2;margin-bottom:-38px}
 .cp-stack.ed .cp-gw{margin:0}
 .cp-gift{position:relative;width:200px;height:190px}

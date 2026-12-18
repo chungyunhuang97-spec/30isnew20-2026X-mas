@@ -2,7 +2,9 @@ import Link from 'next/link';
 import TreeHero from '@/components/TreeHero';
 import LogoutLink from '@/components/LogoutLink';
 import { rest, enc } from '@/lib/db';
-import { SCHEDULE, DAILY_LINES, FINAL_LINE } from '@/lib/config';
+import { SCHEDULE, DAILY_LINES, FINAL_LINE, EVENT_START } from '@/lib/config';
+import Countdown from '@/components/Countdown';
+import { taipeiDate } from '@/lib/time';
 import { fmtMD } from '@/lib/time';
 import { redirect } from 'next/navigation';
 import { getLive } from '@/lib/live';
@@ -40,6 +42,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   else if (t.line === FINAL_LINE) status = '最後一句今晚全員一起錄';
   else status = '倒數合唱已經結束';
 
+  // 首映夜開演前，底部顯示倒數（模擬日期時用模擬那天的同一時刻來算）
+  const simOffset = t.simulated ? Date.parse(`${t.date}T00:00:00+08:00`) - Date.parse(`${taipeiDate()}T00:00:00+08:00`) : 0;
+  const pre = Date.now() + simOffset < Date.parse(EVENT_START);
   const join = canJoin(p);
   const bar = join ? 'var(--nav-clear)' : 'calc(16px + var(--safe-b))';
   return (
@@ -58,13 +63,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
       </div>
       <TreeHero initialAvatars={avatars ?? undefined} litHint={litHint} redo={sp.redo === '1'} giftFor={sp.gift === '1' && p.kind === 'player' ? p.id : null} tree={tree} meId={join ? p.id : undefined} celebrate={celebrate ? (t.line ?? 0) : 0}
         style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: bar }} />
-      <div style={{ position: 'absolute', left: 0, right: 0, bottom: `calc(${bar} + 14px)`, zIndex: 3, display: 'flex', justifyContent: 'center', gap: 8, padding: '0 16px', pointerEvents: 'none' }}>
-        {isLive && <Link href="/live" className="pill hot">Live now · 回到現場</Link>}
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: `calc(${bar} + 14px)`, zIndex: 3, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '0 16px', pointerEvents: 'none' }}>
+        {pre ? (isLive
+          ? <Link href="/live" className="pill hot"><span className="pill-cap">Premiere in</span><Countdown className="cd" to={EVENT_START} offset={simOffset} /></Link>
+          : <span className="pill"><span className="pill-cap">Premiere in</span><Countdown className="cd" to={EVENT_START} offset={simOffset} /></span>)
+          : isLive && <Link href="/live" className="pill hot">Live now · 回到現場</Link>}
         {join && !isLive && <Link href="/chorus" className={`pill ${t.canRecord && !done.has(t.line!) ? 'hot' : ''}`}>{status}</Link>}
       </div>
       <style>{`.pill{pointer-events:auto;display:inline-flex;align-items:center;height:38px;padding:0 16px;border-radius:99px;font-size:12.5px;letter-spacing:.08em;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
         background:linear-gradient(180deg,rgba(251,239,223,.14),rgba(251,239,223,.05));border:1px solid rgba(251,239,223,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 6px 18px rgba(0,0,0,.3);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4)}
-        .pill.hot{color:var(--candle);border-color:rgba(242,201,138,.45)}`}</style>
+        .pill.hot{color:var(--candle);border-color:rgba(242,201,138,.45)}
+        .pill-cap{font-family:var(--en);font-size:9.5px;letter-spacing:.24em;text-transform:uppercase;margin-right:10px;opacity:.75}.pill .cd{font-family:var(--en);letter-spacing:.06em}.pill .cd-u{font-size:11px;opacity:.8}`}</style>
     </main>
   );
 }

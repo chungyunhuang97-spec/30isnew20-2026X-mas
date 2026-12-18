@@ -18,6 +18,8 @@ export const FINAL_LINE = 4;
 /** 樹上的燈串數；每錄一天亮 STRANDS / DAILY_LINES 段 */
 export const STRANDS = 6;
 export const EVENT_DATE = '2026-12-25';
+/** 首映夜開演時間（台北） */
+export const EVENT_START = '2026-12-25T19:30:00+08:00';
 export const CLIP_SECONDS = 3;
 
 /** Supabase publishable key：只用來收即時推播，本來就是公開的 */

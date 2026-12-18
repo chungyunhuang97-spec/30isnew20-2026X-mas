@@ -252,7 +252,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
                 <div className="vf-msg"><div className="it" style={{ fontSize: 34, color: 'var(--candle)' }}>That&apos;s a wrap.</div><p className="muted" style={{ fontSize: 13, marginTop: 10 }}>16 張拍完了，等主辦按下結束就會沖洗。</p></div>
               ) : (
                 <div className="vf-msg" style={{ textAlign: 'left', alignItems: 'stretch' }}>
-                  <h2 className="disp" style={{ fontSize: 34, margin: '0 0 22px' }}>Record<span className="it brick" style={{ marginLeft: 8 }}>Tonight.</span></h2>
+                  <h2 className="disp" style={{ fontSize: 34, lineHeight: 1.02, margin: '0 0 22px' }}>Record<span className="it brick" style={{ display: 'block' }}>Tonight.</span></h2>
                   <ol className="muted cam-rules" style={{ fontSize: 13, paddingLeft: 18, margin: 0, lineHeight: 1.65 }}>
                     <li>按快門會打開 iPhone 相機，閃光請點上方的閃電</li>
                     <li>自拍請按右下的自拍鍵，照片會跟螢幕上看到的方向一樣</li>
