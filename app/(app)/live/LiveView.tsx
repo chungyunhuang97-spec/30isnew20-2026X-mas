@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import TiltCard from '@/components/TiltCard';
 import GiftCard from '@/components/GiftCard';
 import Sheet from '@/components/Sheet';
 import LiveTour, { TOUR_KEY } from '@/components/LiveTour';
@@ -255,7 +256,7 @@ function HelpBtn({ onClick }: { onClick: () => void }) {
   // 看起來是 22px 的小圓，但可以按的範圍是 44px（外圈透明），手指比較好按
   return <button onClick={onClick} aria-label="今晚怎麼玩"
     style={{ all: 'unset', cursor: 'pointer', width: 44, height: 44, margin: -11, display: 'grid', placeItems: 'center', WebkitTapHighlightColor: 'transparent' }}>
-    <span style={{ width: 22, height: 22, borderRadius: 99, border: '1px solid var(--hair)', display: 'grid', placeItems: 'center', fontFamily: 'var(--en)', fontSize: 11, color: 'var(--t2)' }}>?</span>
+    <span style={{ width: 22, height: 22, borderRadius: 99, background: 'var(--cream)', boxShadow: '0 0 0 3px rgba(251,239,223,.12)', display: 'grid', placeItems: 'center', fontFamily: 'var(--en)', fontWeight: 700, fontSize: 12, color: '#1a0c10' }}>?</span>
   </button>;
 }
 
@@ -325,7 +326,7 @@ function Auction({ s, kind, act, now, load, onHelp }: P & { act: Act; now: () =>
 
   return (
     <div className="au">
-      <div className="wrap"><div className="au-card"><GiftCard kws={lot.card.kws} line={lot.card.line} /></div></div>
+      <div className="wrap"><TiltCard className="au-card"><GiftCard kws={lot.card.kws} line={lot.card.line} /></TiltCard></div>
 
       <div className="wrap au-body">
         <div className="au-panel">
