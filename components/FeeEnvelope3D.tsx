@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import LoadNote from './LoadNote';
 
 /**
  * 抽片酬：金馬獎式拆信封（3D，跟首頁玻璃聖誕樹同一套材質與光）
@@ -456,7 +457,7 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal, prop = null, 
     <div style={{ position: 'relative', margin: '8px -16px 0' }}>
       <div ref={box} aria-label={stage === 'sealed' ? '點封蠟拆開信封' : stage === 'peek' ? '往上拉出卡片' : `你的片酬 ${fee} 萬`} role="img"
         style={{ height: 'min(118vw, 470px)', touchAction: stage === 'peek' ? 'none' : 'pan-y', cursor: stage === 'sealed' || stage === 'peek' || (stage === 'done' && !!prop) ? 'pointer' : 'grab', userSelect: 'none', WebkitUserSelect: 'none' }} />
-      {!ready && <div className="cap" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>Loading</div>}
+      {!ready && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><LoadNote zh="信封準備中" /></div>}
       <div className="cap" aria-live="polite" style={{ textAlign: 'center', minHeight: 16, marginTop: -6, color: 'var(--candle)', opacity: .9 }}>
         {stage === 'sealed' && 'Tap the seal'}
         {stage === 'peek' && 'Pull the card'}

@@ -8,7 +8,11 @@
   --syne:'Syne','Raleway',system-ui,sans-serif;
   --safe-b:env(safe-area-inset-bottom,0px);
   --nav-b:max(16px,calc(var(--safe-b) - 10px)); /* 導覽列離底部 */
-  --nav-clear:calc(var(--nav-b) + 84px);         /* 導覽列加上凸出的聖誕樹，內容要留的空間 */
+  --nav-clear:calc(var(--nav-b) + 84px);
+  /* 動態節奏（全站共用三組）：進場 .6s 慢收尾、按壓 .15s 俐落、提示 .45s 微彈；提示文字停留 2.2s */
+  --ease-enter:cubic-bezier(.2,.8,.2,1);--dur-enter:.6s;
+  --ease-press:cubic-bezier(.3,.7,.4,1);--dur-press:.15s;
+  --ease-pop:cubic-bezier(.3,1.5,.5,1);--dur-pop:.45s;         /* 導覽列加上凸出的聖誕樹，內容要留的空間 */
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;background:var(--black)}
@@ -35,7 +39,7 @@ input,textarea,select{font:inherit;color:var(--t1)}
 .wrap{width:100%;max-width:480px;margin:0 auto;padding:0 24px}
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 
-.btn{display:flex;align-items:center;justify-content:center;width:100%;height:52px;border-radius:99px;font-size:13px;letter-spacing:.32em;font-weight:400;border:0;cursor:pointer;transition:opacity .2s,transform .15s;-webkit-tap-highlight-color:transparent;padding:0 20px;text-indent:.32em}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;height:52px;border-radius:99px;font-size:13px;letter-spacing:.32em;font-weight:400;border:0;cursor:pointer;transition:opacity .2s,transform var(--dur-press) var(--ease-press);-webkit-tap-highlight-color:transparent;padding:0 20px;text-indent:.32em}
 .btn:active{transform:scale(.985)}
 .btn[disabled]{opacity:.38;pointer-events:none}
 .btn.solid{background:var(--cream);color:var(--black)}
@@ -75,3 +79,7 @@ html,body{overflow-x:clip}
 @keyframes drift3{0%{transform:translate(0,0)}50%{transform:translate(-45%,38%)}100%{transform:translate(25%,10%)}}
 .gc-glow{position:absolute;border-radius:50%;filter:blur(18px);mix-blend-mode:screen;will-change:transform}
 @media (prefers-reduced-motion:reduce){.gc-glow{animation:none!important}}
+
+/* 換頁淡入（app/(app)/template.tsx） */
+.pg-in{animation:pgIn .36s var(--ease-enter) both}@keyframes pgIn{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.pg-in{animation:none}}
