@@ -58,7 +58,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
         </div></div>
         <div style={{ width: '100%', maxWidth: 480, padding: '0 17px', display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--en)', fontWeight: 500, fontSize: 10, lineHeight: '18.5px', letterSpacing: '3.2px', textTransform: 'uppercase', color: 'rgba(251,239,223,.88)', whiteSpace: 'nowrap' }}>
           <span>{tree.days.filter(Boolean).length} / {tree.total} days lit{tree.star ? ' · Star on' : ''}</span>
-          <span>{t.daysToEvent > 0 ? `${t.daysToEvent} days to go` : t.daysToEvent === 0 ? 'Tonight' : 'The end'}</span>
         </div>
       </div>
       <TreeHero initialAvatars={avatars ?? undefined} litHint={litHint} redo={sp.redo === '1'} giftFor={sp.gift === '1' && p.kind === 'player' ? p.id : null} tree={tree} meId={join ? p.id : undefined} celebrate={celebrate ? (t.line ?? 0) : 0}
