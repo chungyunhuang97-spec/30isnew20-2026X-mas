@@ -8,11 +8,14 @@ import { timeline, type Line } from '@/lib/lyrics';
 import SongSheet from './SongSheet';
 import { FilmGL } from '@/lib/filmgl';
 import { partyLut } from '@/lib/partyLut';
+import { playThroughSilentSwitch, findSingingStart } from '@/lib/audioSession';
 
 type Phase = 'off' | 'starting' | 'ready' | 'count' | 'rec' | 'review' | 'uploading' | 'done' | 'fallback';
 type Props = { lineNo: number; line: Line; practice: boolean; note: string | null; hasExisting: boolean; dateLabel: string };
 
 const W = 960, H = 720, BEAT = .6;
+/** Supabase 免費方案單檔上限 50 MB */
+const MAX_BYTES = 50 * 1024 * 1024;
 const MIMES = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 
 export default function Recorder({ lineNo, line, practice, note, hasExisting, dateLabel }: Props) {
@@ -53,13 +56,22 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       && typeof HTMLCanvasElement.prototype.captureStream === 'function';
   }
 
-  async function startCamera() {
-    setErr('');
+  function ensureAudio() {
+    playThroughSilentSwitch();
     if (!audioRef.current) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AC) audioRef.current = new AC();
     }
-    await audioRef.current?.resume().catch(() => { });
+    audioRef.current?.resume().catch(() => { });
+    return audioRef.current;
+  }
+
+  /** 12/18 Joe：錄影改用 iPhone 原生相機（畫質好）。網頁相機留作備案 */
+  function openNative() { setErr(''); fileRef.current?.click(); }
+
+  async function startCamera() {
+    setErr('');
+    ensureAudio();
     if (!supported()) { setPhase('fallback'); return; }
     setPhase('starting');
     try {
@@ -119,8 +131,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
 
   /** 錄之前先聽一次這句：3 拍倒數接旋律，不錄影 */
   function hear() {
-    const ac = audioRef.current; if (!ac || hearing) return;
-    ac.resume?.();
+    const ac = ensureAudio(); if (!ac || hearing) return;
     const t0 = ac.currentTime + .05;
     for (let i = 0; i < 3; i++) tone(i === 2 ? 81 : 76, t0 + i * BEAT, .07, .14, 'sine');
     const mt = t0 + 3 * BEAT; tl.forEach(n => tone(n.midi, mt + n.start, n.dur * .92));
@@ -173,12 +184,16 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
     setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, songAt - performance.now() + CLIP_SECONDS * 1000 + 150);
   }
 
-  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0]; if (!f) return;
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+    if (f.size > MAX_BYTES) { setErr('這段影片太大了，錄 5 秒左右就好，再錄一次。'); return; }
     const type = f.type || (f.name.toLowerCase().endsWith('.mov') ? 'video/quicktime' : 'video/mp4');
-    setClip({ url: URL.createObjectURL(f), blob: f, mime: type, offset: 0, fromFile: true });
+    stopCamera();
+    setPhase('starting'); setErr('');
+    // 找出開始唱的位置，預覽和成片都從那裡開始，前面的空檔會自動剪掉
+    const offset = await findSingingStart(f);
+    setClip({ url: URL.createObjectURL(f), blob: f, mime: type, offset, fromFile: true });
     setPhase('review');
-    e.target.value = '';
   }
 
   async function submit() {
@@ -231,12 +246,12 @@ html:has(main.rec-fix),body:has(main.rec-fix){overflow:hidden;overscroll-behavio
         {phase === 'review' || phase === 'uploading' ? (
           clip && <div style={{ position: 'absolute', inset: 0 }}>
             <VideoPlayer key={clip.url} src={clip.url} fit="cover" autoPlay
-              start={clip.offset / 1000} end={clip.fromFile ? undefined : clip.offset / 1000 + CLIP_SECONDS} />
+              start={clip.offset / 1000} end={clip.offset / 1000 + CLIP_SECONDS} />
           </div>
         ) : null}
         {!live && phase !== 'review' && phase !== 'uploading' && (
           <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--t3)', fontSize: 12, letterSpacing: '.2em' }}>
-            {phase === 'done' ? (practice ? '練習完成' : '交出去了') : phase === 'starting' ? '開啟相機中' : '4 : 3'}
+            {phase === 'done' ? (practice ? '練習完成' : '交出去了') : phase === 'starting' ? (streamRef.current === null && clip === null ? '處理中' : '開啟相機中') : '4 : 3'}
           </div>
         )}
         {/* KTV 歌詞 */}
@@ -268,8 +283,14 @@ html:has(main.rec-fix),body:has(main.rec-fix){overflow:hidden;overscroll-behavio
         {err && <p className="err" style={{ margin: 0 }}>{err}</p>}
 
         {(phase === 'off' || phase === 'starting') && <>
-          <button className="btn solid" onClick={startCamera} disabled={phase === 'starting'}>開啟相機</button>
-          <p className="faint" style={{ fontSize: 12, margin: 0 }}>錄影時不會放旋律，想先抓音可以按「先聽這句」。按下錄影後 3、2、1 倒數，接著錄 3 秒，歌詞會照節奏一個字一個字亮起。</p>
+          <button className="btn solid" onClick={openNative} disabled={phase === 'starting'}>打開相機錄影</button>
+          <div className="row" style={{ fontSize: 12 }}>
+            <button onClick={hear} disabled={hearing} style={{ all: 'unset', cursor: 'pointer', color: hearing ? 'var(--candle)' : 'var(--t2)' }}>
+              {hearing ? '播放中' : '先聽這句'}
+            </button>
+            <button onClick={startCamera} disabled={phase === 'starting'} style={{ all: 'unset', cursor: 'pointer', color: 'var(--t3)' }}>改用網頁相機（歌詞會跟著跑）</button>
+          </div>
+          <p className="faint" style={{ fontSize: 12, margin: 0 }}>切到「錄影」唱一次上面這句，約 5 秒就停，開頭空檔會自動剪掉。</p>
         </>}
 
         {phase === 'ready' && <>
@@ -290,7 +311,7 @@ html:has(main.rec-fix),body:has(main.rec-fix){overflow:hidden;overscroll-behavio
           <button className="btn solid" onClick={submit} disabled={phase === 'uploading'}>
             {phase === 'uploading' ? '上傳中' : practice ? '好，練習結束' : submittedBefore ? '用這段取代原本的' : '交出去'}
           </button>
-          <button className="btn line" disabled={phase === 'uploading'} onClick={() => { setClip(null); if (streamRef.current) setPhase('ready'); else if (supported()) startCamera(); else fileRef.current?.click(); }}>重錄</button>
+          <button className="btn line" disabled={phase === 'uploading'} onClick={() => { const native = !!clip?.fromFile; setClip(null); if (native || !supported()) { setPhase('off'); fileRef.current?.click(); } else if (streamRef.current) setPhase('ready'); else startCamera(); }}>重錄</button>
           <p className="faint" style={{ fontSize: 12, margin: 0, textAlign: 'center' }}>可以暫停、拖進度條重看，滿意再交出去</p>
         </>}
 
@@ -302,7 +323,7 @@ html:has(main.rec-fix),body:has(main.rec-fix){overflow:hidden;overscroll-behavio
         {phase === 'done' && <>
           <p style={{ margin: 0, fontSize: 15 }}>{practice ? '感覺對了就好，正式那天再來。' : '收到了，樹上又亮了一顆燈。'}</p>
           <Link className="btn solid" href="/home">回去看樹</Link>
-          {!practice && <button className="btn ghost" onClick={() => { setClip(null); startCamera(); }}>不滿意，再錄一次</button>}
+          {!practice && <button className="btn ghost" onClick={() => { setClip(null); setPhase('off'); fileRef.current?.click(); }}>不滿意，再錄一次</button>}
         </>}
       </div>
       {leaving && (

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Sheet from '@/components/Sheet';
 import { CLIP_SECONDS } from '@/lib/config';
 import { LINES, timeline } from '@/lib/lyrics';
+import { playThroughSilentSwitch } from '@/lib/audioSession';
 
 const GAP = .35;
 
@@ -22,7 +23,7 @@ export default function SongSheet({ open, onClose, todayLine }: { open: boolean;
     ac.current?.close().catch(() => { }); ac.current = null;
   }
   function play() {
-    stop();
+    stop(); playThroughSilentSwitch();
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
     const ctx = new AC(); ac.current = ctx;
@@ -77,6 +78,7 @@ export default function SongSheet({ open, onClose, todayLine }: { open: boolean;
         <button className="btn solid" onClick={t < 0 ? play : stop}>{t < 0 ? '播放整首' : '停止'}</button>
         <button className="btn line" onClick={onClose}>開始錄</button>
       </div>
+      <p className="faint" style={{ fontSize: 11, textAlign: 'center', margin: '10px 0 0' }}>沒有聲音的話，請關掉手機的靜音模式</p>
     </Sheet>
   );
 }
