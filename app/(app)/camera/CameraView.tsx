@@ -23,7 +23,7 @@ const KNOBS: (Knob | string)[] = [
   { k: 'teal', label: '綠轉青', min: 0, max: 1, step: .01, grade: true },
   { k: 'skin', label: '膚色保護', min: 0, max: 1, step: .01, grade: true },
   '明暗',
-  { k: 'expo', label: '曝光', min: .8, max: 1.2, step: .01, grade: true },
+  { k: 'expo', label: '曝光', min: .6, max: 1.2, step: .01, grade: true },
   { k: 'white', label: '亮部', min: .25, max: 1, step: .01, grade: true },
   { k: 'contrast', label: '對比', min: -.5, max: 1, step: .01, grade: true },
   { k: 'crush', label: '黑位壓深', min: 0, max: .1, step: .005, grade: true },
