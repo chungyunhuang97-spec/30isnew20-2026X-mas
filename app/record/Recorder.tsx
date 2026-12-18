@@ -8,11 +8,13 @@ import { timeline, type Line } from '@/lib/lyrics';
 import SongSheet from './SongSheet';
 import { FilmGL } from '@/lib/filmgl';
 import { partyLut } from '@/lib/partyLut';
+import { playThroughSilentSwitch } from '@/lib/audioSession';
 
 type Phase = 'off' | 'starting' | 'ready' | 'count' | 'rec' | 'review' | 'uploading' | 'done' | 'fallback';
 type Props = { lineNo: number; line: Line; practice: boolean; note: string | null; hasExisting: boolean; dateLabel: string };
 
-const W = 960, H = 720, BEAT = .6;
+// 12/18 Joe 嫌畫質低：從 960x720 拉到 1440x1080（成片 9:16 會裁中間，原本只剩 405px 寬）
+const W = 1440, H = 1080, BEAT = .6;
 const MIMES = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 
 export default function Recorder({ lineNo, line, practice, note, hasExisting, dateLabel }: Props) {
@@ -53,18 +55,24 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       && typeof HTMLCanvasElement.prototype.captureStream === 'function';
   }
 
-  async function startCamera() {
-    setErr('');
+  function ensureAudio() {
+    playThroughSilentSwitch();
     if (!audioRef.current) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AC) audioRef.current = new AC();
     }
-    await audioRef.current?.resume().catch(() => { });
+    audioRef.current?.resume().catch(() => { });
+    return audioRef.current;
+  }
+
+  async function startCamera() {
+    setErr('');
+    ensureAudio();
     if (!supported()) { setPhase('fallback'); return; }
     setPhase('starting');
     try {
       const s = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
+        video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } },
         audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true },
       });
       streamRef.current = s;
@@ -119,8 +127,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
 
   /** 錄之前先聽一次這句：3 拍倒數接旋律，不錄影 */
   function hear() {
-    const ac = audioRef.current; if (!ac || hearing) return;
-    ac.resume?.();
+    const ac = ensureAudio(); if (!ac || hearing) return;
     const t0 = ac.currentTime + .05;
     for (let i = 0; i < 3; i++) tone(i === 2 ? 81 : 76, t0 + i * BEAT, .07, .14, 'sine');
     const mt = t0 + 3 * BEAT; tl.forEach(n => tone(n.midi, mt + n.start, n.dur * .92));
@@ -146,7 +153,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
     const mixed = new MediaStream([...vs.getVideoTracks(), ...s.getAudioTracks()]);
     const mime = MIMES.find(m => MediaRecorder.isTypeSupported(m)) || '';
     let rec: MediaRecorder;
-    try { rec = new MediaRecorder(mixed, mime ? { mimeType: mime, videoBitsPerSecond: 2_500_000 } : undefined); }
+    try { rec = new MediaRecorder(mixed, mime ? { mimeType: mime, videoBitsPerSecond: 8_000_000 } : undefined); }
     catch { setErr('這支手機不支援網頁錄影，改用系統相機錄。'); setPhase('fallback'); cancelAnimationFrame(rafRef.current); return; }
     const chunks: Blob[] = [];
     let recAt = performance.now();
@@ -220,7 +227,11 @@ html:has(main.rec-fix),body:has(main.rec-fix){overflow:hidden;overscroll-behavio
       </div>
       <div className="row" style={{ margin: '16px 0 14px', alignItems: 'flex-end' }}>
         <h1 className="disp" style={{ fontSize: 34, margin: 0 }}>Sing <span className="it brick">along</span></h1>
-        <button onClick={() => setSong(true)} style={{ all: 'unset', cursor: 'pointer', fontSize: 12, color: 'var(--t2)', borderBottom: '1px solid var(--hair)' }}>聽整首</button>
+        {/* 12/18 Joe：先聽這句跟聽整首放在一起 */}
+        <div style={{ display: 'flex', gap: 14 }}>
+          <button onClick={hear} disabled={hearing || phase === 'count' || phase === 'rec'} style={{ all: 'unset', cursor: 'pointer', fontSize: 12, color: hearing ? 'var(--candle)' : 'var(--t2)', borderBottom: '1px solid var(--hair)' }}>{hearing ? '播放中' : '先聽這句'}</button>
+          <button onClick={() => setSong(true)} style={{ all: 'unset', cursor: 'pointer', fontSize: 12, color: 'var(--t2)', borderBottom: '1px solid var(--hair)' }}>聽整首</button>
+        </div>
       </div>
       {note && <p className="muted" style={{ fontSize: 13, margin: '0 0 14px' }}>{note}</p>}
 
@@ -261,6 +272,13 @@ html:has(main.rec-fix),body:has(main.rec-fix){overflow:hidden;overscroll-behavio
           </div>
         )}
         {phase === 'rec' && <span className="cap" style={{ position: 'absolute', right: 12, bottom: 12, color: 'var(--candle)' }}>Rec</span>}
+        {/* 12/18 Joe：美肌開關放進錄影畫面裡 */}
+        {phase === 'ready' && (
+          <button onClick={() => setLook(!look)} aria-pressed={look}
+            style={{ all: 'unset', cursor: 'pointer', position: 'absolute', right: 10, bottom: 10, padding: '6px 12px', borderRadius: 99, fontSize: 12, letterSpacing: '.04em', background: 'rgba(11,7,8,.55)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', border: '1px solid rgba(251,239,223,.18)', color: 'var(--t1)' }}>
+            美肌 <span className={look ? 'candle' : 'faint'}>{look ? '開' : '關'}</span>
+          </button>
+        )}
       </div>
       <input ref={fileRef} type="file" accept="video/*" capture="user" onChange={onFile} style={{ display: 'none' }} />
 
@@ -272,17 +290,7 @@ html:has(main.rec-fix),body:has(main.rec-fix){overflow:hidden;overscroll-behavio
           <p className="faint" style={{ fontSize: 12, margin: 0 }}>錄影時不會放旋律，想先抓音可以按「先聽這句」。按下錄影後 3、2、1 倒數，接著錄 3 秒，歌詞會照節奏一個字一個字亮起。</p>
         </>}
 
-        {phase === 'ready' && <>
-          <button className="btn solid" onClick={record}>開始錄</button>
-          <div className="row" style={{ fontSize: 12 }}>
-            <button onClick={hear} disabled={hearing} style={{ all: 'unset', cursor: 'pointer', color: hearing ? 'var(--candle)' : 'var(--t2)' }}>
-              {hearing ? '播放中' : '先聽這句'}
-            </button>
-            <button onClick={() => setLook(!look)} style={{ all: 'unset', cursor: 'pointer', color: 'var(--t2)' }}>
-              美肌 <span className={look ? 'candle' : 'faint'}>{look ? '開' : '關'}</span>
-            </button>
-          </div>
-        </>}
+        {phase === 'ready' && <button className="btn solid" onClick={record}>開始錄</button>}
 
         {(phase === 'count' || phase === 'rec') && <button className="btn line" disabled>{phase === 'count' ? '準備' : '錄影中'}</button>}
 
