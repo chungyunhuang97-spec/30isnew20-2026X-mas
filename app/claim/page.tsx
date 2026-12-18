@@ -14,7 +14,7 @@ export default async function Claim() {
     bound: !!p.line_user_id,
   }));
   return (
-    <main className="wrap" style={{ minHeight: '100dvh', paddingTop: 40, paddingBottom: 40 }}>
+    <main className="wrap" style={{ minHeight: '100dvh', paddingTop: 'calc(env(safe-area-inset-top,0px) + 40px)', paddingBottom: 40 }}>
       <span className="cap">{pending ? 'Casting · 對號入座' : 'Manual sign in'}</span>
       <h1 className="disp" style={{ fontSize: 40, margin: '14px 0 6px' }}>Who <span className="it brick">are you</span></h1>
       <p className="muted" style={{ fontSize: 13, margin: '0 0 28px' }}>

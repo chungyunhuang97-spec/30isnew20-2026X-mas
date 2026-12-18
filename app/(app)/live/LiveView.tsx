@@ -47,16 +47,16 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
   const [toast, setToast] = useState('');
   const [flash, setFlash] = useState(false);
   const prevPhase = useRef<string | null>(null);
-  // 導覽：先按「我到了」，報到完成後（等大家到齊的空檔）跳完整 4 步；開標後才第一次進來只看「怎麼出價」
+  // 導覽：12/25 中午起第一次點進 LIVE（開場前、報到、抽片酬）就先跳完整 4 步，最後按「我了解了，進入首映會」；
+  // 開標後才第一次進來只看「怎麼出價」
   const [tour, setTour] = useState<number[] | null>(null);
   const tourDone = useRef(false);
   useEffect(() => {
-    if (!s || tourDone.current || s.phase === 'pre') return;
-    if (s.phase === 'checkin' && kind === 'player' && !s.me?.checkedIn) return; // 還沒報到，先報到
+    if (!s || tourDone.current) return;
     tourDone.current = true;
     let seen = false; try { seen = localStorage.getItem(TOUR_KEY) === '1'; } catch { /* ignore */ }
     if (seen) return;
-    if (s.phase === 'checkin' || s.phase === 'draw') setTour([0, 1, 2, 3]);
+    if (s.phase === 'pre' || s.phase === 'checkin' || s.phase === 'draw') setTour([0, 1, 2, 3]);
     else if (s.phase === 'auction') setTour([1]);
     else return;
     try { localStorage.setItem(TOUR_KEY, '1'); } catch { /* ignore */ }
@@ -80,12 +80,12 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
 
   const fix = s.phase === 'auction' && !!s.lot;
   return (
-    <main className={fix ? 'lv-fix' : undefined} style={{ minHeight: '100dvh' }}>
+    <main className={fix ? 'lv-fix' : undefined} style={{ minHeight: '100dvh', paddingTop: fix ? undefined : 'env(safe-area-inset-top,0px)' }}>
       {!fix && <div className="wrap row" style={{ paddingTop: 22 }}>
         <span className="cap">Premiere night · Live</span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span className="cap">{PHASE_EN[s.phase]}</span>
-          {s.phase !== 'pre' && <HelpBtn onClick={() => setTour([0, 1, 2, 3])} />}
+          <HelpBtn onClick={() => setTour([0, 1, 2, 3])} />
         </span>
       </div>}
       {s.phase === 'pre' && <Pre />}
@@ -95,7 +95,7 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
       {s.phase === 'settled' && <Settled s={s} kind={kind} />}
       {s.phase === 'endgame' && <Endgame s={s} kind={kind} act={act} now={now} />}
       {(s.phase === 'unwrap' || s.phase === 'done') && <Unwrap s={s} kind={kind} />}
-      <LiveTour open={!!tour} steps={tour || []} last="開始" onClose={() => setTour(null)} onLast={() => setTour(null)} />
+      <LiveTour open={!!tour} steps={tour || []} last={tour && tour.length > 1 ? '我了解了，進入首映會' : '開始'} onClose={() => setTour(null)} onLast={() => setTour(null)} />
       {toast && <div className="toast" role="status">{toast}</div>}
       {stale && <div className="lv-net" role="status"><i aria-hidden />重新連線中</div>}
       {flash && <div aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 90, background: '#fff', animation: 'flashOut 1.4s ease-out forwards', pointerEvents: 'none' }} />}
@@ -219,7 +219,7 @@ function Draw({ s, kind }: P) {
         <FeeEnvelope3D fee={me.baseFee} name={s.roster.find(r => r.id === me.id)?.name || ''} seen={seenInit} onReveal={reveal}
           prop={me.prop} propSeen={propSeen} onPropSeen={() => { setPropSeen(true); try { localStorage.setItem(pkey, '1'); } catch { /* ignore */ } }} />
       </Safe3D>
-      <p className="faint" style={{ fontSize: 12, marginTop: 22 }}>主辦開出第一件禮物後，畫面會自動切換。</p>
+      <p className="faint" style={{ fontSize: 12, marginTop: 22, textAlign: 'center' }}>主辦開出第一件禮物後，畫面會自動切換。</p>
     </div>
   );
 }
