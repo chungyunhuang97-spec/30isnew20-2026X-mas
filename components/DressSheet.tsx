@@ -109,7 +109,7 @@ export default function DressSheet({ open, onClose, onSaved, initial }: { open: 
     onSaved();
   }
 
-  const opt = (on: boolean): React.CSSProperties => ({ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0, fontSize: 12.5, lineHeight: '24px', letterSpacing: '.04em', padding: '4px 4px', borderRadius: 10, border: `0.625px solid ${on ? 'var(--candle)' : 'rgba(251,239,223,.14)'}`, color: on ? 'var(--candle)' : 'rgba(251,239,223,.62)', background: on ? 'rgba(242,201,138,.08)' : 'transparent', transition: 'all .15s', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' });
+  const opt = (on: boolean): React.CSSProperties => ({ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0, minHeight: 34, textAlign: 'center', fontSize: 12.5, lineHeight: 1.3, letterSpacing: 0, padding: '4px 6px', borderRadius: 10, border: `0.625px solid ${on ? 'var(--candle)' : 'rgba(251,239,223,.14)'}`, color: on ? 'var(--candle)' : 'rgba(251,239,223,.62)', background: on ? 'rgba(242,201,138,.08)' : 'transparent', transition: 'all .15s', wordBreak: 'keep-all', overflowWrap: 'anywhere' });
   const label: React.CSSProperties = { fontSize: 13, lineHeight: '24px', letterSpacing: '.78px', color: 'var(--t1)', margin: 0 };
   const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 };
   const sw = (c: string, on: boolean): React.CSSProperties => ({ all: 'unset', cursor: 'pointer', flex: 'none', boxSizing: 'border-box', width: 30, height: 30, borderRadius: 15, background: c, border: on ? '2px solid #eac286' : 'none', boxShadow: '0 0 0 1px rgba(251,239,223,.25)' });

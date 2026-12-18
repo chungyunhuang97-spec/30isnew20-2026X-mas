@@ -81,5 +81,5 @@ html,body{overflow-x:clip}
 @media (prefers-reduced-motion:reduce){.gc-glow{animation:none!important}}
 
 /* 換頁淡入（app/(app)/template.tsx） */
-.pg-in{animation:pgIn .36s var(--ease-enter) both}@keyframes pgIn{from{opacity:0}}
+.pg-in{animation:pgIn .36s var(--ease-enter) backwards}@keyframes pgIn{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.pg-in{animation:none}}
