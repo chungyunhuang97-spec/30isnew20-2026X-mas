@@ -8,6 +8,7 @@ import { useLive, useCountdown, useWakeLock } from '@/components/useLive';
 import type { LiveState } from '@/lib/live';
 
 import Safe3D from '@/components/Safe3D';
+import LoadNote from '@/components/LoadNote';
 const FeeEnvelope3D = dynamic(() => import('@/components/FeeEnvelope3D'), { ssr: false });
 const kw = (k: string[]) => k.filter(Boolean).map(x => `#${x}`).join(' ') || '（沒填關鍵字）';
 const STEP = 50;
@@ -74,7 +75,7 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
     catch (e) { say((e as Error).message); await load(); return null; }
   };
 
-  if (!s) return <main className="wrap" style={{ paddingTop: 60 }}><div className="skel" style={{ width: 120 }} /><div className="skel" style={{ width: '70%', marginTop: 18, height: 40 }} /></main>;
+  if (!s) return <main className="wrap" style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', paddingBottom: 'var(--nav-clear)' }}><LoadNote zh="連上首映夜現場" /></main>;
 
   const fix = s.phase === 'auction' && !!s.lot;
   return (
@@ -99,7 +100,7 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
       {flash && <div aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 90, background: '#fff', animation: 'flashOut 1.4s ease-out forwards', pointerEvents: 'none' }} />}
       <style>{`@keyframes flashOut{0%{opacity:.95}15%{opacity:.2}30%{opacity:.85}100%{opacity:0}}
       @keyframes rise{from{opacity:0;transform:translateY(14px)}}
-      .rise{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+      .rise{animation:rise .6s var(--ease-enter) both}
       .lv-net{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 10px);transform:translateX(-50%);z-index:80;display:flex;align-items:center;gap:8px;height:30px;padding:0 14px;border-radius:99px;font-size:12px;letter-spacing:.12em;color:var(--t1);background:rgba(20,8,9,.72);border:1px solid rgba(251,239,223,.18);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);animation:rise .4s ease both;pointer-events:none}
       .lv-net i{width:6px;height:6px;border-radius:99px;background:var(--candle);animation:netBlink 1.2s ease-in-out infinite}
       @keyframes netBlink{50%{opacity:.25}}
@@ -109,6 +110,16 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
       .au{flex:1;min-height:0;display:flex;flex-direction:column}
       .au-hd{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
       .au-no{font-size:56px;line-height:1.05}
+      .au-amt{display:inline-block;position:relative;transition:color .4s ease}
+      .au-amt.mine{color:var(--candle)}
+      .au-amt.win{background:linear-gradient(100deg,var(--candle) 36%,#fffdf6 50%,var(--candle) 64%) 100% 0/320% 100% no-repeat;-webkit-background-clip:text;background-clip:text;color:transparent;animation:amtUp var(--dur-enter) var(--ease-pop) both,amtShine 1.1s var(--ease-enter) .1s both}
+      .au-amt.lost{animation:amtShake .42s ease both}
+      .au-amt.tick{animation:amtUp var(--dur-pop) var(--ease-enter) both}
+      .au-who{animation:rise .5s var(--ease-enter) both}
+      @keyframes amtUp{from{opacity:0;transform:translateY(14px)}}
+      @keyframes amtShine{from{background-position:100% 0}to{background-position:0 0}}
+      @keyframes amtShake{0%,100%{transform:none}20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+      @media (prefers-reduced-motion:reduce){.au-amt,.au-who{animation:none!important}}
       .au-ring{position:relative;width:88px;height:88px;flex:0 0 auto}
       @keyframes ringPulse{50%{transform:scale(1.06)}}
       .au-body{flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:10px}
@@ -217,7 +228,7 @@ function FeeFallback({ fee, name, prop, onReveal }: { fee: number; name: string;
   useEffect(() => { onReveal(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={{ marginTop: 18 }}>
-      <div style={{ padding: '28px 22px', borderRadius: 18, textAlign: 'center', border: '1px solid rgba(242,201,138,.4)', background: 'linear-gradient(160deg,rgba(251,239,223,.1),rgba(251,239,223,.02))', animation: 'propFlip .7s cubic-bezier(.2,.8,.2,1) both' }}>
+      <div style={{ padding: '28px 22px', borderRadius: 18, textAlign: 'center', border: '1px solid rgba(242,201,138,.4)', background: 'linear-gradient(160deg,rgba(251,239,223,.1),rgba(251,239,223,.02))', animation: 'propFlip .7s var(--ease-enter) both' }}>
         <span className="cap">For {name}</span>
         <div style={{ fontFamily: 'var(--en)', fontWeight: 200, fontSize: 64, lineHeight: 1.1, color: 'var(--candle)', marginTop: 8 }}>{wan(fee)}<span style={{ fontSize: 18, marginLeft: 6, color: 'var(--t2)' }}>萬</span></div>
       </div>
@@ -232,7 +243,7 @@ function PropCard({ prop, used }: { prop: 'peek' | 'swap' | null; used?: boolean
     ? { en: 'Peek', zh: '偷看卡', d: '競標時按「使用道具卡」，可以看到這份禮物沒公開的第四個關鍵字。整場只能用一次，倒數最後 5 秒不能用，這件結標後就看不到了。' }
     : { en: 'Swap', zh: '換物卡', d: '全部禮物分完後有 60 秒終局，畫面會跳出來問你要不要用。選一個人，你們的禮物立刻交換，對方不能拒絕。不能換到你自己準備的禮物。' };
   return (
-    <div style={{ marginTop: 18, padding: '18px 20px', border: '1px solid rgba(242,201,138,.35)', borderRadius: 16, opacity: used ? .45 : 1, background: 'linear-gradient(135deg,rgba(251,239,223,.08),rgba(251,239,223,.02))', animation: 'propFlip .7s cubic-bezier(.2,.8,.2,1) both', transformOrigin: '50% 50%' }}>
+    <div style={{ marginTop: 18, padding: '18px 20px', border: '1px solid rgba(242,201,138,.35)', borderRadius: 16, opacity: used ? .45 : 1, background: 'linear-gradient(135deg,rgba(251,239,223,.08),rgba(251,239,223,.02))', animation: 'propFlip .7s var(--ease-enter) both', transformOrigin: '50% 50%' }}>
       <style>{`@keyframes propFlip{from{opacity:0;transform:perspective(800px) rotateY(-80deg)}}`}</style>
       <div className="row"><span className="disp" style={{ fontSize: 22 }}>{t.en}<span className="it brick" style={{ marginLeft: 6 }}>card</span></span><span className="cap">{used ? 'Used' : t.zh}</span></div>
       <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0', lineHeight: 1.8 }}>{t.d}</p>
@@ -241,8 +252,11 @@ function PropCard({ prop, used }: { prop: 'peek' | 'swap' | null; used?: boolean
 }
 
 function HelpBtn({ onClick }: { onClick: () => void }) {
+  // 看起來是 22px 的小圓，但可以按的範圍是 44px（外圈透明），手指比較好按
   return <button onClick={onClick} aria-label="今晚怎麼玩"
-    style={{ all: 'unset', cursor: 'pointer', width: 22, height: 22, borderRadius: 99, border: '1px solid var(--hair)', display: 'grid', placeItems: 'center', fontFamily: 'var(--en)', fontSize: 11, color: 'var(--t2)' }}>?</button>;
+    style={{ all: 'unset', cursor: 'pointer', width: 44, height: 44, margin: -11, display: 'grid', placeItems: 'center', WebkitTapHighlightColor: 'transparent' }}>
+    <span style={{ width: 22, height: 22, borderRadius: 99, border: '1px solid var(--hair)', display: 'grid', placeItems: 'center', fontFamily: 'var(--en)', fontSize: 11, color: 'var(--t2)' }}>?</span>
+  </button>;
 }
 
 function Auction({ s, kind, act, now, load, onHelp }: P & { act: Act; now: () => number; load: () => void; onHelp: () => void }) {
@@ -254,6 +268,19 @@ function Auction({ s, kind, act, now, load, onHelp }: P & { act: Act; now: () =>
   const [sending, setSending] = useState(false);
   const [peekOpen, setPeekOpen] = useState(false);
   const me = s.me;
+
+  // 出價回饋：自己成為最高價時數字帶一道金光往上跳；原本是我、被別人超過時輕抖一下；其他人出價只輕輕浮起
+  const [fx, setFx] = useState<'' | 'win' | 'lost' | 'tick'>(''); const [fxN, setFxN] = useState(0);
+  const prevTop = useRef<{ lot: number | undefined; amount: number; mine: boolean } | null>(null);
+  useEffect(() => {
+    const cur = top ? { lot: lot?.no, amount: top.amount, mine: !!top.mine } : null;
+    const prev = prevTop.current; prevTop.current = cur;
+    if (!cur || !prev || prev.lot !== cur.lot || prev.amount === cur.amount) return;
+    setFxN(n => n + 1);
+    if (cur.mine) setFx('win');
+    else if (prev.mine) { setFx('lost'); try { navigator.vibrate?.([40, 40, 40]); } catch { /* ignore */ } }
+    else setFx('tick');
+  }, [top?.amount, top?.mine, lot?.no]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 別人出價後，把我的金額推到最低可出價
   useEffect(() => { setAmt(a => Math.max(a, minBid)); }, [minBid]);
@@ -337,8 +364,8 @@ function Auction({ s, kind, act, now, load, onHelp }: P & { act: Act; now: () =>
           </>) : (<>
             <div className="row"><span className="cap">Current bid</span><span className="cap">{lot.bids.length} bids</span></div>
             <div className="row" style={{ alignItems: 'baseline' }}>
-              <span className="thin" style={{ fontSize: 44 }}>{top ? wan(top.amount) : '—'}<span style={{ fontSize: 14, marginLeft: 6, fontWeight: 300 }}>{top ? '萬' : ''}</span></span>
-              <span style={{ fontSize: 14, color: top?.mine ? 'var(--candle)' : 'var(--t2)' }}>{top ? (top.mine ? '你' : top.name) : '還沒有人出價'}</span>
+              <span key={fxN} className={`thin au-amt ${fx}${top?.mine ? ' mine' : ''}`} style={{ fontSize: 44 }}>{top ? wan(top.amount) : '—'}<span style={{ fontSize: 14, marginLeft: 6, fontWeight: 300 }}>{top ? '萬' : ''}</span></span>
+              <span key={`n${fxN}`} className={top ? 'au-who' : undefined} style={{ fontSize: 14, color: top?.mine ? 'var(--candle)' : 'var(--t2)' }}>{top ? (top.mine ? '你' : top.name) : '還沒有人出價'}</span>
             </div>
             <div className="au-hist">
               {lot.bids.slice(1, 4).map((b, i) => (

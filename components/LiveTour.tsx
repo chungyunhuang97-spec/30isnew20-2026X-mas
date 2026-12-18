@@ -65,12 +65,12 @@ export default function LiveTour({ open, steps, last, onClose, onLast }: { open:
     <div role="dialog" aria-modal="true" aria-label="今晚怎麼玩"
       style={{ position: 'fixed', inset: 0, zIndex: 75, background: 'rgba(5,3,4,.66)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, animation: 'tourFade .2s ease-out' }}>
       <div onPointerDown={e => setX0(e.clientX)} onPointerUp={e => { if (x0 === null) return; const dx = e.clientX - x0; setX0(null); if (dx < -50) next(); else if (dx > 50) back(); }}
-        style={{ position: 'relative', width: '100%', maxWidth: 400, maxHeight: 'calc(100dvh - 32px)', overflowY: 'auto', background: 'linear-gradient(180deg,#1c0b0f,#2a0b13)', border: '1px solid var(--hair)', borderRadius: 24, padding: '20px 22px 20px', boxShadow: '0 30px 80px rgba(0,0,0,.55)', animation: 'tourPop .3s cubic-bezier(.2,.8,.2,1)', touchAction: 'pan-y' }}>
+        style={{ position: 'relative', width: '100%', maxWidth: 400, maxHeight: 'calc(100dvh - 32px)', overflowY: 'auto', background: 'linear-gradient(180deg,#1c0b0f,#2a0b13)', border: '1px solid var(--hair)', borderRadius: 24, padding: '20px 22px 20px', boxShadow: '0 30px 80px rgba(0,0,0,.55)', animation: 'tourPop .3s var(--ease-enter)', touchAction: 'pan-y' }}>
         <div className="row" style={{ alignItems: 'center' }}>
           <span className="cap">{steps.length > 1 ? `How tonight works · ${String(k + 1).padStart(2, '0')} / ${String(steps.length).padStart(2, '0')}` : 'How to bid'}</span>
           <button onClick={onClose} style={{ all: 'unset', cursor: 'pointer', fontSize: 12, color: 'var(--t3)', letterSpacing: '.12em', padding: '4px 0 4px 12px' }}>略過</button>
         </div>
-        <div key={i} style={{ animation: 'tourIn .35s cubic-bezier(.2,.8,.2,1)' }}>
+        <div key={i} style={{ animation: 'tourIn .35s var(--ease-enter)' }}>
           <div style={{ padding: '26px 0 22px', height: 196, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Visual i={i} /></div>
           <h2 className="disp" style={{ fontSize: 34, margin: 0 }}>{s.en[0]} <span className="it" style={{ fontWeight: 400 }}>{s.en[1]}</span></h2>
           <p style={{ fontSize: 16, margin: '12px 0 2px' }}>{s.zh}</p>

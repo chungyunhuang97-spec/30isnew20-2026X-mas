@@ -351,7 +351,7 @@ const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 const CSS = `
 /* 只有出價列有內容時才佔頂端：iOS 26 Safari 看到頂端的固定元素會在狀態列下面加一條模糊玻璃帶 */
-.bidstrip{position:relative;display:flex;align-items:center;gap:12px;padding:10px 16px 12px;background:rgba(28,11,15,.94);border-bottom:1px solid var(--hair);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:var(--t1);font-size:13px;overflow:hidden;animation:bsIn .3s cubic-bezier(.2,.8,.2,1)}
+.bidstrip{position:relative;display:flex;align-items:center;gap:12px;padding:10px 16px 12px;background:rgba(28,11,15,.94);border-bottom:1px solid var(--hair);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:var(--t1);font-size:13px;overflow:hidden;animation:bsIn .3s var(--ease-enter)}
 .bidstrip.urgent{border-bottom-color:rgba(242,201,138,.5)}
 .bs-kw{font-size:12px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.04em}
 .bs-bid{all:unset;flex:none;height:40px;padding:0 14px;border-radius:99px;background:var(--cream);color:var(--black);font-size:12px;letter-spacing:.12em;cursor:pointer;white-space:nowrap}
@@ -383,7 +383,7 @@ html:has(main.cam),body:has(main.cam){overflow:hidden;overscroll-behavior:none;h
 .cam-selfie:active{background:rgba(251,239,223,.08)}
 .cam-selfie[disabled]{opacity:.35;cursor:default}
 .shutter{all:unset;width:72px;height:72px;border-radius:99px;border:1px solid rgba(251,239,223,.55);display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.shutter span{width:56px;height:56px;border-radius:99px;background:var(--cream);transition:transform .12s,background .2s}
+.shutter span{width:56px;height:56px;border-radius:99px;background:var(--cream);transition:transform var(--dur-press) var(--ease-press),background .2s}
 .shutter:active span{transform:scale(.9)}
 .shutter[disabled]{opacity:.35;cursor:default}
 .cam-foot{flex:none;display:flex;align-items:center;gap:10px;margin-top:12px;min-height:44px}

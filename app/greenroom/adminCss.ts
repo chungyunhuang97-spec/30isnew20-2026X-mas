@@ -44,7 +44,7 @@ export const ADMIN_CSS = `
 
 /* 按鈕 */
 .bs .btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;padding:9px 14px;font-size:13px;color:var(--t1);
-  border:1px solid rgba(255,244,230,.16);background:rgba(255,244,230,.03);transition:background .15s,transform .12s;white-space:nowrap}
+  border:1px solid rgba(255,244,230,.16);background:rgba(255,244,230,.03);transition:background .15s,transform var(--dur-press) var(--ease-press);white-space:nowrap}
 .bs .btn:hover{background:rgba(255,244,230,.08)}.bs .btn:active{transform:scale(.97)}
 .bs .btn:disabled{opacity:.4;cursor:default}
 .bs .btn.s{background:var(--cream);color:#141414;border-color:var(--cream)}
