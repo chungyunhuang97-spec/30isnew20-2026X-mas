@@ -194,7 +194,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       const j2 = await r2.json(); if (!r2.ok) throw new Error(j2.error);
       stopCamera(); setSubmittedBefore(true); setPhase('done');
       // 交出去就直接回樹，看自己那顆燈亮起來（淡出後用前端導頁，樹不用重新下載）
-      if (!practice) { setLeaving(true); setTimeout(() => router.push(j2.replaced ? '/home?redo=1' : '/home?lit=1'), 650); }
+      if (!practice) { setLeaving(true); setTimeout(() => { router.refresh(); router.push(j2.replaced ? '/home?redo=1' : '/home?lit=1'); }, 650); }
     } catch (e) {
       setErr(e instanceof Error && e.message ? e.message : '上傳失敗'); setPhase('review');
     }
@@ -209,7 +209,11 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   });
 
   return (
-    <main className="wrap" style={{ paddingTop: 16, paddingBottom: 'calc(32px + var(--safe-b))' }}>
+    <main className="wrap rec-fix">
+      {/* 12/18：整頁固定一頁、不捲動，頂端留安全區，主畫面模式下上面不會被狀態列蓋住或模糊 */}
+      <style>{`.rec-fix{position:fixed;inset:0;height:100dvh;overflow:hidden;overscroll-behavior:none;padding-top:calc(env(safe-area-inset-top,0px) + 16px);padding-bottom:calc(24px + var(--safe-b))}
+html:has(main.rec-fix),body:has(main.rec-fix){overflow:hidden;overscroll-behavior:none;height:100%}
+@media (max-height:700px){.rec-fix h1{font-size:28px!important}}`}</style>
       <div className="row">
         <Link href="/chorus" className="cap" style={{ color: 'var(--t2)', padding: '6px 0' }}>Back</Link>
         <span className="cap">Line {String(lineNo).padStart(2, '0')} · {practice ? 'Practice' : dateLabel}</span>

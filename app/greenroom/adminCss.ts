@@ -158,7 +158,7 @@ export const ADMIN_CSS = `
 .bs .tn .ph-zh{font-size:28px;font-weight:300;letter-spacing:.04em;margin:0 0 4px}
 .bs .tn .col>.t:first-child{flex:none}
 .bs .tn .ph-zh+p{margin:0}
-.bs .tn .glist{display:flex;flex-direction:column;overflow:auto;min-height:0}
+.bs .tn .glist{display:flex;flex-direction:column;overflow:auto;min-height:0;padding:0 5px;margin:0 -5px}
 .bs .tn .glist>div{display:flex;align-items:center;gap:11px;padding:7px 0}
 .bs .tn .glist i{flex:none;width:16px;height:16px;border-radius:4px;box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
 .bs .tn .glist b{flex:1;font-weight:400;font-size:13px;color:var(--t1)}

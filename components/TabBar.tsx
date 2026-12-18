@@ -50,7 +50,7 @@ export default function TabBar({ eventDay = false, liveOpen = false, guest = fal
     ...(guest ? [] : [{ href: '/card', label: '小卡', icon: <IcGift /> }]),
   ];
   const right: Item[] = [
-    { href: '/live', label: '首映夜現場', icon: <IcLive />, locked: !liveOpen, lockMsg: '12/25 首映夜開場後解鎖' },
+    { href: '/live', label: '首映夜現場', icon: <IcLive />, locked: !liveOpen, lockMsg: '12/25 中午 12:00 解鎖' },
     ...(guest ? [] : [{ href: '/camera', label: '底片相機', icon: <IcCamera />, locked: !(cam || path === '/camera'), lockMsg: '12/25 解鎖' }]),
   ];
 
@@ -63,7 +63,7 @@ export default function TabBar({ eventDay = false, liveOpen = false, guest = fal
     </>);
     return i.locked
       ? <button key={i.href} type="button" className="tab" aria-label={`${i.label}（未解鎖）`} aria-disabled onClick={() => { say(i.lockMsg || '還沒解鎖'); try { navigator.vibrate?.(12); } catch { /* ignore */ } }}>{inner}</button>
-      : <Link key={i.href} href={i.href} onClick={() => setTap(i.href)} className={`tab${on ? ' on' : ''}`} aria-label={i.label} aria-current={on ? 'page' : undefined}>{inner}</Link>;
+      : <Link key={i.href} href={i.href} prefetch onPointerDown={() => setTap(i.href)} onClick={() => setTap(i.href)} className={`tab${on ? ' on' : ''}`} aria-label={i.label} aria-current={on ? 'page' : undefined}>{inner}</Link>;
   };
   const homeOn = activeHref === '/home';
 
@@ -72,7 +72,7 @@ export default function TabBar({ eventDay = false, liveOpen = false, guest = fal
       <nav aria-label="主選單">
         <span className="glass" aria-hidden />
         <div className="side">{left.map(tab)}</div>
-        <Link href="/home" onClick={() => setTap('/home')} className={`ctr${homeOn ? ' on' : ''}`} aria-label="聖誕樹" aria-current={homeOn ? 'page' : undefined}>
+        <Link href="/home" prefetch onPointerDown={() => setTap('/home')} onClick={() => setTap('/home')} className={`ctr${homeOn ? ' on' : ''}`} aria-label="聖誕樹" aria-current={homeOn ? 'page' : undefined}>
           <span className="press"><span className="lift">
             <i className="halo" aria-hidden />
             {/* eslint-disable-next-line @next/next/no-img-element */}

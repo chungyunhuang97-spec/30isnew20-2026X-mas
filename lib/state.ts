@@ -2,7 +2,9 @@ import 'server-only';
 import { cache } from 'react';
 import { rest, enc } from './db';
 import { DAILY_LINES, FINAL_LINE, SCHEDULE, EVENT_DATE } from './config';
-import { taipeiDate, lineForDate, daysBetween } from './time';
+import { taipeiDate, lineForDate, daysBetween, taipeiHour } from './time';
+/** 當天幾點起 LIVE 分頁可以先進去看說明 */
+const LIVE_OPEN_HOUR = 12;
 import { getSession } from './session';
 
 export type Participant = {
@@ -77,7 +79,8 @@ export function today(s: Settings, p?: { kind: string; name: string } | null) {
 /** 當晚功能（LIVE 分頁、首頁 Live now）要「日期到 12/25（含模擬日期）」而且主辦已開放報到才出現。
  *  只看 phase 的話，之前測試跑完的流程會讓模擬錄影期間時前台也顯示交換完禮物。 */
 export function liveOpenFor(phase: string, s: Settings, p?: { kind: string; name: string } | null) {
-  return phase !== 'pre' && today(s, p).date >= EVENT_DATE;
+  // 12/25 中午 12 點起就能進 LIVE 先看玩法說明；主辦開場（報到）前停在開場前頁
+  return today(s, p).date >= EVENT_DATE && (phase !== 'pre' || taipeiHour() >= LIVE_OPEN_HOUR);
 }
 
 export async function getParticipant(id: string): Promise<Participant | null> {

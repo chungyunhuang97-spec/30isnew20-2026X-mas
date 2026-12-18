@@ -217,12 +217,13 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal, prop = null, 
     const envG = new THREE.Group(); root.add(envG);
 
     // 材質：煙燻酒紅玻璃（同聖誕樹的透射玻璃）、燙金、香檳金屬
+    // 12/18 Joe：不要正紅，改成跟卡面一樣的透明毛玻璃感，帶一點酒紅；內袋也不要黑
     const glass = new THREE.MeshPhysicalMaterial({
-      color: '#ffffff', metalness: 0, roughness: .22, transmission: 1, thickness: .5, ior: 1.45,
-      attenuationColor: new THREE.Color('#a32c42'), attenuationDistance: .75, specularIntensity: .6,
-      envMapIntensity: .9, clearcoat: .6, clearcoatRoughness: .25, side: THREE.DoubleSide,
+      color: '#d6b0b4', metalness: 0, roughness: .3, transmission: 1, thickness: .35, ior: 1.4,
+      attenuationColor: new THREE.Color('#7a2836'), attenuationDistance: 1.05, specularIntensity: .8,
+      envMapIntensity: .95, clearcoat: .8, clearcoatRoughness: .2, side: THREE.DoubleSide,
     });
-    const glassBack = glass.clone(); glassBack.attenuationColor = new THREE.Color('#4a0f1c'); glassBack.attenuationDistance = .3; glassBack.roughness = .5;
+    const glassBack = glass.clone(); glassBack.attenuationColor = new THREE.Color('#5a1e2a'); glassBack.attenuationDistance = .6; glassBack.roughness = .5; glassBack.color = new THREE.Color('#c49aa0');
     const gold = new THREE.MeshPhysicalMaterial({ color: '#d9b06e', metalness: 1, roughness: .24, clearcoat: .5, clearcoatRoughness: .2 });
 
     // 背板
@@ -423,7 +424,7 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal, prop = null, 
         propG.visible = true;
         const k = instant && ps === 'stack' && plt < .1 ? 1 : .085;
         let tgt = { x: 0, y: -.75, z: .95, s: .9, ry: 0, rz: -.035 };
-        if (ps === 'open') tgt = { x: 0, y: .12, z: 1.3, s: 1.14, ry: Math.PI, rz: 0 };
+        if (ps === 'open') tgt = { x: 0, y: .12, z: .95, s: 1, ry: Math.PI, rz: 0 }; // 12/18：原本 z 1.3、1.14 倍在手機上左右被切掉
         if (ps === 'stack') tgt = { x: .16, y: .02 + .34, z: .3, s: .94, ry: Math.PI, rz: .045 };
         P.x += (tgt.x - P.x) * k; P.y += (tgt.y - P.y) * k; P.z += (tgt.z - P.z) * k; P.s += (tgt.s - P.s) * k; P.ry += (tgt.ry - P.ry) * k * 1.1; P.rz += (tgt.rz - P.rz) * k;
         // 收到片酬卡後面時往右繞一圈，不要穿過去
