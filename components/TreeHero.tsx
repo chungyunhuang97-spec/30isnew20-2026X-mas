@@ -21,6 +21,8 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
   const [drop, setDrop] = useState<string | null>(null);
   const [face, setFace] = useState(false);
   const [done, setDone] = useState(false);
+  const [treeReady, setTreeReady] = useState(false);
+  const onTreeReady = useCallback(() => setTreeReady(true), []);
   const pendingFace = useRef(false);
   const [giftNote, setGiftNote] = useState(!!giftFor);
   useEffect(() => {
@@ -93,7 +95,9 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
   return (<>
     <div style={{ position: full ? 'sticky' : 'relative', top: 0, zIndex: 0, ...style, ...(celebrate ? { animation: 'heroIn .9s ease both' } : null) }}>
       <div ref={inner} style={{ position: 'absolute', inset: 0, }}>
-        <Safe3D fallback={<TreeFallback />}><Tree3D total={mask.length} mask={mask} star={t.star} avatars={av} gifts={gifts} giftColors={giftColors} dropId={drop} giftDrop={giftFor} zoomRef={zoom} className="tree-canvas" /></Safe3D>
+        {/* 3D 還沒畫好前先放一張模糊的樹，不會整片黑；樹淡入後再淡出 */}
+        <div aria-hidden style={{ position: 'absolute', inset: 0, pointerEvents: 'none', background: 'url(/tree-poster.jpg) center 42% / 100% auto no-repeat', filter: 'blur(6px)', opacity: treeReady ? 0 : .9, transition: 'opacity .9s ease', WebkitMaskImage: 'linear-gradient(180deg,transparent 0,#000 12%,#000 80%,transparent 100%)', maskImage: 'linear-gradient(180deg,transparent 0,#000 12%,#000 80%,transparent 100%)' }} />
+        <Safe3D fallback={<TreeFallback />}><Tree3D onReady={onTreeReady} total={mask.length} mask={mask} star={t.star} avatars={av} gifts={gifts} giftColors={giftColors} dropId={drop} giftDrop={giftFor} zoomRef={zoom} className="tree-canvas" /></Safe3D>
         {note && <div className="cap" style={{ position: 'absolute', left: 0, right: 0, top: '8%', textAlign: 'center', color: 'var(--candle)', animation: 'noteIn 3.1s ease both', pointerEvents: 'none' }}>Day {String(celebrate).padStart(2, '0')} · lit</div>}
         {redoNote && <div className="cap" style={{ position: 'absolute', left: 0, right: 0, top: '8%', textAlign: 'center', color: 'var(--candle)', animation: 'noteIn 3.1s ease both', pointerEvents: 'none' }}>New take saved</div>}
         {giftNote && <div className="cap" style={{ position: 'absolute', left: 0, right: 0, top: '8%', textAlign: 'center', color: 'var(--candle)', animation: 'noteIn 4.1s ease both', pointerEvents: 'none' }}>Your gift is under the tree</div>}

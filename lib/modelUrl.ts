@@ -1,6 +1,10 @@
-/** 模型網址加上部署版本號：內容不會變，手機可以放心長期快取（伺服器、瀏覽器共用） */
+/**
+ * 模型網址加上模型版本號，手機可以放心長期快取。
+ * 版本號只在 public/models 裡的檔案真的換過時才改（不要用部署版本：每次上線都會讓所有人重新下載十幾 MB）。
+ */
 export const MODEL_ROOT = '/models';
-const MV = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ? `?v=${process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA.slice(0, 8)}` : '';
+export const MODEL_VERSION = '20261217';
+const MV = `?v=${MODEL_VERSION}`;
 export const versioned = (u: string) => u.startsWith(MODEL_ROOT) ? u + MV : u;
 /** 這套造型要下載的檔案 */
 export function lookFiles(l: { hair?: string | null; outfit?: string | null }) {

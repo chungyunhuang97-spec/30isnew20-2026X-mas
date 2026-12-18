@@ -16,10 +16,11 @@ const GLASS_O = 1;
 export type Avatar = { id: string; name: string; hair?: string | null; hairColor?: string | null; outfit?: string | null; outfitColor?: string | null; face?: string | null };
 const lookOf = (a: Avatar): Look => ({ hair: a.hair || null, hairColor: a.hairColor || null, outfit: a.outfit || null, outfitColor: a.outfitColor || null, face: 'berry' }); // 五官固定莓果鼻
 const lookKey = (a: Avatar) => [a.hair, a.hairColor, a.outfit, a.outfitColor, a.face].join(',');
-type Props = { total: number; mask: boolean[]; star: boolean; avatars?: Avatar[]; gifts?: string[]; giftColors?: Record<string, string>; dropId?: string | null; giftDrop?: string | null; className?: string; finaleKey?: string; zoomRef?: { current: number } };
+type Props = { total: number; mask: boolean[]; star: boolean; avatars?: Avatar[]; gifts?: string[]; giftColors?: Record<string, string>; dropId?: string | null; giftDrop?: string | null; className?: string; finaleKey?: string; zoomRef?: { current: number }; onReady?: () => void };
 
 /** 玻璃聖誕樹：可 360 度拖曳旋轉；每段影片點亮一顆燈；全亮時播一次全亮動畫；星星只有 star=true 才亮 */
-export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, dropId = null, giftDrop = null, className, finaleKey = 'xmas-finale-v3', zoomRef }: Props) {
+export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, dropId = null, giftDrop = null, className, finaleKey = 'xmas-finale-v3', zoomRef, onReady }: Props) {
+  const readyRef = useRef(onReady); readyRef.current = onReady;
   const box = useRef<HTMLDivElement>(null);
   const giftDropRef = useRef<string | null>(giftDrop);
   giftDropRef.current = giftDrop;
@@ -332,7 +333,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
       return p;
     }
     // 穿好衣服、頭髮才現身，不會先看到裸體再換上衣服。
-    // 第一次進頁面：全部人到齊一起現身（最多等 5 秒，還沒好的之後各自現身）；之後新來的穿好再從天上掉下來
+    // 第一次進頁面：全部人到齊一起現身（最多等 3 秒，還沒好的之後各自現身）；之後新來的穿好再從天上掉下來
     function reveal(f: Fig, delay = 0, high = true) {
       if (f.shown) return; f.shown = true;
       setTimeout(() => {
@@ -365,14 +366,15 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
           f.g.visible = false;
           if (!avInit) { (batch ||= []).push(ff); ff.mode = 'idle'; ff.y = 0; }
           // 下載失敗時 applyLook 也會結束（衣服就不穿），所以一定會現身；不設逾時，免得網路慢時先露出裸體
-          dress(f, lookOf(a), a.id === drop).then(() => {
+          // 第一次進頁面的一批一起平行換裝（還沒現身，不怕頓），不用排隊一個一個等
+          dress(f, lookOf(a), !avInit || a.id === drop).then(() => {
             if (batch?.includes(ff)) { ready.add(ff); if (batch.every(x => ready.has(x))) flushBatch(); }
             else reveal(ff);
           });
         } else f.shown = true;
         AV.add(f.g); figs.set(a.id, f);
       });
-      if (!avInit && batch) batchTimer = window.setTimeout(flushBatch, 5000);
+      if (!avInit && batch) batchTimer = window.setTimeout(flushBatch, 3000);
       avInit = true;
     }
     // 抓小人；抓起來時頭上顯示名字
@@ -725,7 +727,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
       for (let i = 0; i < active; i++) { let y = p.getY(i) - dt * spd[i] * fall; if (y < -.5) { y = 5.5; p.setX(i, (Math.random() - .5) * 9); } p.setY(i, y); p.setX(i, p.getX(i) + Math.sin(t * .6 + i) * dt * .05); } p.needsUpdate = true;
       stepAvatars(dt, t);
       composer.render();
-      if (warm && ++frames === 2) { scene.remove(warm); warm = null; dom.style.opacity = '1'; }
+      if (warm && ++frames === 2) { scene.remove(warm); warm = null; dom.style.opacity = '1'; readyRef.current?.(); }
     }
     // 先把之後才會出現的小人、配件、禮物的材質一起編譯好，第一次出現時才不會卡；編譯完再淡入
     let warm: THREE.Group | null = new THREE.Group(), frames = 0, alive = true;
