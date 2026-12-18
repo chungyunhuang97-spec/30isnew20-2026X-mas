@@ -8,7 +8,7 @@ import { timeline, type Line } from '@/lib/lyrics';
 import SongSheet from './SongSheet';
 import { FilmGL } from '@/lib/filmgl';
 import { partyLut } from '@/lib/partyLut';
-import { playThroughSilentSwitch } from '@/lib/audioSession';
+import { allowMicrophone, resetAudioSession } from '@/lib/audioSession';
 
 type Phase = 'off' | 'starting' | 'ready' | 'count' | 'rec' | 'review' | 'uploading' | 'done' | 'fallback';
 type Props = { lineNo: number; line: Line; practice: boolean; note: string | null; hasExisting: boolean; dateLabel: string };
@@ -57,7 +57,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   }
 
   function ensureAudio() {
-    playThroughSilentSwitch();
+    allowMicrophone();
     if (!audioRef.current) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AC) audioRef.current = new AC();
@@ -75,7 +75,9 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       const audio = { echoCancellation: true, noiseSuppression: false, autoGainControl: true };
       // 先要高畫質，手機不給就退回原本的 1280x960，不要直接跳去系統相機
       const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio })
-        .catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio }));
+        .catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio }))
+        // 音訊類型若被設成只能播放，iPhone 會拒絕麥克風：交回自動再試一次
+        .catch(() => { resetAudioSession(); return navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio }); });
       streamRef.current = s;
       const v = videoRef.current!;
       v.srcObject = s; v.muted = true;
