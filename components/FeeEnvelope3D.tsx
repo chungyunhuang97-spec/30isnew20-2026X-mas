@@ -31,110 +31,120 @@ const ease = (x: number) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - 
 const out = (x: number) => 1 - Math.pow(1 - clamp(x), 3);
 const span = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
 
-/** 卡片正反面：顏色、金屬度（燙金的地方是金屬）、粗糙度 */
-function cardFaces(name: string, fee: number) {
-  const S = 1024, Hh = Math.round(S * CH / CW);
-  const mk = () => { const c = document.createElement('canvas'); c.width = S; c.height = Hh; return [c, c.getContext('2d')!] as const; };
-  const goldGrad = (x: CanvasRenderingContext2D) => { const g = x.createLinearGradient(0, 0, S, Hh); g.addColorStop(0, '#a5793c'); g.addColorStop(.25, '#f6dca6'); g.addColorStop(.5, '#c79a55'); g.addColorStop(.75, '#f3d396'); g.addColorStop(1, '#9c7035'); return g; };
-  const paper = (x: CanvasRenderingContext2D) => {
-    const g = x.createLinearGradient(0, 0, S * .4, Hh); g.addColorStop(0, '#fff8ec'); g.addColorStop(.6, '#f5e7d0'); g.addColorStop(1, '#eedcbf');
-    x.fillStyle = g; x.fillRect(0, 0, S, Hh);
-    const d = x.getImageData(0, 0, S, Hh); for (let i = 0; i < d.data.length; i += 4) { const n = (Math.random() - .5) * 10; d.data[i] += n; d.data[i + 1] += n; d.data[i + 2] += n; } x.putImageData(d, 0, 0);
-  };
-  const frame = (x: CanvasRenderingContext2D, style: string | CanvasGradient) => {
-    x.strokeStyle = style; x.lineWidth = 3; x.strokeRect(34, 34, S - 68, Hh - 68);
-    x.lineWidth = 1.2; x.strokeRect(46, 46, S - 92, Hh - 92);
-  };
-  const cap = (x: CanvasRenderingContext2D, t: string, y: number, style: string | CanvasGradient, size = 24) => {
-    x.fillStyle = style; x.font = `600 ${size}px "Raleway", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-    (x as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${size * .34}px`; x.fillText(t.toUpperCase(), S / 2 + size * .17, y);
-    (x as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px';
-  };
-  const mark = (x: CanvasRenderingContext2D, y: number, ink: string, accent: string | CanvasGradient) => {
-    x.textBaseline = 'alphabetic'; x.textAlign = 'left';
-    const a = '30 ', b = 'is the', c = ' NEW 20';
-    x.font = '700 92px "Syne", sans-serif'; const wa = x.measureText(a).width, wc = x.measureText(c).width;
-    x.font = '400 96px "Raleway", sans-serif'; const wb = x.measureText(b).width;
-    let px = S / 2 - (wa + wb + wc) / 2;
-    x.font = '700 92px "Syne", sans-serif'; x.fillStyle = ink; x.fillText(a, px, y); px += wa;
-    x.font = '400 96px "Raleway", sans-serif'; x.fillStyle = accent; x.fillText(b, px, y); px += wb;
-    x.font = '700 92px "Syne", sans-serif'; x.fillStyle = ink; x.fillText(c, px, y);
-  };
-  const amount = (x: CanvasRenderingContext2D, ink: string | CanvasGradient, unit: string) => {
-    const t = fee.toLocaleString('en-US');
-    x.textBaseline = 'alphabetic'; x.textAlign = 'left';
-    x.font = '400 300px "Raleway", sans-serif'; const wn = x.measureText(t).width;
-    x.font = '300 46px "Noto Sans TC", sans-serif'; const wu = x.measureText('萬').width;
-    const px = S / 2 - (wn + 18 + wu) / 2, y = Hh * .76;
-    x.font = '400 300px "Raleway", sans-serif'; x.fillStyle = ink; x.fillText(t, px, y);
-    x.font = '300 46px "Noto Sans TC", sans-serif'; x.fillStyle = unit; x.fillText('萬', px + wn + 18, y);
-  };
-  const nameLine = (x: CanvasRenderingContext2D, style: string) => {
-    x.font = '400 40px "Noto Sans TC", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = style;
-    (x as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '10px'; x.fillText(name, S / 2 + 5, Hh * .3);
-    (x as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px';
-  };
-
-  // 正面（封面）
-  const [fc, fx] = mk(); paper(fx); frame(fx, goldGrad(fx)); cap(fx, 'Premiere night · 2026', Hh * .17, goldGrad(fx)); mark(fx, Hh * .58, '#3b0e1b', goldGrad(fx)); cap(fx, 'The casting fee', Hh * .83, goldGrad(fx));
-  const [fm, fmx] = mk(); fmx.fillStyle = '#000'; fmx.fillRect(0, 0, S, Hh); frame(fmx, '#fff'); cap(fmx, 'Premiere night · 2026', Hh * .17, '#fff'); mark(fmx, Hh * .58, '#000', '#fff'); cap(fmx, 'The casting fee', Hh * .83, '#fff');
-  // 背面（金額）
-  const [bc, bx] = mk(); paper(bx); frame(bx, goldGrad(bx)); cap(bx, 'The casting fee goes to', Hh * .15, goldGrad(bx)); nameLine(bx, '#3b0e1b'); amount(bx, '#4a1220', '#6f322e'); cap(bx, 'Only you can see this', Hh * .88, goldGrad(bx), 20);
-  const [bm, bmx] = mk(); bmx.fillStyle = '#000'; bmx.fillRect(0, 0, S, Hh); frame(bmx, '#fff'); cap(bmx, 'The casting fee goes to', Hh * .15, '#fff'); cap(bmx, 'Only you can see this', Hh * .88, '#fff', 20);
-  const tex = (c: HTMLCanvasElement, srgb = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
-  return { front: tex(fc), frontM: tex(fm, false), back: tex(bc), backM: tex(bm, false) };
-}
-
 type Prop = 'peek' | 'swap';
 const PROP_TXT: Record<Prop, { en: string; zh: string; lines: string[] }> = {
   peek: { en: 'Peek', zh: '偷看卡', lines: ['競標時按「使用道具卡」，可以看到這份禮物沒公開的第四個關鍵字。', '整場只能用一次，倒數最後 5 秒不能用。', '這件結標後就看不到了。'] },
   swap: { en: 'Swap', zh: '換物卡', lines: ['禮物全部分完後有 60 秒終局，畫面會跳出來問你要不要用。', '選一個人，你們的禮物立刻交換，對方不能拒絕。', '不能換到你自己準備的禮物。'] },
 };
 type Ctx2 = CanvasRenderingContext2D & { letterSpacing: string };
-function propFaces(prop: Prop) {
-  const S = 1024, Hh = Math.round(S * CH / CW);
-  const mk = () => { const c = document.createElement('canvas'); c.width = S; c.height = Hh; return [c, c.getContext('2d')! as Ctx2] as const; };
-  const goldG = (x: CanvasRenderingContext2D) => { const g = x.createLinearGradient(0, 0, S, Hh); g.addColorStop(0, '#a5793c'); g.addColorStop(.3, '#f6dca6'); g.addColorStop(.55, '#c79a55'); g.addColorStop(.8, '#f3d396'); g.addColorStop(1, '#9c7035'); return g; };
-  const lacquer = (x: CanvasRenderingContext2D) => {
-    const g = x.createLinearGradient(0, 0, S * .5, Hh); g.addColorStop(0, '#4a1222'); g.addColorStop(.55, '#2c0a14'); g.addColorStop(1, '#1c060c');
+/** 三團光：左上主色、右下副色、上方亮點（跟禮物小卡 GiftCard 同一套毛玻璃） */
+type Glow = [string, string, string];
+const PAL: Record<'fee' | 'back' | Prop, Glow> = {
+  fee: ['150,104,40,.9', '242,201,138,.55', '255,246,230,.26'],
+  back: ['70,40,46,.9', '160,120,110,.4', '255,240,230,.18'],
+  peek: ['120,40,64,.9', '214,128,150,.5', '255,240,244,.22'],
+  swap: ['18,70,52,.95', '90,160,120,.45', '236,255,244,.18'],
+};
+const CREAM = (a: number) => `rgba(251,239,223,${a})`;
+const CHAMP = '#F2C98A';
+const icons: Partial<Record<Prop, HTMLImageElement>> = {};
+function loadIcon(p: Prop) {
+  if (icons[p]) return Promise.resolve(icons[p]!);
+  return new Promise<HTMLImageElement>((ok, no) => { const im = new Image(); im.onload = () => { icons[p] = im; ok(im); }; im.onerror = no; im.src = `/props/${p}.png`; });
+}
+
+/** 一張毛玻璃卡面：圓角外透明（alphaTest 切掉）、深色底透出三團柔光、細白邊、斜向反光、細顆粒 */
+function glassCard(glow: Glow) {
+  const S = 1024, Hh = Math.round(S * CH / CW), r = 48;
+  const c = document.createElement('canvas'); c.width = S; c.height = Hh; const x = c.getContext('2d')! as Ctx2;
+  const rr = (i: number) => { x.beginPath(); x.roundRect(i, i, S - i * 2, Hh - i * 2, r - i); };
+  x.save(); rr(0); x.clip();
+  x.fillStyle = '#1a0a0d'; x.fillRect(0, 0, S, Hh);
+  const blob = (cx: number, cy: number, rad: number, rgba: string) => {
+    const [cr, cg, cb, ca] = rgba.split(',').map(Number);
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    g.addColorStop(0, `rgba(${cr},${cg},${cb},${ca})`); g.addColorStop(.45, `rgba(${cr},${cg},${cb},${ca * .45})`); g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
     x.fillStyle = g; x.fillRect(0, 0, S, Hh);
   };
-  const frame = (x: CanvasRenderingContext2D, st: string | CanvasGradient) => { x.strokeStyle = st; x.lineWidth = 3; x.strokeRect(30, 30, S - 60, Hh - 60); x.lineWidth = 1.2; x.strokeRect(42, 42, S - 84, Hh - 84); };
-  const cap = (x: Ctx2, t: string, cx: number, y: number, st: string | CanvasGradient, size = 24, align: CanvasTextAlign = 'center') => {
-    x.fillStyle = st; x.font = `600 ${size}px "Raleway", sans-serif`; x.textAlign = align; x.textBaseline = 'middle'; x.letterSpacing = `${size * .34}px`;
-    x.fillText(t.toUpperCase(), cx + (align === 'center' ? size * .17 : 0), y); x.letterSpacing = '0px';
-  };
+  blob(S * .28, Hh * .3, S * .52, glow[0]); blob(S * .8, Hh * 1.02, S * .46, glow[1]); blob(S * .56, Hh * .02, S * .34, glow[2]);
+  const f = x.createLinearGradient(0, 0, S, Hh); f.addColorStop(0, CREAM(.09)); f.addColorStop(.55, CREAM(.03)); f.addColorStop(1, CREAM(.06)); x.fillStyle = f; x.fillRect(0, 0, S, Hh);
+  const sh = x.createLinearGradient(0, 0, S, Hh * .6); sh.addColorStop(.3, 'rgba(255,255,255,0)'); sh.addColorStop(.45, 'rgba(255,255,255,.07)'); sh.addColorStop(.6, 'rgba(255,255,255,0)'); x.fillStyle = sh; x.fillRect(0, 0, S, Hh);
+  const d = x.getImageData(0, 0, S, Hh); for (let i = 0; i < d.data.length; i += 4) { const n = (Math.random() - .5) * 7; d.data[i] += n; d.data[i + 1] += n; d.data[i + 2] += n; } x.putImageData(d, 0, 0);
+  x.restore();
+  // 細白邊＋上緣一道亮線
+  x.strokeStyle = CREAM(.32); x.lineWidth = 3; rr(1.5); x.stroke();
+  x.save(); rr(4); x.clip(); x.strokeStyle = 'rgba(255,255,255,.2)'; x.lineWidth = 2; x.beginPath(); x.moveTo(r, 5); x.lineTo(S - r, 5); x.stroke(); x.restore();
+  return { c, x, S, Hh };
+}
+const L = 72;
+function capT(x: Ctx2, t: string, px: number, y: number, color: string, size = 28, align: CanvasTextAlign = 'left') {
+  x.fillStyle = color; x.font = `500 ${size}px "Raleway", sans-serif`; x.textAlign = align; x.textBaseline = 'middle'; x.letterSpacing = `${size * .3}px`;
+  x.fillText(t.toUpperCase(), px + (align === 'right' ? size * .3 : 0), y); x.letterSpacing = '0px';
+}
+function zhT(x: Ctx2, t: string, px: number, y: number, color: string, size: number, spacing: number, align: CanvasTextAlign = 'left', weight = 300) {
+  x.fillStyle = color; x.font = `${weight} ${size}px "Noto Sans TC", sans-serif`; x.textAlign = align; x.textBaseline = 'middle'; x.letterSpacing = `${spacing}px`;
+  x.fillText(t, px + (align === 'right' ? spacing : 0), y); x.letterSpacing = '0px';
+}
+/** 底部一條細線＋日期（同禮物小卡） */
+function footer(x: Ctx2, S: number, Hh: number, right: string) {
+  const y = Hh - 64;
+  x.fillStyle = CREAM(.16); x.fillRect(L, y - 34, S - L * 2, 2);
+  capT(x, '2026.12.25 · DOMANI', L, y, CREAM(.45), 24);
+  zhT(x, right, S - L, y, CREAM(.5), 26, 4, 'right');
+}
+/** 粗體 Syne ＋ Raleway 組合字 */
+function duo(x: Ctx2, a: string, b: string, px: number, y: number, size: number, ink: string, accent: string, align: 'left' | 'center' = 'left') {
+  x.textBaseline = 'alphabetic'; x.textAlign = 'left';
+  x.font = `700 ${size}px "Syne", sans-serif`; const wa = x.measureText(a).width;
+  x.font = `400 ${size * 1.04}px "Raleway", sans-serif`; const wb = x.measureText(b).width;
+  let sx = align === 'center' ? px - (wa + wb) / 2 : px;
+  x.font = `700 ${size}px "Syne", sans-serif`; x.fillStyle = ink; x.fillText(a, sx, y); sx += wa;
+  x.font = `400 ${size * 1.04}px "Raleway", sans-serif`; x.fillStyle = accent; x.fillText(b, sx, y);
+}
+const tex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+
+/** 片酬卡：正面是封面，背面是金額 */
+function cardFaces(name: string, fee: number) {
+  const F = glassCard(PAL.fee);
+  capT(F.x, 'Premiere night · 2026', L, 82, CREAM(.6));
+  duo(F.x, '30 is the', ' NEW 20', F.S / 2, F.Hh * .56, 104, '#fbefdf', CHAMP, 'center');
+  zhT(F.x, '片酬', F.S / 2, F.Hh * .56 + 74, CREAM(.55), 30, 14, 'center');
+  footer(F.x, F.S, F.Hh, 'The casting fee');
+  const B = glassCard(PAL.fee);
+  capT(B.x, 'The casting fee goes to', L, 82, CREAM(.6));
+  zhT(B.x, name, L, 146, CREAM(.82), 40, 8, 'left', 400);
+  const t = fee.toLocaleString('en-US');
+  B.x.textBaseline = 'alphabetic'; B.x.textAlign = 'left'; B.x.font = '200 230px "Raleway", sans-serif'; B.x.fillStyle = CHAMP; B.x.fillText(t, L - 8, B.Hh * .74);
+  const wn = B.x.measureText(t).width; zhT(B.x, '萬', L - 8 + wn + 18, B.Hh * .74 - 22, CREAM(.7), 44, 0);
+  footer(B.x, B.S, B.Hh, '只有你看得到');
+  return { front: tex(F.c), back: tex(B.c) };
+}
+
+/** 道具卡：背面兩種卡長一樣（不洩漏誰拿到換物卡），正面是圖＋規則 */
+function propFaces(prop: Prop) {
   const T = PROP_TXT[prop];
-  // 背面：漆黑酒紅＋燙金，提示翻開
-  const [bc, bx] = mk(); lacquer(bx); frame(bx, goldG(bx));
-  cap(bx, 'Prop card', S / 2, Hh * .2, goldG(bx));
-  bx.font = '400 150px "Raleway", sans-serif'; bx.textAlign = 'center'; bx.textBaseline = 'alphabetic'; bx.fillStyle = goldG(bx); bx.fillText('One more', S / 2, Hh * .58);
-  bx.font = '400 40px "Noto Sans TC", sans-serif'; bx.fillStyle = '#f3e3cc'; bx.letterSpacing = '8px'; bx.fillText('你還有一張道具卡', S / 2 + 4, Hh * .72); bx.letterSpacing = '0px';
-  cap(bx, 'Tap to open', S / 2, Hh * .85, goldG(bx), 20);
-  const [bm, bmx] = mk(); bmx.fillStyle = '#000'; bmx.fillRect(0, 0, S, Hh); frame(bmx, '#fff'); cap(bmx, 'Prop card', S / 2, Hh * .2, '#fff');
-  bmx.font = '400 150px "Raleway", sans-serif'; bmx.textAlign = 'center'; bmx.textBaseline = 'alphabetic'; bmx.fillStyle = '#fff'; bmx.fillText('One more', S / 2, Hh * .58); cap(bmx, 'Tap to open', S / 2, Hh * .85, '#fff', 20);
-  // 正面：規則
-  const [fc, fx] = mk(); lacquer(fx); frame(fx, goldG(fx));
-  const L = 84;
-  fx.textBaseline = 'alphabetic'; fx.textAlign = 'left';
-  fx.font = '700 84px "Raleway", sans-serif'; fx.fillStyle = '#fbefdf'; fx.fillText(T.en, L, 150); const we = fx.measureText(T.en).width;
-  fx.font = '400 90px "Raleway", sans-serif'; fx.fillStyle = goldG(fx); fx.fillText(' card', L + we, 150);
-  cap(fx, T.zh, S - L, 118, goldG(fx), 26, 'right');
-  fx.fillStyle = 'rgba(242,201,138,.35)'; fx.fillRect(L, 186, S - L * 2, 1.5);
-  fx.textAlign = 'left'; fx.textBaseline = 'alphabetic'; fx.font = '300 38px "Noto Sans TC", sans-serif'; fx.fillStyle = '#f3e3cc'; fx.letterSpacing = '2px';
-  let y = 252; const maxW = S - L * 2;
+  const B = glassCard(PAL.back);
+  capT(B.x, 'Prop card', L, 82, CREAM(.6));
+  duo(B.x, 'One', ' more', L - 4, B.Hh * .6, 150, '#fbefdf', CHAMP);
+  zhT(B.x, '你還有一張道具卡', L, B.Hh * .6 + 62, CREAM(.75), 36, 10);
+  footer(B.x, B.S, B.Hh, '點開');
+  const F = glassCard(PAL[prop]);
+  capT(F.x, 'Prop card', L, 82, CREAM(.6));
+  zhT(F.x, T.zh, F.S - L, 82, CREAM(.65), 28, 8, 'right', 400);
+  const ic = icons[prop], IS = 190;
+  if (ic) F.x.drawImage(ic, F.S - L - IS + 14, 112, IS, IS);
+  duo(F.x, T.en, ' card', L - 4, 200, 86, '#fbefdf', CHAMP);
+  const x = F.x; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = '300 31px "Noto Sans TC", sans-serif'; x.fillStyle = CREAM(.78); x.letterSpacing = '1.5px';
+  let y = 274; const maxW = (yy: number) => yy < 310 ? F.S - L * 2 - IS - 10 : F.S - L * 2;
   for (const para of T.lines) {
     let line = '';
-    for (const ch of para) { if (fx.measureText(line + ch).width > maxW) { fx.fillText(line, L, y); y += 56; line = ch; } else line += ch; }
-    if (line) { fx.fillText(line, L, y); y += 56; }
-    y += 14;
+    for (const ch of para) { if (x.measureText(line + ch).width > maxW(y)) { x.fillText(line, L, y); y += 48; line = ch; } else line += ch; }
+    if (line) { x.fillText(line, L, y); y += 48; }
+    y += 8;
   }
-  fx.letterSpacing = '0px';
-  cap(fx, 'Tap to put it away', S / 2, Hh - 70, 'rgba(242,201,138,.7)', 18);
-  const [fm, fmx] = mk(); fmx.fillStyle = '#000'; fmx.fillRect(0, 0, S, Hh); frame(fmx, '#fff');
-  fmx.textBaseline = 'alphabetic'; fmx.textAlign = 'left'; fmx.font = '400 90px "Raleway", sans-serif'; fmx.fillStyle = '#fff'; fmx.fillText(' card', L + we, 150); cap(fmx, T.zh, S - L, 118, '#fff', 26, 'right');
-  const tex = (c: HTMLCanvasElement, srgb = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
-  return { back: tex(bc), backM: tex(bm, false), front: tex(fc), frontM: tex(fm, false) };
+  x.letterSpacing = '0px';
+  footer(F.x, F.S, F.Hh, '只有你看得到');
+  return { back: tex(B.c), front: tex(F.c) };
 }
 
 function textPlane(text: string, w: number, h: number) {
@@ -274,9 +284,10 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal, prop = null, 
 
     // 卡片
     const faces = cardFaces(name, fee);
-    const edge = new THREE.MeshPhysicalMaterial({ color: '#d9b06e', metalness: 1, roughness: .3 });
-    const fM = new THREE.MeshPhysicalMaterial({ map: faces.front, metalnessMap: faces.frontM, metalness: 1, roughness: .55, roughnessMap: invert(faces.frontM), sheen: .4, sheenColor: new THREE.Color('#fff4e0'), clearcoat: .15 });
-    const bM = new THREE.MeshPhysicalMaterial({ map: faces.back, metalnessMap: faces.backM, metalness: 1, roughness: .55, roughnessMap: invert(faces.backM), sheen: .4, sheenColor: new THREE.Color('#fff4e0'), clearcoat: .15 });
+    // 毛玻璃卡：側邊不畫（圓角靠貼圖透明切掉），表面是亮面玻璃
+    const edge = new THREE.MeshBasicMaterial({ visible: false });
+    const glassFace = (m: THREE.Texture) => new THREE.MeshPhysicalMaterial({ map: m, transparent: true, alphaTest: .5, metalness: 0, roughness: .2, clearcoat: 1, clearcoatRoughness: .08, envMapIntensity: .45, side: THREE.FrontSide });
+    const fM = glassFace(faces.front), bM = glassFace(faces.back);
     const card = new THREE.Mesh(new THREE.BoxGeometry(CW, CH, .016), [edge, edge, edge, edge, fM, bM]);
     const cardG = new THREE.Group(); cardG.add(card); root.add(cardG);
     // 道具卡（第二張）
@@ -285,8 +296,7 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal, prop = null, 
     const mkPropMats = () => {
       if (!prop) return;
       const f = propFaces(prop);
-      const mat = (m: THREE.Texture, mm: THREE.Texture) => new THREE.MeshPhysicalMaterial({ map: m, metalnessMap: mm, metalness: 1, roughness: .4, roughnessMap: invert(mm), clearcoat: .8, clearcoatRoughness: .12 });
-      pB?.dispose(); pF?.dispose(); pB = mat(f.back, f.backM); pF = mat(f.front, f.frontM);
+      pB?.dispose(); pF?.dispose(); pB = glassFace(f.back); pF = glassFace(f.front);
       // +z 是背面花色（先蓋著），轉 180 度看到規則
       propMesh.material = [edge, edge, edge, edge, pB, pF];
     };
@@ -429,14 +439,15 @@ export default function FeeEnvelope3D({ fee, name, seen, onReveal, prop = null, 
 
     // 等字體載好再畫卡片文字
     const fontsReady = Promise.all([
-      document.fonts.load('italic 120px "Instrument Serif"'), document.fonts.load('700 92px "Inter Tight"'),
-      document.fonts.load('600 24px "Inter Tight"'), document.fonts.load('400 40px "Noto Sans TC"', name),
+      document.fonts.load('italic 120px "Instrument Serif"'), document.fonts.load('700 92px "Syne"'),
+      document.fonts.load('400 92px "Raleway"'), document.fonts.load('200 92px "Raleway"'), document.fonts.load('500 24px "Raleway"'),
+      document.fonts.load('300 40px "Noto Sans TC"', name + '片酬萬只有你看得到點開你還有一張道具卡偷看換物' + (prop ? PROP_TXT[prop].lines.join('') : '')),
+      prop ? loadIcon(prop).catch(() => null) : null,
     ]).catch(() => null);
     fontsReady.then(() => {
       if (dead) return;
       const f2 = cardFaces(name, fee);
-      fM.map = f2.front; fM.metalnessMap = f2.frontM; fM.roughnessMap = invert(f2.frontM);
-      bM.map = f2.back; bM.metalnessMap = f2.backM; bM.roughnessMap = invert(f2.backM);
+      fM.map = f2.front; bM.map = f2.back;
       fM.needsUpdate = bM.needsUpdate = true;
       forM.alphaMap = textPlane(name || 'you', 2.2, .34); forM.needsUpdate = true;
       mkPropMats();
@@ -476,13 +487,4 @@ function glowTex() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!;
   const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.3, 'rgba(255,255,255,.4)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = g; x.fillRect(0, 0, 64, 64); _glow = new THREE.CanvasTexture(c); return _glow;
-}
-/** 金屬的地方要亮、紙的地方要霧：用金屬度圖反過來當粗糙度 */
-function invert(t: THREE.Texture) {
-  const src = t.image as HTMLCanvasElement; const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
-  const x = c.getContext('2d')!; x.filter = 'invert(1)'; x.drawImage(src, 0, 0);
-  // 紙張粗糙度約 .8，燙金約 .25
-  x.filter = 'none'; x.globalCompositeOperation = 'multiply'; x.fillStyle = '#d0d0d0'; x.fillRect(0, 0, c.width, c.height);
-  x.globalCompositeOperation = 'lighter'; x.fillStyle = '#404040'; x.fillRect(0, 0, c.width, c.height);
-  return new THREE.CanvasTexture(c);
 }
