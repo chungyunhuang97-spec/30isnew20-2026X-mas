@@ -15,7 +15,8 @@ type Props = { lineNo: number; line: Line; practice: boolean; note: string | nul
 
 // 12/18 Joe 嫌畫質低：從 960x720 拉到 1440x1080（成片 9:16 會裁中間，原本只剩 405px 寬）
 const W = 1440, H = 1080, BEAT = .6;
-const MIMES = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+// avc1.42E01E 是 Baseline 3.0，最大只到 720x576，1440x1080 會被 iPhone 拒絕，所以先試 High 4.0
+const MIMES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.4d0028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 
 export default function Recorder({ lineNo, line, practice, note, hasExisting, dateLabel }: Props) {
   const [phase, setPhase] = useState<Phase>('off');
@@ -71,10 +72,10 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
     if (!supported()) { setPhase('fallback'); return; }
     setPhase('starting');
     try {
-      const s = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } },
-        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true },
-      });
+      const audio = { echoCancellation: true, noiseSuppression: false, autoGainControl: true };
+      // 先要高畫質，手機不給就退回原本的 1280x960，不要直接跳去系統相機
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio })
+        .catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio }));
       streamRef.current = s;
       const v = videoRef.current!;
       v.srcObject = s; v.muted = true;
@@ -152,21 +153,29 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
     const vs = c.captureStream(30);
     const mixed = new MediaStream([...vs.getVideoTracks(), ...s.getAudioTracks()]);
     const mime = MIMES.find(m => MediaRecorder.isTypeSupported(m)) || '';
-    let rec: MediaRecorder;
-    try { rec = new MediaRecorder(mixed, mime ? { mimeType: mime, videoBitsPerSecond: 8_000_000 } : undefined); }
-    catch { setErr('這支手機不支援網頁錄影，改用系統相機錄。'); setPhase('fallback'); cancelAnimationFrame(rafRef.current); return; }
     const chunks: Blob[] = [];
     let recAt = performance.now();
-    rec.onstart = () => { recAt = performance.now(); };
-    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-    rec.onstop = () => {
-      vs.getTracks().forEach(t => t.stop());
-      const type = (rec.mimeType || mime || 'video/mp4').split(';')[0];
-      const blob = new Blob(chunks, { type });
-      setClip({ url: URL.createObjectURL(blob), blob, mime: type, offset: Math.max(0, Math.round(songAt - recAt)) });
-      setPhase('review'); setElapsed(-1);
-    };
-    rec.start(250);
+    // 依序試：指定格式＋高位元率 → 只給位元率 → 什麼都不指定；建立或開始失敗就換下一組，都不行才改用系統相機
+    const tries: (MediaRecorderOptions | undefined)[] = [mime ? { mimeType: mime, videoBitsPerSecond: 8_000_000 } : undefined, { videoBitsPerSecond: 8_000_000 }, undefined];
+    let rec: MediaRecorder | null = null;
+    for (const o of tries) {
+      try {
+        const r = new MediaRecorder(mixed, o);
+        r.onstart = () => { recAt = performance.now(); };
+        r.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+        r.onstop = () => {
+          vs.getTracks().forEach(t => t.stop());
+          const type = (r.mimeType || mime || 'video/mp4').split(';')[0];
+          const blob = new Blob(chunks, { type });
+          setClip({ url: URL.createObjectURL(blob), blob, mime: type, offset: Math.max(0, Math.round(songAt - recAt)) });
+          setPhase('review'); setElapsed(-1);
+        };
+        r.start(250);
+        rec = r; break;
+      } catch { /* 換下一組 */ }
+    }
+    if (!rec) { setErr('這支手機不支援網頁錄影，改用系統相機錄。'); setPhase('fallback'); cancelAnimationFrame(rafRef.current); return; }
+    const recorder = rec;
     // 錄影時不放旋律（會被錄進去）；要聽旋律請在錄之前按「先聽這句」
     setTimeout(() => {
       setPhase('rec');
@@ -177,7 +186,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       };
       tick();
     }, Math.max(0, songAt - performance.now()));
-    setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, songAt - performance.now() + CLIP_SECONDS * 1000 + 150);
+    setTimeout(() => { if (recorder.state !== 'inactive') recorder.stop(); }, songAt - performance.now() + CLIP_SECONDS * 1000 + 150);
   }
 
   function onFile(e: React.ChangeEvent<HTMLInputElement>) {
