@@ -252,13 +252,12 @@ export default function CameraView({ initial }: { initial: CameraState }) {
                 <div className="vf-msg"><div className="it" style={{ fontSize: 34, color: 'var(--candle)' }}>That&apos;s a wrap.</div><p className="muted" style={{ fontSize: 13, marginTop: 10 }}>16 張拍完了，等主辦按下結束就會沖洗。</p></div>
               ) : (
                 <div className="vf-msg" style={{ textAlign: 'left', alignItems: 'stretch' }}>
-                  <span className="cap" style={{ color: 'var(--candle)' }}>One roll · Sixteen frames</span>
-                  <h2 className="disp" style={{ fontSize: 34, margin: '10px 0 16px' }}>今晚的<span className="it brick" style={{ marginLeft: 4 }}>disposable.</span></h2>
-                  <ol className="muted" style={{ fontSize: 13, paddingLeft: 18, margin: 0, lineHeight: 2 }}>
+                  <h2 className="disp" style={{ fontSize: 34, margin: '0 0 22px' }}>Record<span className="it brick" style={{ marginLeft: 8 }}>Tonight.</span></h2>
+                  <ol className="muted cam-rules" style={{ fontSize: 13, paddingLeft: 18, margin: 0, lineHeight: 1.65 }}>
                     <li>按快門會打開 iPhone 相機，閃光請點上方的閃電</li>
                     <li>自拍請按右下的自拍鍵，照片會跟螢幕上看到的方向一樣</li>
                     <li>拍完按「使用照片」就收進底片，不會進相簿</li>
-                    <li>每人 16 張，主辦按下「結束」後統一沖洗</li>
+                    <li>每人 16 張，拍完後將於今晚活動結束後沖洗完畢</li>
                   </ol>
                   <div className="roll-no"><span className="thin">{String(used).padStart(2, '0')}</span><span className="cap">/ {cam.roll}</span></div>
                 </div>
@@ -370,6 +369,7 @@ html:has(main.cam),body:has(main.cam){overflow:hidden;overscroll-behavior:none;h
 .vf-c{position:absolute;width:18px;height:18px;border-color:rgba(251,239,223,.55);border-style:solid;border-width:0;pointer-events:none;z-index:4}
 .vf-c.tl{left:12px;top:12px;border-left-width:1px;border-top-width:1px}.vf-c.tr{right:12px;top:12px;border-right-width:1px;border-top-width:1px}
 .vf-c.bl{left:12px;bottom:12px;border-left-width:1px;border-bottom-width:1px}.vf-c.br{right:12px;bottom:12px;border-right-width:1px;border-bottom-width:1px}
+.cam-rules li+li{margin-top:12px}
 .vf-msg{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:28px 26px;background:linear-gradient(180deg,rgba(11,7,8,.7),rgba(42,11,19,.92))}
 .roll-no{display:flex;align-items:baseline;gap:8px;margin-top:22px}
 .roll-no .thin{font-size:44px;color:var(--cream)}

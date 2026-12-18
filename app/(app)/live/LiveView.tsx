@@ -108,8 +108,8 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
       html:has(main.lv-fix),body:has(main.lv-fix){overflow:hidden;overscroll-behavior:none;height:100%}
       .page:has(> main.lv-fix){padding-bottom:0}
       .au{flex:1;min-height:0;display:flex;flex-direction:column}
-      .au-hd{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
-      .au-no{font-size:56px;line-height:1.05}
+      .au-top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--hair)}
+      .au-no{font-size:32px;line-height:1.05}
       .au-amt{display:inline-block;position:relative;transition:color .4s ease}
       .au-amt.mine{color:var(--candle)}
       .au-amt.win{background:linear-gradient(100deg,var(--candle) 36%,#fffdf6 50%,var(--candle) 64%) 100% 0/320% 100% no-repeat;-webkit-background-clip:text;background-clip:text;color:transparent;animation:amtUp var(--dur-enter) var(--ease-pop) both,amtShine 1.1s var(--ease-enter) .1s both}
@@ -120,7 +120,7 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
       @keyframes amtShine{from{background-position:100% 0}to{background-position:0 0}}
       @keyframes amtShake{0%,100%{transform:none}20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
       @media (prefers-reduced-motion:reduce){.au-amt,.au-who{animation:none!important}}
-      .au-ring{position:relative;width:88px;height:88px;flex:0 0 auto}
+      .au-ring{position:relative;width:60px;height:60px;flex:0 0 auto}
       @keyframes ringPulse{50%{transform:scale(1.06)}}
       .au-body{flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:10px}
       .au-panel{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:22px;border:1px solid rgba(251,239,223,.14);background:rgba(20,10,12,.55);padding:14px 18px 16px;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
@@ -128,7 +128,7 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
       .au-step{flex:1;min-height:0;margin:6px 0 10px}
       .au-step .thin{font-size:52px!important;line-height:1.05}
       .au-card{margin:0 -6px}
-      @media (max-height:720px){.au-step .thin{font-size:40px!important}.au-card{width:80%;margin:-10px auto -14px}.au-hist{display:none}.au-panel{padding:10px 16px 12px}.au-no{font-size:44px}.au-ring{zoom:.85}.au-hd{margin-top:2px}}`}</style>
+      @media (max-height:720px){.au-step .thin{font-size:40px!important}.au-step{margin:2px 0 8px}.au-card{margin:-6px -6px -10px}.au-hist{display:none}.au-panel{padding:10px 16px 12px}.au-top{padding-bottom:8px;margin-bottom:8px}.au-no{font-size:28px}}`}</style>
     </main>
   );
 }
@@ -325,25 +325,26 @@ function Auction({ s, kind, act, now, load, onHelp }: P & { act: Act; now: () =>
 
   return (
     <div className="au">
-      <div className="wrap au-hd">
-        <div>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className="cap" style={{ color: lot.round > 1 ? 'var(--candle)' : undefined }}>{lot.round > 1 ? 'Second call' : 'Now bidding'}</span>
-            <HelpBtn onClick={onHelp} />
-          </span>
-          {lot.round > 1 ? <div className="it au-no" style={{ color: 'var(--candle)' }}>Encore</div>
-            : <div className="thin au-no">{pad(lot.no)}<span style={{ fontSize: 18, color: 'var(--t3)', marginLeft: 6 }}>/ {pad(s.totalLots)}</span></div>}
-          {sold > 0 && <span className="cap" style={{ color: 'var(--t3)' }}>已拍出 {sold} 件</span>}
-        </div>
-        <Ring prog={prog} urgent={urgent} dim={waiting || lot.state !== 'open'}
-          top={waiting ? 'Ready' : lot.state === 'open' ? (lot.extended ? `+${lot.extended}` : 'sec') : 'Closed'}
-          mid={waiting ? '30' : lot.state === 'open' ? String(secs).padStart(2, '0') : '00'} />
-      </div>
-
       <div className="wrap"><div className="au-card"><GiftCard kws={lot.card.kws} line={lot.card.line} /></div></div>
 
       <div className="wrap au-body">
         <div className="au-panel">
+          <div className="au-top">
+            <div style={{ minWidth: 0 }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="cap" style={{ color: lot.round > 1 ? 'var(--candle)' : undefined }}>{lot.round > 1 ? 'Second call' : 'Now bidding'}</span>
+                <HelpBtn onClick={onHelp} />
+              </span>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 2 }}>
+                {lot.round > 1 ? <span className="it au-no" style={{ color: 'var(--candle)' }}>Encore</span>
+                  : <span className="thin au-no">{pad(lot.no)}<span style={{ fontSize: 14, color: 'var(--t3)', marginLeft: 5 }}>/ {pad(s.totalLots)}</span></span>}
+                {sold > 0 && <span className="cap" style={{ color: 'var(--t3)' }}>已拍出 {sold} 件</span>}
+              </div>
+            </div>
+            <Ring prog={prog} urgent={urgent} dim={waiting || lot.state !== 'open'}
+              top={waiting ? 'Ready' : lot.state === 'open' ? (lot.extended ? `+${lot.extended}` : 'sec') : 'Closed'}
+              mid={waiting ? '30' : lot.state === 'open' ? String(secs).padStart(2, '0') : '00'} />
+          </div>
           {me?.peek && (
             <div className="rise" style={{ display: 'flex', alignItems: 'center', gap: 12, paddingBottom: 8, marginBottom: 8, borderBottom: '1px solid var(--hair)' }}>
               <span className="cap" style={{ color: 'var(--candle)' }}>Peek</span>
@@ -416,14 +417,14 @@ function Ring({ prog, urgent, dim, top, mid }: { prog: number; urgent: boolean; 
   const R = 38, L = 2 * Math.PI * R;
   return (
     <div className="au-ring" style={{ animation: urgent ? 'ringPulse 1s ease-in-out infinite' : undefined }}>
-      <svg width="88" height="88" viewBox="0 0 88 88" style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
-        <circle cx="44" cy="44" r={R} fill="none" stroke="rgba(251,239,223,.1)" strokeWidth="2" />
-        <circle cx="44" cy="44" r={R} fill="none" stroke={dim ? 'rgba(251,239,223,.28)' : urgent ? 'var(--candle)' : 'var(--cream)'} strokeWidth="2"
+      <svg width="100%" height="100%" viewBox="0 0 88 88" style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
+        <circle cx="44" cy="44" r={R} fill="none" stroke="rgba(251,239,223,.1)" strokeWidth="2.6" />
+        <circle cx="44" cy="44" r={R} fill="none" stroke={dim ? 'rgba(251,239,223,.28)' : urgent ? 'var(--candle)' : 'var(--cream)'} strokeWidth="2.6"
           strokeDasharray={L} strokeDashoffset={L * (1 - prog)} strokeLinecap="round" style={{ transition: 'stroke-dashoffset .2s linear, stroke .3s' }} />
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-        <span className="thin" style={{ fontSize: 32, lineHeight: 1, color: dim ? 'var(--t3)' : urgent ? 'var(--candle)' : 'var(--cream)' }}>{mid}</span>
-        <span className="cap" style={{ fontSize: 9, marginTop: 4 }}>{top}</span>
+        <span className="thin" style={{ fontSize: 23, lineHeight: 1, color: dim ? 'var(--t3)' : urgent ? 'var(--candle)' : 'var(--cream)' }}>{mid}</span>
+        <span className="cap" style={{ fontSize: 8, marginTop: 3, letterSpacing: '.16em' }}>{top}</span>
       </div>
     </div>
   );
