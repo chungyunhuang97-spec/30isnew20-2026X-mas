@@ -1,5 +1,5 @@
 import 'server-only';
-import { rest, enc } from './db';
+import { rest, enc, signedUrls } from './db';
 import { EVENT_DATE } from './config';
 import { getSettings, today, type Participant } from './state';
 import { getLive, type Phase } from './live';
@@ -40,3 +40,22 @@ export async function cameraState(p: Participant | null) {
   };
 }
 export type CameraState = Awaited<ReturnType<typeof cameraState>>;
+
+/**
+ * 回憶頁：主辦按「結束」沖洗後大家都能看；測試模式（模擬日期）與主辦隨時能預覽。
+ * 只讀照片，不改任何資料。
+ */
+export async function memoriesFor(p: Participant | null, admin: boolean) {
+  const s = await getSettings();
+  const test = !!s.sim_date;
+  const live = await getLive();
+  const open = admin || test || live.phase === 'done';
+  if (!open || (!p && !admin)) return { open: false as const, test, photos: [] as { id: string; url: string; mine: boolean; at: string }[] };
+  const rows = await rest<{ id: string; participant_id: string; storage_path: string; taken_at: string }[]>(
+    `xmas_photos?is_test=eq.${test}&uploaded=eq.true&select=id,participant_id,storage_path,taken_at&order=taken_at.asc`);
+  const urls = await signedUrls(rows.map(r => r.storage_path), 3600 * 6);
+  return {
+    open: true as const, test,
+    photos: rows.filter(r => urls[r.storage_path]).map(r => ({ id: r.id, url: urls[r.storage_path], mine: !!p && r.participant_id === p.id, at: r.taken_at })),
+  };
+}
