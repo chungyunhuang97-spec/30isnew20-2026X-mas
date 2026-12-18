@@ -240,7 +240,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
     <main className="cam">
 
       {cam.developed ? (
-        <Gone title="In the" it="darkroom." sub={`你拍了 ${cam.used} 張。底片已經收去沖洗，回憶頁準備好時會在這裡通知你。`} />
+        <Gone title="Developed." it="tonight." sub={`你拍了 ${cam.used} 張。大家的底片都沖洗好了，挑幾張排成一張限動圖吧。`} memories />
       ) : !cam.visible ? (
         <Gone title="Not" it="yet." sub={cam.eventDay ? '到現場在 LIVE 按「我到了」報到，相機就會解鎖。' : '底片相機 12/25 當晚報到後才會開放。'} />
       ) : (
@@ -283,6 +283,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
           {cam.test && (
             <div className="cam-foot">
               <span className="faint" style={{ fontSize: 12, flex: 1 }}>測試模式，拍完馬上看成像。</span>
+              <a className="btn small line" style={{ flex: 'none', width: 'auto', padding: '0 14px' }} href="/memories">回憶頁</a>
               <button className="btn small line" style={{ flex: 'none', width: 'auto', padding: '0 14px' }} onClick={reload}>重裝底片</button>
             </div>
           )}
@@ -336,12 +337,13 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   );
 }
 
-function Gone({ title, it, sub }: { title: string; it: string; sub: string }) {
+function Gone({ title, it, sub, memories }: { title: string; it: string; sub: string; memories?: boolean }) {
   return (
     <div className="wrap" style={{ marginTop: 40 }}>
       <h1 className="disp" style={{ fontSize: 'clamp(38px,11vw,52px)', margin: 0 }}>{title} <span className="it brick">{it}</span></h1>
       <p className="muted" style={{ fontSize: 13, margin: '12px 0 0', lineHeight: 1.8 }}>{sub}</p>
-      <Link href="/live" className="btn line" style={{ marginTop: 28 }}>回到 LIVE</Link>
+      {memories && <a href="/memories" className="btn solid" style={{ marginTop: 28 }}>打開回憶頁</a>}
+      <Link href="/live" className="btn line" style={{ marginTop: memories ? 10 : 28 }}>回到 LIVE</Link>
     </div>
   );
 }

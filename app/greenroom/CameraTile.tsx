@@ -60,6 +60,7 @@ export default function CameraTile() {
                 </button>
               ))}
               <span className="fnt" style={{ marginLeft: 'auto' }}>{gallery.developed ? '已沖洗，大家也看得到' : '還沒沖洗，只有你看得到'}</span>
+              <a className="btn sm" href="/memories" target="_blank" rel="noreferrer">預覽回憶頁</a>
               <button className="btn sm" onClick={() => setGallery(null)}>關閉</button>
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(160px,1fr))', gap: 8, alignContent: 'start' }}>
