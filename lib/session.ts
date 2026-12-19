@@ -10,6 +10,8 @@ export type PendingLine = { sub: string; name: string; picture?: string; exp: nu
 const SESSION = 'xs';
 const PENDING = 'xl';
 const ADMIN = 'xa';
+/** 從主畫面 App 帶來的登入交接代碼（見 lib/handoff.ts） */
+const HANDOFF = 'xh';
 
 function secret(): string {
   const s = process.env.SESSION_SECRET;
@@ -43,6 +45,16 @@ export async function getSession() {
 export async function setSession(s: { role: 'player' | 'guest'; pid: string }) {
   const c = await cookies();
   c.set(SESSION, sign({ ...s, exp: Date.now() + 60 * DAY * 1000 }), opts(60 * DAY));
+  // 這次登入是替主畫面 App（或另一個瀏覽器）登的：把身分記到交接代碼上，那邊回來就能直接進去
+  const h = c.get(HANDOFF)?.value;
+  if (h) {
+    c.delete(HANDOFF);
+    const { markHandoff } = await import('./handoff');
+    await markHandoff(h, { role: s.role, pid: s.pid }).catch((e: unknown) => console.error('handoff', e));
+  }
+}
+export async function setHandoffCookie(code: string) {
+  (await cookies()).set(HANDOFF, code, opts(10 * 60));
 }
 export async function clearSession() {
   const c = await cookies();
