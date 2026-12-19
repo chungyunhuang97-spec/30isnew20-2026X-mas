@@ -264,7 +264,7 @@ export default function AdminDashboard() {
                         : p.name}</td>
                       <td className={p.line_user_id ? '' : 'no'}>{p.line_user_id ? (p.line_name || '已綁定') : '未綁定'}</td>
                       <td className="kw">{c ? <>#{c.kw1} #{c.kw2} #{c.kw3} <span className="candle">#{c.kw4}</span>{c.line && <div className="fnt">「{c.line}」</div>}</> : <span className="no">未填</span>}</td>
-                      <td>{n}/6</td>
+                      <td>{n}/{DAILY_LINES}</td>
                       <td className="act">
                         {edit?.id !== p.id && <button className="btn sm" onClick={() => setEdit({ id: p.id, name: p.name })}>改名</button>}
                         {p.line_user_id && <button className="btn sm" onClick={async () => (await ask({ title: `解除 ${p.name} 的 LINE 綁定？`, body: '對方下次登入要重新選名字。', ok: '解除' })) && roster({ action: 'unbind', id: p.id }, '已解除')}>解綁</button>}
