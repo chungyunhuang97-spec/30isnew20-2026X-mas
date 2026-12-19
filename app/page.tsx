@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import TreeHero from '@/components/TreeHero';
+import HandoffResume from '@/components/HandoffResume';
 import { me, getSettings, treeState } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
@@ -11,6 +12,7 @@ export default async function Landing() {
   const tree = await treeState(s);
   return (
     <main style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: '#0b0708' }}>
+      <HandoffResume />
       <header style={{ minHeight: 41, padding: 'calc(env(safe-area-inset-top,0px) + 12px) 12px 12px', borderBottom: '1px solid var(--hair)', background: '#0b0708', position: 'relative', zIndex: 3 }}>
         <span style={{ fontFamily: 'var(--en)', fontWeight: 400, fontSize: 10, lineHeight: '18.5px', letterSpacing: '3.2px', textTransform: 'uppercase', color: 'rgba(251,239,223,.38)' }}>2026 Xmas Premiere</span>
       </header>
