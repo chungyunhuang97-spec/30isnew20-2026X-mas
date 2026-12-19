@@ -178,8 +178,8 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
       const side = new THREE.MeshPhysicalMaterial({ color: '#3a0710', roughness: .9, sheen: 1, sheenColor: new THREE.Color('#a8404c') });
       const face = new THREE.MeshPhysicalMaterial({ map: t, roughness: .95, sheen: .6, sheenColor: new THREE.Color('#7a2a34'), sheenRoughness: .6, envMapIntensity: .2 });
       const rug = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, STAGE_Y, 160), [side, face, side]); rug.position.y = STAGE_Y / 2; G.add(rug);
-      // 金色碎紙：一個 InstancedMesh，一次畫完
-      const conf = new THREE.InstancedMesh(new THREE.PlaneGeometry(.035, .02), new THREE.MeshPhysicalMaterial({ color: '#d8ae64', metalness: 1, roughness: .3, side: THREE.DoubleSide }), 160);
+      // 金色碎紙：一個 InstancedMesh，一次畫完。霧面、不反光（太亮會被泛光放大，看起來像黃色的雪一閃一閃）
+      const conf = new THREE.InstancedMesh(new THREE.PlaneGeometry(.035, .02), new THREE.MeshPhysicalMaterial({ color: '#b8914f', metalness: .35, roughness: .7, envMapIntensity: .4, side: THREE.DoubleSide }), 160);
       const o = new THREE.Object3D();
       for (let i = 0; i < 160; i++) { const a = Math.random() * Math.PI * 2, r = 1.4 + Math.random() * 2; o.position.set(Math.cos(a) * r, STAGE_Y + .004, Math.sin(a) * r); o.rotation.set(-Math.PI / 2 + (Math.random() - .5) * .4, 0, Math.random() * 6); o.updateMatrix(); conf.setMatrixAt(i, o.matrix); }
       G.add(conf);
@@ -304,16 +304,23 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
         const a = homeAng(f) + (Math.random() - .5) * 1.4, r = RMIN + .15 + Math.random() * (RMAX - RMIN - .2);
         const x = Math.sin(a) * r, z = Math.cos(a) * r;
         let d = 9; for (const o of figs.values()) if (o !== f) d = Math.min(d, Math.hypot(o.x - x, o.z - z), Math.hypot(o.tx - x, o.tz - z));
+        for (const gf of gifts.values()) if (Math.hypot(gf.x - x, gf.z - z) < .6) d = -1; // 不要把目的地選在禮物上
         if (d > bestD) { bestD = d; best = [x, z]; }
       }
       f.tx = best[0]; f.tz = best[1]; f.goal = 'wander'; f.mode = 'walk';
     }
-    function goTree(f: Fig) { const a = Math.atan2(f.x, f.z) + (Math.random() - .5) * .6; f.tx = Math.sin(a) * (RMIN + .02); f.tz = Math.cos(a) * (RMIN + .02); f.goal = 'tree'; f.mode = 'walk'; }
+    function goTree(f: Fig) {
+      for (let k = 0; k < 6; k++) {
+        const a = Math.atan2(f.x, f.z) + (Math.random() - .5) * (.6 + k * .5), x = Math.sin(a) * (RMIN + .02), z = Math.cos(a) * (RMIN + .02);
+        if ([...gifts.values()].every(gf => Math.hypot(gf.x - x, gf.z - z) > .6)) { f.tx = x; f.tz = z; f.goal = 'tree'; f.mode = 'walk'; return; }
+      }
+      goWander(f);
+    }
     function goGift(f: Fig) {
       const arr = [...gifts.values()].filter(g => g.y === 0); if (!arr.length) return goWander(f);
       arr.sort((p, q) => Math.hypot(p.x - f.x, p.z - f.z) - Math.hypot(q.x - f.x, q.z - f.z));
       const gf = arr[Math.random() < .7 ? 0 : Math.floor(Math.random() * arr.length)];
-      const a = Math.atan2(f.x - gf.x, f.z - gf.z); f.tx = gf.x + Math.sin(a) * .42; f.tz = gf.z + Math.cos(a) * .42; f.gift = gf; f.goal = 'gift'; f.mode = 'walk';
+      const a = Math.atan2(f.x - gf.x, f.z - gf.z); f.tx = gf.x + Math.sin(a) * .5; f.tz = gf.z + Math.cos(a) * .5; f.gift = gf; f.goal = 'gift'; f.mode = 'walk';
     }
     function decide(f: Fig) {
       const r = Math.random();
@@ -514,7 +521,18 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
             else if (f.goal === 'gift' && f.gift) startAct(f, 'pat', 2 + Math.random());
             else { f.mode = 'idle'; f.wait = 1.5 + Math.random() * 4; }
           } else {
-            f.hd += angDiff(Math.atan2(dx, dz), f.hd) * Math.min(1, dt * 3);
+            // 繞過禮物：前方有禮物就往旁邊偏，越近偏越多（12/19 Joe：遇到禮物會直接撞上去）
+            const u0x = dx / d, u0z = dz / d; let ux = u0x, uz = u0z;
+            for (const gf of gifts.values()) {
+              if (gf.y !== 0 || (f.goal === 'gift' && gf === f.gift)) continue;
+              const gx = gf.x - f.x, gz = gf.z - f.z, gd = Math.hypot(gx, gz);
+              if (gd > 1.5 || gd > d + .3 || gx * u0x + gz * u0z <= 0) continue;
+              const side = gx * u0z - gz * u0x; // >0：禮物在路線的 (u0z,-u0x) 那一側
+              const lat = Math.abs(side); if (lat > .7) continue;
+              const k = (1.5 - gd) / 1.5 * (1 - lat / .7) * 3.5 * (side >= 0 ? -1 : 1);
+              ux += u0z * k; uz += -u0x * k;
+            }
+            f.hd += angDiff(Math.atan2(ux, uz), f.hd) * Math.min(1, dt * 3);
             const sp = .3 * Math.min(1, d * 3);
             f.x += Math.sin(f.hd) * sp * dt; f.z += Math.cos(f.hd) * sp * dt; walking = true;
             const st = Math.floor(f.ph / Math.PI); f.ph += dt * 11; if (Math.floor(f.ph / Math.PI) !== st) f.sqv -= 1.1;
@@ -550,7 +568,7 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
           }
           for (const gf of gifts.values()) {
             const dx = f.x - gf.x, dz = f.z - gf.z, d = Math.hypot(dx, dz);
-            if (d > 0 && d < .38) { const k = (.38 - d); f.x += dx / d * k; f.z += dz / d * k; }
+            if (d > 0 && d < .46) { const k = (.46 - d); f.x += dx / d * k; f.z += dz / d * k; }
           }
         }
         // 果凍擠壓：彈簧
@@ -603,12 +621,19 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
     }
 
     // 飄雪：固定下小雪
-    const N = 300, pos = new Float32Array(N * 3), spd = new Float32Array(N);
+    // 落地的雪會靜靜停在地上幾秒再慢慢淡掉（12/19 Joe：雪掉到地上就平靜地待著）
+    const N = 300, pos = new Float32Array(N * 3), spd = new Float32Array(N), rest = new Float32Array(N), alpha = new Float32Array(N).fill(1);
+    const groundAt = (x: number, z: number) => { const r = Math.hypot(x, z); return r < 1.1 ? .37 : r < 1.22 ? .26 : r < 3.5 ? STAGE_Y : 0; };
+    const REST = 7;
     for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - .5) * 9; pos[i * 3 + 1] = Math.random() * 6 - .5; pos[i * 3 + 2] = (Math.random() - .5) * 6; spd[i] = .14 + Math.random() * .22; }
-    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); 
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); sg.setAttribute('aA', new THREE.BufferAttribute(alpha, 1));
     const flake = document.createElement('canvas'); flake.width = flake.height = 32;
     { const x = flake.getContext('2d')!, g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.45, 'rgba(255,250,244,.55)'); g.addColorStop(1, 'rgba(255,250,244,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); }
     const snow = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#FBEFDF', size: .07, map: new THREE.CanvasTexture(flake), transparent: true, opacity: .75, depthWrite: false, sizeAttenuation: true })); scene.add(snow);
+    snow.material.onBeforeCompile = sh => {
+      sh.vertexShader = 'attribute float aA;\nvarying float vA;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = aA;');
+      sh.fragmentShader = 'varying float vA;\n' + sh.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a *= vA;\n#include <alphatest_fragment>');
+    };
     const mkHalo = (sz: number, o: number) => { const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: o })); h.scale.setScalar(sz); return h; };
     const spark: THREE.Sprite[] = []; for (let i = 0; i < 10; i++) { const h = mkHalo(.42 - i * .03, 0); G.add(h); spark.push(h); }
     const starHalo = mkHalo(.9, 0); starHalo.position.copy(starMesh.position); G.add(starHalo);
@@ -724,7 +749,18 @@ export default function Tree3D({ total, mask, star, avatars, gifts, giftColors, 
       else if (!on || fin >= 12) { dust.material.opacity = 0; if (on && fin >= 12) { const a = dg.attributes.position; for (let i = 0; i < D; i++) a.setY(i, .25 + Math.random() * .4); a.needsUpdate = true; fin = -1; } }
       if (on && !drag && fin < 9) { yaw += dt * .35 * Math.min(1, fin); pitch += (.26 - pitch) * dt * .8; }
       const active = N, p = sg.attributes.position, fall = 1;
-      for (let i = 0; i < active; i++) { let y = p.getY(i) - dt * spd[i] * fall; if (y < -.5) { y = 5.5; p.setX(i, (Math.random() - .5) * 9); } p.setY(i, y); p.setX(i, p.getX(i) + Math.sin(t * .6 + i) * dt * .05); } p.needsUpdate = true;
+      const pa = sg.attributes.aA as THREE.BufferAttribute;
+      for (let i = 0; i < active; i++) {
+        if (rest[i] > 0) { // 停在地上：不動，最後 2 秒淡出，然後回到天上
+          rest[i] += dt; pa.setX(i, Math.min(1, (REST - rest[i]) / 2));
+          if (rest[i] >= REST) { rest[i] = 0; pa.setX(i, 1); p.setY(i, 5.5); p.setX(i, (Math.random() - .5) * 9); p.setZ(i, (Math.random() - .5) * 6); }
+          continue;
+        }
+        let y = p.getY(i) - dt * spd[i] * fall; const x = p.getX(i) + Math.sin(t * .6 + i) * dt * .05, z = p.getZ(i), gy = groundAt(x, z) + .012;
+        if (y <= gy) { y = gy; rest[i] = 1e-4; }
+        p.setY(i, y); p.setX(i, x);
+      }
+      p.needsUpdate = true; pa.needsUpdate = true;
       stepAvatars(dt, t);
       composer.render();
       if (warm && ++frames === 2) { scene.remove(warm); warm = null; dom.style.opacity = '1'; readyRef.current?.(); }
