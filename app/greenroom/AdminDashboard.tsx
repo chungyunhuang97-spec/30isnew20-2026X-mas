@@ -12,7 +12,7 @@ import TonightPane, { phaseZh } from './TonightPane';
 import { ADMIN_CSS } from './adminCss';
 
 type P = { id: string; kind: 'player' | 'guest'; name: string; line_user_id: string | null; line_name: string | null; avatar_url: string | null; last_seen_at: string | null };
-type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4: string; line: string; updated_at: string };
+type Card = { participant_id: string; done: boolean; updated_at: string };
 type Clip = { id: string; participant_id: string; line_no: number; url: string | null; is_test: boolean; created_at: string; mime: string | null; offset_ms?: number };
 type Data = {
   people: P[]; cards: Card[]; clips: Clip[];
@@ -31,7 +31,7 @@ type Tab = typeof TABS[number]['id'];
 
 const fmt = (s: string | null) => s ? new Date(s).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
 const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
-const filled = (c?: Card) => !!(c && c.kw1 && c.kw2 && c.kw3 && c.kw4 && c.line);
+const filled = (c?: Card) => !!c?.done;
 
 /** 主辦後台：五個分頁、橫向 bento（電腦與平板為主，手機一欄），石墨色加液態金屬邊 */
 export default function AdminDashboard() {
@@ -263,7 +263,7 @@ export default function AdminDashboard() {
                             <button type="button" className="btn sm" onClick={() => setEdit(null)}>取消</button></form>
                         : p.name}</td>
                       <td className={p.line_user_id ? '' : 'no'}>{p.line_user_id ? (p.line_name || '已綁定') : '未綁定'}</td>
-                      <td className="kw">{c ? <>#{c.kw1} #{c.kw2} #{c.kw3} <span className="candle">#{c.kw4}</span>{c.line && <div className="fnt">「{c.line}」</div>}</> : <span className="no">未填</span>}</td>
+                      <td className={filled(c) ? '' : 'no'}>{filled(c) ? <>已填好<div className="fnt">{fmt(c!.updated_at)}</div></> : c ? '填到一半' : '未填'}</td>
                       <td>{n}/{DAILY_LINES}</td>
                       <td className="act">
                         {edit?.id !== p.id && <button className="btn sm" onClick={() => setEdit({ id: p.id, name: p.name })}>改名</button>}
