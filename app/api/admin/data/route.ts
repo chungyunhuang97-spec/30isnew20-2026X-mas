@@ -14,8 +14,10 @@ export async function GET() {
     getSettings(),
   ]);
   const urls = await signedUrls(clips.map(c => c.storage_path));
+  // 主辦也是交換者：後台只回「填好了沒」，不回關鍵字與台詞內容，避免主辦先看到別人的小卡
+  const cardStatus = cards.map(c => ({ participant_id: c.participant_id, updated_at: c.updated_at, done: !!(c.kw1 && c.kw2 && c.kw3 && c.kw4 && c.line) }));
   return ok({
-    people, cards, settings,
+    people, cards: cardStatus, settings,
     clips: clips.map(c => ({ ...c, url: urls[c.storage_path] || null })),
     today: today(settings), tree: await treeState(settings), locked: cardLocked(settings),
   });

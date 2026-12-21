@@ -285,7 +285,7 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
     };
   }
 
-  const unwrap = reveal && (live.phase === 'unwrap' || live.phase === 'done' || admin)
+  const unwrap = live.phase === 'unwrap' || live.phase === 'done'
     ? seats.filter(s => s.gift_owner).map(s => ({
       to: nameOf(s.participant_id), from: nameOf(s.gift_owner), no: lotNoOf(s.gift_owner), price: s.won_price,
       card: cardOf(s.gift_owner!), kw4: cards.find(c => c.participant_id === s.gift_owner)?.kw4 || '',
