@@ -45,6 +45,7 @@ export default async function Lab() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <a className="btn solid" href="/camera">開底片相機</a>
           <a className="btn line" href="/memories">開回憶頁</a>
+          <a className="btn line" href="/greenroom/tuner">濾鏡設定器（上傳自己的照片調）</a>
           <a className="btn line" href="/api/lab?on=0" style={{ marginTop: 18, opacity: .7 }}>關閉測試模式</a>
         </div>
       ) : (

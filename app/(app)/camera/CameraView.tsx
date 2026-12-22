@@ -17,6 +17,7 @@ type Shot = { raw: HTMLCanvasElement; print: Print; key: string };
 type Knob = { k: string; label: string; min: number; max: number; step: number; grade?: boolean };
 const KNOBS: (Knob | string)[] = [
   '色彩',
+  { k: 'strength', label: '底片濃度', min: 0, max: 1, step: .01 },
   { k: 'wb', label: '白平衡', min: 0, max: 1, step: .01 },
   { k: 'temp', label: '冷暖', min: -1, max: 1, step: .01 },
   { k: 'tint', label: '綠／洋紅', min: -1, max: 1, step: .01 },
@@ -43,7 +44,7 @@ const KNOBS: (Knob | string)[] = [
 ];
 const ADJ_KEY = 'cam-adjust-v1';
 const BASE = JSON.stringify(CAMERA_LOOK);
-const knobGet = (l: CameraLook, n: Knob) => ((n.grade ? l.grade : l) as unknown as Record<string, number | undefined>)[n.k] ?? (n.k === 'skinSharp' ? 1 : 0);
+const knobGet = (l: CameraLook, n: Knob) => ((n.grade ? l.grade : l) as unknown as Record<string, number | undefined>)[n.k] ?? (n.k === 'skinSharp' || n.k === 'strength' ? 1 : 0);
 const knobSet = (l: CameraLook, n: Knob, v: number): CameraLook => n.grade ? { ...l, grade: { ...l.grade, [n.k]: v } } : { ...l, [n.k]: v };
 
 type Job = { blob: Blob; tries: number; selfie: boolean };
