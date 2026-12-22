@@ -71,13 +71,14 @@ export const FILM_PRESETS: { id: string; label: string; look: CameraLook }[] = [
  * 改版前（12/14）是 fuji＋GRADE_NEUTRAL，smooth .08、spot 1、film .45、sharp .35、glGrain .2、clarity 0、grain .26。
  */
 // 12/17 下午 Joe 調整器的參數，12/18 依 DOMANI 現場（整排燈泡、暖黃木頭、窗戶）調：光暈 .85→.55、亮部 .96→.84、冷暖 -.88→-.45、白平衡 .99→.65
+// 12/22 Joe 用設定器在自己給的戶外閃光照上調好（淡底片方向，濃度 .67）
 export const CAMERA_LOOK: CameraLook = {
-  fuji: true, smooth: .33, spot: 6.2, sharp: .1, glGrain: .12, clarity: .35, grain: 0, film: 0, halation: .55,
+  fuji: true, smooth: .52, spot: 6.05, sharp: .31, glGrain: .08, clarity: .23, grain: .01, film: 0, halation: .78, strength: .67,
   grade: {
-    sat: .86, contrast: .58, lift: .045, white: .84, shadow: [-.035, .01, .04], mid: [.01, .002, -.008], high: [-.01, -.015, .03],
-    split: 1, teal: 1, skin: 1, neutral: [-.015, .004, .02], crush: .065, expo: .82,
+    sat: 1.02, contrast: .28, lift: .01, white: .84, shadow: [.024, .008, -.08], mid: [.018, .004, -.026], high: [.062, .026, -.004],
+    split: 0, teal: 0, skin: 1, neutral: [-.004, .004, .004], crush: .035, expo: 1.33,
   },
-  skinSharp: .56, wb: .65, temp: -.45, tint: .08,
+  wb: .56, temp: .32,
 };
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);
