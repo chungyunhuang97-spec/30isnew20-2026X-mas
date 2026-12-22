@@ -50,12 +50,43 @@ const cache = new WeakMap<HTMLCanvasElement, FaceMask | null>();
 /** 已經算過的遮罩（同一張照片在調整器裡重沖時直接用） */
 export const cachedMask = (raw: HTMLCanvasElement) => cache.get(raw);
 
+/**
+ * 偵測模型是「近距離」版，整張縮成 192 格再找臉：半身照、坐著的照片臉太小會漏掉。
+ * 所以除了整張，再切成幾塊重疊的正方形各找一次，座標換回整張，重複的臉只留一張。
+ */
+function detectAll(lm: Landmarker, raw: HTMLCanvasElement): Pt[][] {
+  const W = raw.width, H = raw.height, out: Pt[][] = [];
+  const add = (f: Pt[]) => {
+    const xs = f.map(p => p.x), ys = f.map(p => p.y);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2 * W, cy = (Math.min(...ys) + Math.max(...ys)) / 2 * H, w = (Math.max(...xs) - Math.min(...xs)) * W;
+    for (const g of out) {
+      const gx = g.map(p => p.x), gy = g.map(p => p.y);
+      const ox = (Math.min(...gx) + Math.max(...gx)) / 2 * W, oy = (Math.min(...gy) + Math.max(...gy)) / 2 * H, ow = (Math.max(...gx) - Math.min(...gx)) * W;
+      if (Math.hypot(cx - ox, cy - oy) < Math.max(w, ow) * .5) return; // 同一張臉
+    }
+    out.push(f);
+  };
+  try { (lm.detect(raw).faceLandmarks || []).forEach(add); } catch (e) { console.warn('face detect', e); }
+  const S = Math.round(Math.min(W, H) * .55), step = Math.round(S * .6);
+  const tile = document.createElement('canvas'); tile.width = tile.height = S;
+  const tx = tile.getContext('2d')!;
+  const xs: number[] = [], ys: number[] = [];
+  for (let x = 0; ; x += step) { xs.push(Math.min(x, W - S)); if (x + S >= W) break; }
+  for (let y = 0; ; y += step) { ys.push(Math.min(y, H - S)); if (y + S >= H) break; }
+  for (const y0 of ys) for (const x0 of xs) {
+    tx.clearRect(0, 0, S, S); tx.drawImage(raw, x0, y0, S, S, 0, 0, S, S);
+    try {
+      for (const f of lm.detect(tile).faceLandmarks || []) add(f.map(p => ({ x: (x0 + p.x * S) / W, y: (y0 + p.y * S) / H })));
+    } catch (e) { console.warn('face detect tile', e); }
+  }
+  return out;
+}
+
 export async function faceMask(raw: HTMLCanvasElement): Promise<FaceMask | null> {
   if (cache.has(raw)) return cache.get(raw)!;
   const lm = await landmarker();
   if (!lm) return null; // 模型載不到：不快取，下次再試
-  let faces: Pt[][] = [];
-  try { faces = lm.detect(raw).faceLandmarks || []; } catch (e) { console.warn('face detect', e); }
+  const faces = detectAll(lm, raw);
   const W = raw.width, H = raw.height, k = MASK_LONG / Math.max(W, H);
   const mw = Math.round(W * k), mh = Math.round(H * k);
   const out = document.createElement('canvas'); out.width = mw; out.height = mh;

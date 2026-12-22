@@ -47,7 +47,8 @@ void main(){
   float dark=lum(wide)-lum(fine);
   float red=(fine.r-fine.g)-(wide.r-wide.g);
   float spot=smoothstep(.015,.06,dark*spotAmt)+smoothstep(.012,.05,red*spotAmt);
-  spot=clamp(spot,0.,1.);
+  // 暗太多的是頭髮、睫毛影子、陰影，不是痘痘（痘痘頂多比周圍暗兩成多）
+  spot=clamp(spot,0.,1.)*(1.-smoothstep(.22,.38,dark/max(lum(wide),.05)));
   // 磨皮：中頻抹勻、紋理留著
   vec3 sm=mix(c,base+tex*texKeep,smoothAmt);
   // 去痘：換成周圍的膚色，紋理留一點
