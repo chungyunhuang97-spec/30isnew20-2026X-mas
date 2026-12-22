@@ -99,6 +99,11 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
     o.connect(g).connect(ac.destination); o.start(at); o.stop(at + dur + .02);
   }
 
+  /** 3、2、1 拍點用這句的第一個音，大家才會從同一個調起音。最後一拍要短，開唱前收乾淨才不會錄進歌裡 */
+  function countIn(t0: number) {
+    for (let i = 0; i < 3; i++) tone(tl[0].midi, t0 + i * BEAT, i < 2 ? .3 : .12);
+  }
+
   function ensureGL() {
     const c = canvasRef.current; if (!c) return null;
     if (glRef.current === undefined) {
@@ -132,7 +137,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
   function hear() {
     const ac = ensureAudio(); if (!ac || hearing) return;
     const t0 = ac.currentTime + .05;
-    for (let i = 0; i < 3; i++) tone(i === 2 ? 81 : 76, t0 + i * BEAT, .07, .14, 'sine');
+    countIn(t0);
     const mt = t0 + 3 * BEAT; tl.forEach(n => tone(n.midi, mt + n.start, n.dur * .92));
     setHearing(true); setTimeout(() => setHearing(false), (3 * BEAT + CLIP_SECONDS) * 1000 + 200);
   }
@@ -143,7 +148,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
     setPhase('count'); setCount(3); setElapsed(-1);
     const t0 = ac ? ac.currentTime + .05 : 0;
     // 3、2、1 拍點
-    if (ac) for (let i = 0; i < 3; i++) tone(i === 2 ? 81 : 76, t0 + i * BEAT, .07, .14, 'sine');
+    if (ac) countIn(t0);
     [2, 1].forEach((n, i) => setTimeout(() => setCount(n), (i + 1) * BEAT * 1000));
 
     const c = canvasRef.current!;
