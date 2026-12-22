@@ -107,6 +107,24 @@ export default function Tuner() {
     return () => cancelAnimationFrame(frame.current);
   }, [paint]);
 
+  // 一打開就載入 Joe 給的戶外閃光範例照（只有主辦讀得到），不用自己上傳
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      setBusy(true);
+      const list: Photo[] = [];
+      for (const n of [1, 2]) {
+        try {
+          const r = await fetch(`/api/tuner/sample?n=${n}`); if (!r.ok) continue;
+          const raw = await normalize(await r.blob()); await prepareFaces(raw);
+          list.push({ name: `範例閃光照 ${n}`, raw });
+        } catch { /* 沒有就算了 */ }
+      }
+      if (alive) { setPhotos(p => [...list, ...p]); setBusy(false); }
+    })();
+    return () => { alive = false; };
+  }, []);
+
   async function add(files: FileList | null) {
     if (!files?.length) return;
     setBusy(true);
@@ -120,8 +138,8 @@ export default function Tuner() {
   }
 
   const setNum = (k: string, v: number) => setLook(l => (k in l.grade ? { ...l, grade: { ...l.grade, [k]: v } } : { ...l, [k]: v }));
-  const getNum = (k: string) => (k in look.grade ? (look.grade as unknown as Record<string, number>)[k] : (look as unknown as Record<string, number>)[k]) ?? (k === 'skinSharp' ? 1 : 0);
-  const defNum = (k: string) => (k in GRADE_NEUTRAL ? (GRADE_NEUTRAL as unknown as Record<string, number>)[k] : (CAMERA_LOOK as unknown as Record<string, number>)[k]) ?? 0;
+  const getNum = (k: string) => (k in look.grade ? (look.grade as unknown as Record<string, number>)[k] : (look as unknown as Record<string, number>)[k]) ?? (k === 'skinSharp' || k === 'strength' ? 1 : 0);
+  const defNum = (k: string) => (k in GRADE_NEUTRAL ? (GRADE_NEUTRAL as unknown as Record<string, number>)[k] : (CAMERA_LOOK as unknown as Record<string, number>)[k]) ?? (k === 'skinSharp' || k === 'strength' ? 1 : 0);
   const setRgb = (z: typeof ZONES[number]['k'], i: number, v: number) => setLook(l => {
     const a = [...(l.grade[z] ?? [0, 0, 0])] as [number, number, number]; a[i] = v;
     return { ...l, grade: { ...l.grade, [z]: a } };
