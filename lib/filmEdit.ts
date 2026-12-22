@@ -124,70 +124,36 @@ type Rect = [number, number, number, number];
 /** 影片區：直的上下留帶子，橫的只留下面 */
 const areaOf = (r: Ratio): Rect => r.h > r.w ? [0, 112, r.w, 928] : [0, 0, r.w, 624];
 
-let tiny: HTMLCanvasElement | null = null;
-/** 模糊底：縮到很小再放大，比 filter 快，Safari 也能用 */
-function drawBlur(x: Ctx, v: HTMLCanvasElement | OffscreenCanvas, dx: number, dy: number, dw: number, dh: number) {
-  tiny ||= document.createElement('canvas'); tiny.width = 24; tiny.height = 18;
-  const t = tiny.getContext('2d')!; t.imageSmoothingQuality = 'high'; t.drawImage(v, 0, 0, 24, 18);
-  const s = Math.max(dw / v.width, dh / v.height) * 1.15, w = v.width * s, h = v.height * s;
-  x.imageSmoothingQuality = 'high';
-  x.drawImage(tiny, dx + (dw - w) / 2, dy + (dh - h) / 2, w, h);
-  x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(dx, dy, dw, dh);
-}
-
 /**
- * 以臉為中心裁切：視窗盡量填滿格子，臉的左右上下至少留一成；
- * 臉太大裁不下時改成縮小整個畫面放進去，背後墊模糊放大的同一支影片
+ * 裁切：影片一定填滿格子，不留模糊邊。臉放得下就稍微偏上、四周留一成；
+ * 放不下時保住下巴和嘴，頭髮可以出格
  */
 function drawFocus(x: Ctx, v: HTMLCanvasElement | OffscreenCanvas, f: Face, dx: number, dy: number, dw: number, dh: number, zoom = 1) {
   const vw = v.width, vh = v.height; if (!vw || !vh) return;
-  const a = dw / dh;
-  let cw = vw / a > vh ? vh * a : vw, ch = cw / a;
-  cw /= zoom; ch /= zoom;
-  const fw = f.w * vw, fh = f.h * vh;
-  const needW = fw / .8, needH = fh / .8;
-  const fits = needW <= cw && needH <= ch;
-  x.save(); x.beginPath(); x.rect(dx, dy, dw, dh); x.clip();
-  if (!fits) {
-    drawBlur(x, v, dx, dy, dw, dh);
-    // 前景：放大到臉剛好塞得下
-    let ww = Math.min(vw, Math.max(cw, needW)), hh = Math.min(vh, Math.max(ch, needH));
-    ww = Math.min(vw, Math.max(ww, hh * a)); hh = Math.min(vh, Math.max(hh, ww / a));
-    const sx = Math.min(vw - ww, Math.max(0, f.cx * vw - ww / 2)), sy = Math.min(vh - hh, Math.max(0, f.cy * vh - hh * .45));
-    const s = Math.min(dw / ww, dh / hh), ow = ww * s, oh = hh * s;
-    x.drawImage(v, sx, sy, ww, hh, dx + (dw - ow) / 2, dy + (dh - oh) / 2, ow, oh);
-  } else {
-    // 臉稍微偏上（眼睛在上三分之一附近），但不能讓臉碰到邊
-    let sx = f.cx * vw - cw / 2, sy = f.cy * vh - ch * .45;
-    const fl = (f.cx - f.w / 2) * vw, fr = (f.cx + f.w / 2) * vw, ft = (f.cy - f.h / 2) * vh, fb = (f.cy + f.h / 2) * vh;
-    const mx = cw * .1, my = ch * .1;
-    sx = Math.min(sx, fl - mx); sx = Math.max(sx, fr + mx - cw);
-    sy = Math.min(sy, ft - my); sy = Math.max(sy, fb + my - ch);
-    sx = Math.min(vw - cw, Math.max(0, sx)); sy = Math.min(vh - ch, Math.max(0, sy));
-    x.drawImage(v, sx, sy, cw, ch, dx, dy, dw, dh);
-  }
-  x.restore();
+  const a = dw / dh, full = vw / a > vh ? vh * a : vw, cw = full / zoom, ch = cw / a;
+  const fw = f.w * vw, fh = f.h * vh, mx = Math.max(0, Math.min(cw * .1, (cw - fw) / 2)), my = Math.max(0, Math.min(ch * .1, (ch - fh) / 2));
+  let sx = f.cx * vw - cw / 2, sy = f.cy * vh - ch * .45;
+  if (fw < cw) sx = Math.max(Math.min(sx, f.cx * vw - fw / 2 - mx), f.cx * vw + fw / 2 + mx - cw);
+  sy = Math.max(Math.min(sy, f.cy * vh - fh / 2 - my), f.cy * vh + fh / 2 + my - ch);
+  sx = Math.min(vw - cw, Math.max(0, sx)); sy = Math.min(vh - ch, Math.max(0, sy));
+  x.drawImage(v, sx, sy, cw, ch, dx, dy, dw, dh);
 }
 
-/** 整支影片完整放進格子（不裁），背後墊模糊放大的同一支影片。現場大合照用這個，才不會切到旁邊的人 */
-function drawContain(x: Ctx, v: HTMLCanvasElement | OffscreenCanvas, dx: number, dy: number, dw: number, dh: number) {
-  x.save(); x.beginPath(); x.rect(dx, dy, dw, dh); x.clip();
-  drawBlur(x, v, dx, dy, dw, dh);
-  const s = Math.min(dw / v.width, dh / v.height), w = v.width * s, h = v.height * s;
+/** 現場大合照：f 框住所有人的臉。滿版裁得下全部的人就滿版，不行就整張放進黑底，才不會切掉旁邊的人 */
+function drawGroup(x: Ctx, v: HTMLCanvasElement | OffscreenCanvas, f: Face, dx: number, dy: number, dw: number, dh: number) {
+  const vw = v.width, vh = v.height, cw = Math.min(vw, vh * dw / dh);
+  if (f.w * vw <= cw && f.h * vh <= cw * dh / dw) return drawFocus(x, v, f, dx, dy, dw, dh);
+  const s = Math.min(dw / vw, dh / vh), w = vw * s, h = vh * s;
   x.drawImage(v, dx + (dw - w) / 2, dy + (dh - h) / 2, w, h);
-  x.restore();
 }
 
+/** 排格子：挑排數讓每格都接近方形，不會有一格特別扁（臉塞不下）。每排撐滿，不留空格 */
 function gridRects(n: number, [ax, ay, aw, ah]: Rect): Rect[] {
-  // 直的畫面多疊幾排、少幾欄
-  const cols = ah > aw ? (n <= 2 ? 1 : n <= 6 ? 2 : 3) : (n <= 1 ? 1 : n <= 4 ? 2 : 3), rows = Math.ceil(n / cols), g = 4, out: Rect[] = [];
-  const rh = (ah - g * (rows - 1)) / rows;
-  for (let r = 0; r < rows; r++) {
-    const inRow = r === rows - 1 ? n - cols * (rows - 1) : cols; // 最後一排撐滿，不留空格
-    const cw = (aw - g * (inRow - 1)) / inRow;
-    for (let c = 0; c < inRow; c++) out.push([ax + c * (cw + g), ay + r * (rh + g), cw, rh]);
-  }
-  return out;
+  const g = 4, rowsOf = (r: number) => Array.from({ length: r }, (_, i) => Math.floor((n + i) / r));
+  const cell = (r: number, k: number) => [(aw - g * (k - 1)) / k, (ah - g * (r - 1)) / r];
+  const worst = (r: number) => Math.max(...rowsOf(r).map(k => { const [w, h] = cell(r, k); return Math.abs(Math.log(w / h)); }));
+  const r = Array.from({ length: n }, (_, i) => i + 1).reduce((b, c) => worst(c) < worst(b) ? c : b, 1);
+  return rowsOf(r).flatMap((k, row) => { const [w, h] = cell(r, k); return Array.from({ length: k }, (_, c): Rect => [ax + c * (w + g), ay + row * (h + g), w, h]); });
 }
 
 function sans() { return getComputedStyle(document.documentElement).getPropertyValue('--en').trim() || 'system-ui'; }
@@ -202,7 +168,7 @@ function drawShot(x: Ctx, cut: CutId, R: Ratio, li: number, sh: Shot, lt: number
   let area = areaOf(R);
   if (cut === 'cinema') { const [ax, ay, aw, ah] = area; area = R.h > R.w ? [40, ay + 64, aw - 80, ah - 128] : [ax + (aw - 740) / 2, ay + 44, 740, ah - 69]; }
   const cell = (i: number, r: Rect) => { const f = frames[i]; if (f) drawFocus(x, f.img, f.face, ...r, zoom); };
-  if (frames.length === 1 && li === LAST) { const f = frames[0]; if (f) drawContain(x, f.img, ...area); }
+  if (frames.length === 1 && li === LAST) { const f = frames[0]; if (f) drawGroup(x, f.img, f.face, ...area); }
   else if (cut === 'stack') gridRects(frames.length, area).forEach((r, i) => { if (sh.who.includes(i)) cell(i, r); else { x.fillStyle = '#1c0d10'; x.fillRect(...r); } });
   else gridRects(sh.who.length, area).forEach((r, k) => cell(sh.who[k], r));
 }
