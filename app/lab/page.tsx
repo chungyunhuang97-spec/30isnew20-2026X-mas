@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { Curtain } from '../error';
 import { me } from '@/lib/state';
 import { getLive } from '@/lib/live';
 import { canLab, labCookie, LAB_HOURS } from '@/lib/lab';
@@ -15,7 +17,8 @@ export const metadata: Metadata = { title: 'Lab · 30 is the New 20', robots: { 
 export default async function Lab() {
   const p = await me();
   if (!p) redirect('/');
-  if (!canLab(p)) notFound();
+  // 不是主辦：寫出目前登入的是誰，方便判斷是不是登錯帳號
+  if (!canLab(p)) return <Curtain title="Host only" en="這頁只給主辦" body={`你目前登入的是「${p.name}」（${p.kind === 'player' ? '交換者' : '來賓'}）。這頁只有主辦崇耘的帳號能開。`} action={<Link className="btn solid" href="/">回到首頁</Link>} />;
   const [live, cookie, shots] = await Promise.all([
     getLive(), labCookie(),
     rest<{ id: string }[]>(`xmas_photos?is_test=eq.true&uploaded=eq.true&select=id`),
