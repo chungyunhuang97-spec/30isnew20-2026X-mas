@@ -6,14 +6,14 @@ import { LINES } from '@/lib/lyrics';
 
 export type MyClip = { line_no: number; url: string; md: string };
 
-/** 回顧自己交過的影片 */
-export default function MyClips({ clips }: { clips: MyClip[] }) {
+/** 回顧自己交過的影片。openLine：打開時先播哪一句，沒給就播最新的 */
+export default function MyClips({ clips, openLine, label = '看我錄的', primary = false }: { clips: MyClip[]; openLine?: number; label?: string; primary?: boolean }) {
   const [open, setOpen] = useState(false);
   const [cur, setCur] = useState(0);
   if (!clips.length) return null;
   const c = clips[Math.min(cur, clips.length - 1)];
   return (<>
-    <button className="btn line" onClick={() => { setCur(clips.length - 1); setOpen(true); }}>看我錄的</button>
+    <button className={`btn ${primary ? 'solid' : 'line'}`} onClick={() => { const i = clips.findIndex(x => x.line_no === openLine); setCur(i < 0 ? clips.length - 1 : i); setOpen(true); }}>{label}</button>
     <Sheet open={open} onClose={() => setOpen(false)} label="我錄的影片">
       <div className="row"><span className="cap">My takes</span><span className="cap">{clips.filter(c => c.line_no <= DAILY_LINES).length} / {DAILY_LINES}</span></div>
       <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#000', borderRadius: 14, overflow: 'hidden', marginTop: 12 }}>
@@ -31,6 +31,8 @@ export default function MyClips({ clips }: { clips: MyClip[] }) {
           ))}
         </div>
       )}
+      {/* 導覽列浮在面板上面，底部留空間，不然歌詞和日期會被蓋住 */}
+      <div aria-hidden style={{ height: 'calc(var(--nav-clear) - 24px - var(--safe-b))' }} />
     </Sheet>
   </>);
 }

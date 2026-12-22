@@ -27,10 +27,14 @@ export default async function Chorus() {
   const dayNo = t.date.slice(8);
   const line = t.line ? LINES[t.line - 1] : null;
 
+  const isFinal = t.line === FINAL_LINE;
+  // 今天這句已經交了：打勾、可以回看，錄影按鈕退成「重錄」
+  const doneToday = t.canRecord && done.has(t.line!);
+
   let status: string;
   if (t.beforeStart) status = `${fmtMD(SCHEDULE[0].date)} 開始，每天唱一句`;
-  else if (t.canRecord && t.line === FINAL_LINE) status = done.has(FINAL_LINE) ? '全員合唱已經錄好，想重錄也可以' : '今晚由你的手機錄全員合唱';
-  else if (t.canRecord) status = done.has(t.line!) ? '今天已經交了，想重錄也可以' : '今天換你唱';
+  else if (t.canRecord && t.line === FINAL_LINE) status = doneToday ? '全員合唱錄好了' : '今晚由你的手機錄全員合唱';
+  else if (t.canRecord) status = doneToday ? '今天的 3 秒錄好了' : '今天換你唱';
   else if (t.line === FINAL_LINE) status = '最後一句今晚全員一起錄';
   else status = '倒數合唱已經結束';
 
@@ -51,16 +55,24 @@ html:has(main.ch-fix),body:has(main.ch-fix){overflow:hidden;overscroll-behavior:
 
         <ChorusCalendar days={SCHEDULE.map(d => ({ date: d.date, md: fmtMD(d.date), line: d.line, done: done.has(d.line) }))} today={t.date} />
 
-        <div style={{ marginTop: 18 }}>
-          <span className="cap">{line ? `Line ${String(t.line).padStart(2, '0')} · ` : ''}{status}</span>
-          {line && <div style={{ fontFamily: 'var(--en)', fontSize: 19, letterSpacing: '-.005em', marginTop: 6 }}>{line.text}</div>}
+        <div style={{ marginTop: 18, display: 'flex', alignItems: 'center', gap: 14 }}>
+          {doneToday && (
+            <span aria-hidden style={{ flex: 'none', width: 40, height: 40, borderRadius: '50%', background: 'var(--candle)', display: 'grid', placeItems: 'center' }}>
+              <svg width="20" height="20" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="#0B0708" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </span>
+          )}
+          <div>
+            <span className="cap" style={doneToday ? { color: 'var(--candle)' } : undefined}>{line ? `Line ${String(t.line).padStart(2, '0')} · ` : ''}{status}</span>
+            {line && <div style={{ fontFamily: 'var(--en)', fontSize: 19, letterSpacing: '-.005em', marginTop: doneToday ? 0 : 6 }}>{line.text}</div>}
+          </div>
         </div>
 
-        <div style={{ marginTop: 18 }}>
+        <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {doneToday && <MyClips clips={mine} openLine={t.line!} label={isFinal ? '看全員合唱' : '看今天錄的'} primary />}
           {t.canRecord
-            ? <Link className={`btn ${done.has(t.line!) ? 'line' : 'solid'}`} href="/record">{t.line === FINAL_LINE ? (done.has(FINAL_LINE) ? '重錄全員合唱' : '錄全員合唱') : done.has(t.line!) ? '重錄今天這句' : '錄今天的 3 秒'}</Link>
+            ? <Link className={`btn ${doneToday ? 'line' : 'solid'}`} href="/record">{`${doneToday ? '重錄' : '錄'}${isFinal ? '全員合唱' : '今天的 3 秒'}`}</Link>
             : <Link className="btn line" href="/record">先試錄看看</Link>}
-          {mine.length > 0 && <div style={{ marginTop: 10 }}><MyClips clips={mine} /></div>}
+          {!doneToday && <MyClips clips={mine} />}
         </div>
       </div>
     </main>
