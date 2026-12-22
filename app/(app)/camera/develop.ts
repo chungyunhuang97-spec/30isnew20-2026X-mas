@@ -1,6 +1,13 @@
 import { FilmGL } from '@/lib/filmgl';
 import { cameraLut, type CameraLook } from '@/lib/cameraLook';
 import { addGrain, autoWhite, clarity, halation } from './filmLook';
+import { cachedMask, faceMask } from '@/lib/faceMask';
+import { Retoucher } from '@/lib/retouch';
+
+/** 找臉（最多等 8 秒，模型還沒載好或太慢就用舊的膚色磨皮，不會卡住快門） */
+export async function prepareFaces(raw: HTMLCanvasElement) {
+  await Promise.race([faceMask(raw).catch(() => null), new Promise(r => setTimeout(r, 8000))]);
+}
 
 /** 底片尺寸：135 底片 2:3，直拍出直幅、橫拍出橫幅 */
 const SHORT = 1200, LONG = 1800;
@@ -76,13 +83,27 @@ export class Developer {
   private gl: FilmGL | null | undefined = undefined;
   private glCanvas: HTMLCanvasElement | null = null;
   private lutKey = '';
+  private rt: Retoucher | null | undefined = undefined;
 
   render(raw: HTMLCanvasElement, look: CameraLook): HTMLCanvasElement {
-    const W = raw.width, H = raw.height;
+    const src = raw, W = raw.width, H = raw.height;
     if (look.wb) {
       // 先在原始畫面做白平衡，再進底片調色
       const c = document.createElement('canvas'); c.width = W; c.height = H;
       const cx = c.getContext('2d')!; cx.drawImage(raw, 0, 0); autoWhite(cx, W, H, look.wb); raw = c;
+    }
+    // 有找過臉：磨皮與去痘只在臉上做（lib/retouch），底片那層就不再用顏色猜皮膚
+    const mask = cachedMask(src);
+    let faceDone = false;
+    if (mask) {
+      if (mask.faces && (look.smooth > 0 || look.spot > 0)) {
+        if (this.rt === undefined) this.rt = Retoucher.create();
+        if (this.rt) {
+          const c = document.createElement('canvas'); c.width = W; c.height = H;
+          c.getContext('2d')!.drawImage(this.rt.render(raw, mask.canvas, { smooth: look.smooth, spot: look.spot }), 0, 0);
+          raw = c; faceDone = true;
+        }
+      } else faceDone = true;
     }
     if (this.gl === undefined) {
       const c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -96,7 +117,7 @@ export class Developer {
       if (this.glCanvas.width !== W || this.glCanvas.height !== H) { this.glCanvas.width = W; this.glCanvas.height = H; } // 橫拍、直拍輪流時換方向
       const key = JSON.stringify([look.fuji, look.grade, look.temp ?? 0, look.tint ?? 0]);
       if (key !== this.lutKey) { gl.setLut(cameraLut(look)); this.lutKey = key; }
-      gl.smooth = look.smooth; gl.spot = look.spot; gl.skinSharp = look.skinSharp ?? 1; gl.lutAmount = 1; gl.film = look.film; gl.sharp = look.sharp; gl.grain = look.glGrain;
+      gl.smooth = faceDone ? 0 : look.smooth; gl.spot = faceDone ? 0 : look.spot; gl.skinSharp = look.skinSharp ?? 1; gl.lutAmount = 1; gl.film = look.film; gl.sharp = look.sharp; gl.grain = look.glGrain;
       gl.render(raw, false);
       x.drawImage(this.glCanvas, 0, 0);
     } else x.drawImage(raw, 0, 0);

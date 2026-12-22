@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CAMERA_LOOK, FILM_PRESETS, GRADE_NEUTRAL, type CameraLook } from '@/lib/cameraLook';
 import { GRADES, type Grade } from '@/lib/grade';
-import { Developer, normalize } from '../../(app)/camera/develop';
+import { Developer, normalize, prepareFaces } from '../../(app)/camera/develop';
 
 /**
  * 底片相機濾鏡設定器（只有主辦看得到）。
@@ -111,7 +111,7 @@ export default function Tuner() {
     setBusy(true);
     const list: Photo[] = [];
     for (const f of Array.from(files)) {
-      try { list.push({ name: f.name, raw: await normalize(f) }); } catch { setMsg(`${f.name} 讀不到`); }
+      try { const raw = await normalize(f); await prepareFaces(raw); list.push({ name: f.name, raw }); } catch { setMsg(`${f.name} 讀不到`); }
     }
     setCur(photos.length);
     setPhotos(p => [...p, ...list]);

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { CAMERA_LOOK, type CameraLook } from '@/lib/cameraLook';
-import { Developer, normalize } from './develop';
+import { Developer, normalize, prepareFaces } from './develop';
+import { warmFaceMask } from '@/lib/faceMask';
 import { useLive } from '@/components/useLive';
 import type { CameraState } from '@/lib/camera';
 import ZoomImage from '@/components/ZoomImage';
@@ -78,6 +79,8 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   }, []);
   // 階段變了（例如主辦按結束）就重抓相機狀態
   useEffect(() => { refresh(); }, [live?.phase, refresh]);
+  // 能拍了就先在背景載臉部偵測模型，第一張不用等
+  useEffect(() => { if (cam.canShoot) warmFaceMask(); }, [cam.canShoot]);
 
   function click() {
     const ac = audio.current; if (!ac) return;
@@ -99,6 +102,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
   /** 把 iPhone 拍的照片沖成底片調的 JPEG（只在背景處理，正式模式拍的人看不到） */
   async function develop(f: Blob, selfie: boolean): Promise<{ blob: Blob | null; raw: HTMLCanvasElement }> {
     const raw = await normalize(f, selfie);
+    await prepareFaces(raw);
     return { blob: await print(raw, cam.test ? look : CAMERA_LOOK), raw };
   }
   function print(raw: HTMLCanvasElement, look: CameraLook): Promise<Blob | null> {
