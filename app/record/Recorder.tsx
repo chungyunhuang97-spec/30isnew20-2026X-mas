@@ -212,7 +212,10 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       const j2 = await r2.json(); if (!r2.ok) throw new Error(j2.error);
       stopCamera(); setSubmittedBefore(true); setPhase('done');
       // 交出去就直接回樹，看自己那顆燈亮起來（淡出後用前端導頁，樹不用重新下載）
-      if (!practice) { setLeaving(true); setTimeout(() => { router.refresh(); router.push(j2.replaced ? '/home?redo=1' : '/home?lit=1'); }, 650); }
+      if (!practice) { setLeaving(true); setTimeout(() => {
+        // 順序不能反：refresh 還沒跑完就 push 會被 Next 丟掉，合唱頁會繼續用錄影前預先載入的舊畫面（還寫著「錄今天的 3 秒」）
+        router.push(j2.replaced ? '/home?redo=1' : '/home?lit=1'); router.refresh();
+      }, 650); }
     } catch (e) {
       setErr(e instanceof Error && e.message ? e.message : '上傳失敗'); setPhase('review');
     }
