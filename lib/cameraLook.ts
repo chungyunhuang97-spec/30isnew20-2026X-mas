@@ -26,6 +26,8 @@ export type CameraLook = {
   tint?: number;
   /** 底片濃度：整組調色（富士底色＋grade＋冷暖）跟原色混合的比例，0 是原色、1 是全套；沒寫就是 1 */
   strength?: number;
+  /** 自動曝光：照臉（沒臉看整張）的亮度補曝光，0 關、1 全補；閃光照幾乎不動、室內沒閃光的會補亮。沒寫就是 0 */
+  autoExpo?: number;
 };
 
 export const GRADE_NEUTRAL: Grade = {
@@ -78,7 +80,7 @@ export const CAMERA_LOOK: CameraLook = {
     sat: 1.02, contrast: .28, lift: .01, white: .84, shadow: [.024, .008, -.08], mid: [.018, .004, -.026], high: [.062, .026, -.004],
     split: 0, teal: 0, skin: 1, neutral: [-.004, .004, .004], crush: .035, expo: 1.33,
   },
-  wb: .56, temp: .32,
+  wb: .56, temp: .32, autoExpo: 1,
 };
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);

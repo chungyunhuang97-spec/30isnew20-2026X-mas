@@ -1,7 +1,7 @@
 import { FilmGL } from '@/lib/filmgl';
 import { cameraLut, type CameraLook } from '@/lib/cameraLook';
 import { addGrain, autoWhite, clarity, halation } from './filmLook';
-import { cachedMask, faceMask } from '@/lib/faceMask';
+import { cachedMask, faceMask, type FaceMask } from '@/lib/faceMask';
 import { Retoucher } from '@/lib/retouch';
 
 /** 找臉（最多等 8 秒，模型還沒載好或太慢就用舊的膚色磨皮，不會卡住快門） */
@@ -78,6 +78,38 @@ export async function normalize(f: Blob, selfie = false): Promise<HTMLCanvasElem
   return c;
 }
 
+/**
+ * 自動曝光（12/22 Joe：不要不管有沒有閃光都同一種亮度）。
+ * iPhone 網頁拍照會拿掉 EXIF 的閃光紀錄，所以改量畫面：有臉量臉的膚色亮度，沒臉量整張中間亮度，
+ * 跟 Joe 調參數時那兩張戶外閃光照的亮度（FACE_REF、SCENE_REF）比，算出曝光要乘多少。
+ * 閃光照臉夠亮就幾乎不動；室內沒閃光臉暗就補，但有上下限，暗場不硬拉。amt 0 關、1 全補。
+ */
+const FACE_REF = .48, SCENE_REF = .5, GAIN_MIN = .8, GAIN_MAX = 1.45;
+export function measureLight(raw: HTMLCanvasElement, mask: FaceMask | null): { face: number | null; scene: number } {
+  const w = mask ? mask.canvas.width : Math.round(raw.width * 480 / Math.max(raw.width, raw.height));
+  const h = mask ? mask.canvas.height : Math.round(raw.height * 480 / Math.max(raw.width, raw.height));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(raw, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data;
+  const m = mask?.faces ? mask.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h).data : null;
+  let fs = 0, fw = 0;
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += 4) {
+    const l = (.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]) | 0;
+    hist[l]++;
+    if (m && m[i + 3] > 0) { const k = m[i] / 255; fs += l * k; fw += k; }
+  }
+  // 整張用 70 百分位，閃光照背景很黑也不會被拖太低
+  let acc = 0, p70 = 0; const total = d.length / 4;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= total * .7) { p70 = v; break; } }
+  return { face: fw > 30 ? fs / fw / 255 : null, scene: p70 / 255 };
+}
+export function exposureGain(raw: HTMLCanvasElement, mask: FaceMask | null, amt: number) {
+  const { face, scene } = measureLight(raw, mask);
+  const g = face != null ? Math.pow(FACE_REF / Math.max(face, .05), amt) : Math.pow(SCENE_REF / Math.max(scene, .05), amt * .6);
+  return Math.max(GAIN_MIN, Math.min(GAIN_MAX, g));
+}
+
 /** 沖洗：把轉正好的畫面套上底片成像。相機與濾鏡設定器共用，確保看到的跟拍出來的一樣 */
 export class Developer {
   private gl: FilmGL | null | undefined = undefined;
@@ -94,6 +126,10 @@ export class Developer {
     }
     // 有找過臉：磨皮與去痘只在臉上做（lib/retouch），底片那層就不再用顏色猜皮膚
     const mask = cachedMask(src);
+    if (look.autoExpo) {
+      const g = exposureGain(raw, mask ?? null, look.autoExpo);
+      if (g !== 1) look = { ...look, grade: { ...look.grade, expo: (look.grade.expo ?? 1) * g } };
+    }
     let faceDone = false;
     if (mask) {
       if (mask.faces && (look.smooth > 0 || look.spot > 0)) {
