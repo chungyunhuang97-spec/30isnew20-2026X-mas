@@ -36,6 +36,7 @@ const TONE: Num[] = [
 ];
 const COLOR: Num[] = [
   { k: 'strength', label: '底片濃度', min: 0, max: 1, step: .01, hint: '覺得底片色太重就往左，0 是原本的顏色' },
+  { k: 'autoExpo', label: '自動曝光', min: 0, max: 1, step: .01, hint: '量臉的亮度自動補曝光：閃光照幾乎不動、沒閃光的暗照補亮（最多 1.45 倍）。0 關掉' },
   { k: 'sat', label: '飽和度', min: .4, max: 1.4, step: .01 },
   { k: 'skin', label: '膚色保護', min: 0, max: 1, step: .01, hint: '膚色少吃色偏與降飽和' },
   { k: 'split', label: '青橙分離', min: 0, max: 1, step: .01 },

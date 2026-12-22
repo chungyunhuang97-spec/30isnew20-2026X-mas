@@ -18,6 +18,7 @@ type Knob = { k: string; label: string; min: number; max: number; step: number; 
 const KNOBS: (Knob | string)[] = [
   '色彩',
   { k: 'strength', label: '底片濃度', min: 0, max: 1, step: .01 },
+  { k: 'autoExpo', label: '自動曝光', min: 0, max: 1, step: .01 },
   { k: 'wb', label: '白平衡', min: 0, max: 1, step: .01 },
   { k: 'temp', label: '冷暖', min: -1, max: 1, step: .01 },
   { k: 'tint', label: '綠／洋紅', min: -1, max: 1, step: .01 },
