@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CAMERA_LOOK, FILM_PRESETS, GRADE_NEUTRAL, type CameraLook } from '@/lib/cameraLook';
 import { GRADES, type Grade } from '@/lib/grade';
-import { Developer, normalize } from '../../(app)/camera/develop';
+import { Developer, normalize, prepareFaces } from '../../(app)/camera/develop';
 
 /**
  * 底片相機濾鏡設定器（只有主辦看得到）。
@@ -35,14 +35,15 @@ const TONE: Num[] = [
   { k: 'crush', label: '黑位壓深', min: 0, max: .1, step: .005, hint: '背景暗部更黑、更有層次' },
 ];
 const COLOR: Num[] = [
+  { k: 'strength', label: '底片濃度', min: 0, max: 1, step: .01, hint: '覺得底片色太重就往左，0 是原本的顏色' },
   { k: 'sat', label: '飽和度', min: .4, max: 1.4, step: .01 },
   { k: 'skin', label: '膚色保護', min: 0, max: 1, step: .01, hint: '膚色少吃色偏與降飽和' },
   { k: 'split', label: '青橙分離', min: 0, max: 1, step: .01 },
   { k: 'teal', label: '綠色偏青', min: 0, max: 1, step: .01 },
 ];
 const TEXTURE: Num[] = [
-  { k: 'smooth', label: '磨皮', min: 0, max: .8, step: .01 },
-  { k: 'spot', label: '去痘倍數', min: 0, max: 2.5, step: .05 },
+  { k: 'smooth', label: '磨皮', min: 0, max: 1, step: .01, hint: '只修偵測到的臉，保留毛孔，只抹勻泛紅與不均' },
+  { k: 'spot', label: '去痘', min: 0, max: 12, step: .05, hint: '只在臉上找比周圍暗或紅的小點，眼、眉、唇、鼻孔不動' },
   { k: 'sharp', label: '銳利', min: 0, max: 1, step: .01 },
   { k: 'skinSharp', label: '膚色上的銳利比例', min: 0, max: 1, step: .01, hint: '調低可避免痘疤、毛孔被銳化拉回來' },
   { k: 'clarity', label: '局部對比（立體感）', min: 0, max: .6, step: .01 },
@@ -111,7 +112,7 @@ export default function Tuner() {
     setBusy(true);
     const list: Photo[] = [];
     for (const f of Array.from(files)) {
-      try { list.push({ name: f.name, raw: await normalize(f) }); } catch { setMsg(`${f.name} 讀不到`); }
+      try { const raw = await normalize(f); await prepareFaces(raw); list.push({ name: f.name, raw }); } catch { setMsg(`${f.name} 讀不到`); }
     }
     setCur(photos.length);
     setPhotos(p => [...p, ...list]);
@@ -158,7 +159,7 @@ export default function Tuner() {
             <span className="cap">Greenroom · Darkroom tuner</span>
             <h1>底片相機濾鏡設定器</h1>
           </div>
-          <Link href="/greenroom" className="btn sm line">回後台</Link>
+          <button className="btn sm line" onClick={() => history.back()}>返回</button>
         </header>
         <div className="tn-pic"
           onPointerMove={e => { if (view !== 'split' || e.buttons !== 1) return; const r = e.currentTarget.getBoundingClientRect(); setSplit(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width))); }}

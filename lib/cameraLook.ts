@@ -24,6 +24,8 @@ export type CameraLook = {
   temp?: number;
   /** 色調（-1 偏綠、0 不動、1 偏洋紅），跟冷暖一起在最後做；沒寫就是 0 */
   tint?: number;
+  /** 底片濃度：整組調色（富士底色＋grade＋冷暖）跟原色混合的比例，0 是原色、1 是全套；沒寫就是 1 */
+  strength?: number;
 };
 
 export const GRADE_NEUTRAL: Grade = {
@@ -39,6 +41,13 @@ export const GRADE_NEUTRAL: Grade = {
  */
 const KEEP = { smooth: .25, spot: 1.4, sharp: .21, glGrain: .31, clarity: .08, grain: .11 };
 export const FILM_PRESETS: { id: string; label: string; look: CameraLook }[] = [
+  // 12/22 Joe 覺得富士、柯達調都太 over：淡底片兩款，濃度只用一半，膚色保護全開，對比、飽和都收
+  { id: 'portra', label: '淡底片 Portra', look: { fuji: true, ...KEEP, film: .2, halation: .25, strength: .55, grade: {
+    sat: .94, contrast: .08, lift: .03, white: .9, shadow: [.004, 0, -.004], mid: [.012, .006, -.012], high: [.018, .012, -.012],
+    split: .15, teal: .15, skin: 1, neutral: [.004, .002, -.004], crush: .015, expo: 1 } } },
+  { id: 'pro400h', label: '淡底片 400H', look: { fuji: true, ...KEEP, film: .2, halation: .2, strength: .5, grade: {
+    sat: .9, contrast: -.04, lift: .04, white: .88, shadow: [-.012, .008, .014], mid: [0, .006, -.004], high: [.01, .014, -.004],
+    split: .2, teal: .5, skin: 1, neutral: [-.004, .004, .004], crush: .01, expo: 1.02 } } },
   { id: 'instax', label: '拍立得', look: { fuji: true, ...KEEP, sharp: .12, film: .6, halation: .35, grade: {
     sat: .86, contrast: -.25, lift: .075, white: .82, shadow: [-.025, .012, .035], mid: [.012, .01, -.012], high: [.035, .028, -.025],
     split: .2, teal: .2, skin: .9, neutral: [-.01, .008, .016], crush: 0, expo: 1.05 } } },
@@ -77,13 +86,15 @@ const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTR
 export function cameraLut(look: CameraLook, size = 33): Lut {
   const data = new Uint8Array(size * size * size * 4);
   const plain = isNeutral(look.grade);
-  const t = look.temp ?? 0, ti = look.tint ?? 0;
+  const t = look.temp ?? 0, ti = look.tint ?? 0, k = Math.max(0, Math.min(1, look.strength ?? 1));
   for (let b = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) {
-    let c: [number, number, number] = [r / (size - 1), g / (size - 1), b / (size - 1)];
+    const c0: [number, number, number] = [r / (size - 1), g / (size - 1), b / (size - 1)];
+    let c: [number, number, number] = [...c0];
     if (look.fuji) c = fujiPixel(c[0], c[1], c[2], PARTY_FUJI);
     if (!plain) c = gradePixel(c[0], c[1], c[2], look.grade);
     if (t) c = [Math.min(1, c[0] * (1 + t * .07)), Math.min(1, c[1] * (1 + t * .012)), Math.min(1, c[2] * (1 - t * .08))];
     if (ti) c = [Math.min(1, c[0] * (1 + ti * .03)), Math.min(1, c[1] * (1 - ti * .06)), Math.min(1, c[2] * (1 + ti * .03))];
+    if (k < 1) c = [c0[0] + (c[0] - c0[0]) * k, c0[1] + (c[1] - c0[1]) * k, c0[2] + (c[2] - c0[2]) * k];
     const j = (g * size * size + b * size + r) * 4;
     data[j] = Math.round(c[0] * 255); data[j + 1] = Math.round(c[1] * 255); data[j + 2] = Math.round(c[2] * 255); data[j + 3] = 255;
   }
