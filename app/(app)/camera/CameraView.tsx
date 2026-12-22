@@ -282,7 +282,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
           </div>
           {cam.test && (
             <div className="cam-foot">
-              <span className="faint" style={{ fontSize: 12, flex: 1 }}>測試模式，拍完馬上看成像。</span>
+              <span className="faint" style={{ fontSize: 12, flex: 1 }}>{cam.lab ? <a href="/lab" style={{ color: 'inherit' }}>個人測試模式</a> : '測試模式'}，拍完馬上看成像。</span>
               <a className="btn small line" style={{ flex: 'none', width: 'auto', padding: '0 14px' }} href="/memories">回憶頁</a>
               <button className="btn small line" style={{ flex: 'none', width: 'auto', padding: '0 14px' }} onClick={reload}>重裝底片</button>
             </div>
