@@ -21,6 +21,8 @@ void main(){
   // 膚色遮罩：偏暖、中等亮度
   float Y=dot(c,vec3(.299,.587,.114));
   float skin=smoothstep(.08,.3,c.r-c.b*.6)*smoothstep(.1,.3,Y)*(1.-smoothstep(.85,1.,Y));
+  // 不磨皮時（合唱成片）整段跳過，省下每個像素 48 次取樣
+  if(smoothAmt>0.){
   // 兩層：近的一圈保邊，遠的一圈把痘疤、泛紅這種小色塊抹平
   vec3 sum=c;float wsum=1.;vec3 wide=vec3(0.);float wn=0.;
   for(int i=0;i<12;i++){
@@ -44,6 +46,7 @@ void main(){
   vec3 outc=mix(c,cleaned,smoothAmt*skin);
   outc+= (c-sm)*.18*skin*smoothAmt;
   c=outc;
+  }
   // 銳化：把細節拉回來，避免磨皮後糊糊的
   vec3 o4=(texture2D(src,uv+vec2(texel.x*1.3,0.)).rgb+texture2D(src,uv-vec2(texel.x*1.3,0.)).rgb+texture2D(src,uv+vec2(0.,texel.y*1.3)).rgb+texture2D(src,uv-vec2(0.,texel.y*1.3)).rgb)*.25;
   vec3 orig=texture2D(src,uv).rgb;

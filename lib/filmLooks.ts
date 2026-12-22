@@ -10,9 +10,10 @@ export type FilmLook = { id: string; label: string; note: string; lut: () => Lut
 const cache = new Map<string, Lut>();
 export const FILM_LOOKS: FilmLook[] = [
   { id: 'clean', label: '原色', note: '不調色', lut: () => null, amount: 0, film: 0, sharp: 0 },
+  // 純黑維持純黑，字幕帶和片尾的黑底才不會被濾鏡染色
   ...GRADES.map(g => ({
     id: g.id, label: g.label, note: g.note, amount: 1, film: g.film, sharp: g.sharp ?? 0,
-    lut: () => { let l = cache.get(g.id); if (!l) { l = gradeLut(g.g); cache.set(g.id, l); } return l; },
+    lut: () => { let l = cache.get(g.id); if (!l) { l = gradeLut(g.g); l.data.fill(0, 0, 3); cache.set(g.id, l); } return l; },
   })),
 ];
 export const lookOf = (id?: string | null) => FILM_LOOKS.find(l => l.id === id) || FILM_LOOKS[0];

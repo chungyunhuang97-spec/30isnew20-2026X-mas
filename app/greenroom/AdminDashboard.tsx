@@ -242,8 +242,8 @@ export default function AdminDashboard() {
             </div></div>
           <div className="t c2"><h3><span>Film</span><i>完整影片</i></h3>
             <div className="scroll">
-              <p className="fnt" style={{ marginBottom: 12 }}>先選字體剪一支不調色的版本，再即時切換濾鏡比較，選好按「存成完整影片」。剪好會自動存檔並同步雲端，剪輯時請停在這頁。</p>
-              <FilmPlayer admin hasFilm={!!(d.settings.film_path || d.settings.film_raw_path)} clips={clips.filter(c => c.url && c.line_no <= FINAL_LINE).map(c => ({ line_no: c.line_no, url: c.url!, name: nameOf(c.participant_id), offset: c.offset_ms || 0 }))} />
+              <p className="fnt" style={{ marginBottom: 12 }}>一次剪出四個版型，暫存在這台電腦的瀏覽器。有新影片再按更新，挑好版型和濾鏡後按「存成完整影片」，大家才看得到，也會同步雲端。</p>
+              <FilmPlayer hasFilm={!!d.settings.film_path} clips={clips.filter(c => c.url && c.line_no <= FINAL_LINE).map(c => ({ line_no: c.line_no, url: c.url!, name: nameOf(c.participant_id), offset: c.offset_ms || 0 }))} />
             </div></div>
         </section>
       )}
