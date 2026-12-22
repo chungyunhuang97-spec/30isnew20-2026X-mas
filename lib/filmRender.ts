@@ -57,7 +57,7 @@ function getDetector() {
 }
 
 /** 在開口後 0.4、1.4、2.4 秒各取一格找臉，取聯集，人在 3 秒內晃動也不會被切到 */
-async function findFace(det: Detector | null, track: InputVideoTrack, start: number): Promise<Face> {
+async function findFace(det: Detector | null, track: InputVideoTrack, start: number, everyone: boolean): Promise<Face> {
   if (!det) return DEFAULT_FACE;
   let l = 1, r = 0, t = 1, b = 0, hit = 0;
   for await (const f of new CanvasSink(track, { width: 480 }).canvasesAtTimestamps([.4, 1.4, 2.4].map(d => start + d))) {
@@ -65,10 +65,12 @@ async function findFace(det: Detector | null, track: InputVideoTrack, start: num
     const { width: w, height: h } = f.canvas;
     const boxes = det.detect(f.canvas).detections.map(d => d.boundingBox).filter(x => !!x);
     if (!boxes.length) continue;
-    const bb = boxes.sort((p, q) => q.width * q.height - p.width * p.height)[0];
-    // 偵測框只到額頭，往上補頭髮、往下補下巴
-    l = Math.min(l, bb.originX / w - .03); r = Math.max(r, (bb.originX + bb.width) / w + .03);
-    t = Math.min(t, (bb.originY - bb.height * .6) / h); b = Math.max(b, (bb.originY + bb.height * 1.1) / h);
+    boxes.sort((p, q) => q.width * q.height - p.width * p.height);
+    // 平常只看最大的那張臉，現場大合照要框住所有人。偵測框只到額頭，往上補頭髮、往下補下巴
+    for (const bb of everyone ? boxes : boxes.slice(0, 1)) {
+      l = Math.min(l, bb.originX / w - .03); r = Math.max(r, (bb.originX + bb.width) / w + .03);
+      t = Math.min(t, (bb.originY - bb.height * .6) / h); b = Math.max(b, (bb.originY + bb.height * 1.1) / h);
+    }
     hit++;
   }
   if (!hit) return DEFAULT_FACE;
@@ -88,7 +90,7 @@ async function loadMedia(c: FilmClip, det: Promise<Detector | null>): Promise<Me
   const shift = at ? await at.getFirstTimestamp() : 0; // 聲音檔的 0 秒對到影片的幾秒
   const buf = at ? await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await blob.arrayBuffer()).catch(() => null) : null;
   const a = buf ? analyse(buf, c.offset || 0) : { start: (c.offset || 0) / 1000, rms: .05, voiced: false };
-  return { track, buf, shift, start: a.start, voiced: a.voiced, gain: Math.min(6, Math.max(.4, .1 / Math.max(a.rms, 1e-4))), face: await findFace(await det, track, a.start + shift) };
+  return { track, buf, shift, start: a.start, voiced: a.voiced, gain: Math.min(6, Math.max(.4, .1 / Math.max(a.rms, 1e-4))), face: await findFace(await det, track, a.start + shift, c.line_no === LINES.length) };
 }
 
 /** 每一句用哪些素材。沒人交的句子借同一段歌詞別天的畫面與聲音 */
