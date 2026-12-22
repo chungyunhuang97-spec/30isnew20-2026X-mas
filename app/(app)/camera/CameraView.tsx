@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import { CAMERA_LOOK, type CameraLook } from '@/lib/cameraLook';
 import { Developer, normalize } from './develop';
 import { useLive } from '@/components/useLive';
@@ -290,7 +291,8 @@ export default function CameraView({ initial }: { initial: CameraState }) {
         </div>
       )}
 
-      {shot && (
+      {/* 放到 body 底下：頁面裡有堆疊層時，導覽列會蓋住下方的存檔與調整按鈕 */}
+      {shot && createPortal(
         <div className="test-view" role="dialog" aria-label="成像預覽"
           onTouchStart={e => { if (e.touches.length > 1) multi.current = true; else { multi.current = false; touchX.current = e.touches[0].clientX; } }}
           onTouchEnd={e => { if (touchX.current != null && !zoomed && !multi.current && !e.touches.length) swipe(e.changedTouches[0].clientX - touchX.current); if (!e.touches.length) touchX.current = null; }}>
@@ -330,7 +332,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
             <button className={`btn line${adj ? ' on' : ''}`} onClick={() => setAdj(a => !a)}>{adj ? '完成' : '調整'}</button>
             <button className="btn line" onClick={() => setView(null)}>繼續拍</button>
           </div>
-        </div>
+        </div>, document.body
       )}
       <style>{CSS}</style>
     </main>
