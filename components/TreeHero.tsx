@@ -11,7 +11,7 @@ const Tree3D = dynamic(() => import('./Tree3D'), { ssr: false });
 export type TreeState = { lit: number; total: number; star: boolean; days: boolean[]; players: number };
 
 /** 包一層：定時更新點亮狀態。celebrate = 剛錄完的那一句（第幾天），先暗著再點亮 */
-export default function TreeHero({ tree, style, showTicks = false, celebrate = 0, right, meId, full = false, giftFor = null, litHint = '', redo = false, initialAvatars }: { initialAvatars?: Avatar[]; giftFor?: string | null; litHint?: string; redo?: boolean; tree: TreeState; style?: React.CSSProperties; showTicks?: boolean; celebrate?: number; right?: string; meId?: string; full?: boolean }) {
+export default function TreeHero({ tree, style, showTicks = false, celebrate = 0, right, meId, full = false, giftFor = null, litHint = '', redo = false, makeupLit = null, initialAvatars }: { makeupLit?: string | null; initialAvatars?: Avatar[]; giftFor?: string | null; litHint?: string; redo?: boolean; tree: TreeState; style?: React.CSSProperties; showTicks?: boolean; celebrate?: number; right?: string; meId?: string; full?: boolean }) {
   const [t, setT] = useState(tree);
   const [hold, setHold] = useState(celebrate > 0 && tree.days[celebrate - 1] ? celebrate : 0);
   const [note, setNote] = useState(false);
@@ -118,10 +118,10 @@ export default function TreeHero({ tree, style, showTicks = false, celebrate = 0
       <style>{`@keyframes heroIn{from{opacity:0}}.dressbtn{all:unset;box-sizing:border-box;position:absolute;top:146px;z-index:2;width:48px;height:48px;border-radius:99px;display:grid;place-items:center;cursor:pointer;color:#FBEFDF;-webkit-tap-highlight-color:transparent;border:1px solid rgba(251,239,223,.22);background:linear-gradient(180deg,rgba(251,239,223,.16),rgba(251,239,223,.05));box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 6px 18px rgba(0,0,0,.25);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform var(--dur-press) var(--ease-press)}.dressbtn:active{transform:scale(.92)}.dressdot{position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:99px;background:var(--candle);box-shadow:0 0 8px var(--candle);animation:pulse 1.6s ease-in-out infinite}@keyframes noteIn{0%{opacity:0;transform:translateY(6px)}15%,75%{opacity:1;transform:none}100%{opacity:0}}`}</style>
       <style>{`.tree-canvas{position:absolute!important;inset:0}.tree-canvas canvas{display:block;width:100%!important;height:100%!important;cursor:grab}`}</style>
     </div>
-    <Sheet center open={done} onClose={closeDone} label="今天已完成點燈">
+    <Sheet center open={done} onClose={closeDone} label={makeupLit ? '補錄完成點燈' : '今天已完成點燈'}>
       <span className="cap">Day {String(celebrate).padStart(2, '0')} · lit</span>
-      <h2 className="disp" style={{ fontSize: 30, margin: '10px 0 8px' }}>Lit <span className="it brick">for today</span></h2>
-      <p style={{ fontSize: 15, margin: 0, letterSpacing: '.06em' }}>今天的燈點亮了。</p>
+      <h2 className="disp" style={{ fontSize: 30, margin: '10px 0 8px' }}>Lit <span className="it brick">{makeupLit ? 'at last' : 'for today'}</span></h2>
+      <p style={{ fontSize: 15, margin: 0, letterSpacing: '.06em' }}>{makeupLit ? `${makeupLit} 的燈補亮了。` : '今天的燈點亮了。'}</p>
       <p className="muted" style={{ fontSize: 13, margin: '6px 0 0' }}>{litHint}</p>
       <button className="btn solid" style={{ marginTop: 22 }} onClick={closeDone}>好</button>
     </Sheet>

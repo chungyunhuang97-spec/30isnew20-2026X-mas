@@ -75,6 +75,23 @@ export function today(s: Settings, p?: { kind: string; name: string } | null) {
   };
 }
 
+/** 還能補錄的句子：前幾天各自錄的那幾句裡漏掉的。還沒到的不行；12/25 完整影片存好、或過了 12/25 就關閉。
+ *  日期跟著 today()，所以模擬日期時補的一樣存成測試影片 */
+export function makeupLines(s: Settings, done: Set<number>): number[] {
+  const { date } = today(s);
+  if (date > EVENT_DATE || (date === EVENT_DATE && s.film_path)) return [];
+  return SCHEDULE.filter(d => d.line <= DAILY_LINES && d.date < date && !done.has(d.line)).map(d => d.line);
+}
+
+/** 這個人現在能不能錄第 lineNo 句：今天那句（可重錄），或之前漏掉的 */
+export async function canRecordLine(s: Settings, p: Participant, lineNo?: number): Promise<boolean> {
+  const t = today(s, p);
+  if (!lineNo) return false;
+  if (t.canRecord && t.line === lineNo) return true;
+  const had = await rest<Pick<Clip, 'line_no'>[]>(`xmas_clips?participant_id=eq.${enc(p.id)}&is_test=eq.${t.simulated}&select=line_no`);
+  return makeupLines(s, new Set(had.map(c => c.line_no))).includes(lineNo);
+}
+
 /** 當晚功能（LIVE 分頁、首頁 Live now）要「日期到 12/25（含模擬日期）」而且主辦已開放報到才出現。
  *  只看 phase 的話，之前測試跑完的流程會讓模擬錄影期間時前台也顯示交換完禮物。 */
 export function liveOpenFor(phase: string, s: Settings, p?: { kind: string; name: string } | null) {
