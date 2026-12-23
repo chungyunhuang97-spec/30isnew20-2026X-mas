@@ -1,4 +1,5 @@
 import { LINES } from '@/lib/lyrics';
+import type { Around } from '@/lib/filmFull';
 import { BEAT, LINE_SECONDS, REST, SCALE, SING, TOTAL, drawAnchors, drawPaper, ff, lineAt, notesAt, type Ctx, type DrawOpts, type Face, type FilmFont, type Frame, type Img, type Ratio, type Rect, type Shot } from '@/lib/filmEdit';
 
 /**
@@ -19,8 +20,6 @@ export type Stage = {
   faces: Face[][];
   /** 每句第一位主唱的剪影，去背失敗是 null，改閃純色形狀 */
   sil: ({ img: Img; face: Face } | null)[];
-  /** 第三句最後一格，結尾拼版面用 */
-  hold: Frame[];
 };
 
 type Pt = { x: number; y: number; s: number };
@@ -31,7 +30,7 @@ const radial = (r: (a: number) => number) => (x: Ctx, s: number) => {
   for (let i = 0; i < 240; i++) { const a = i / 240 * Math.PI * 2 - Math.PI / 2, q = r(a + Math.PI / 2) * s; x[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); }
   x.closePath();
 };
-const SHAPES: Shape[] = [
+export const SHAPES: Shape[] = [
   { w: .92, h: .92, fw: .84, fh: .9, spin: false, path: box(.92, .92, .2) }, // 圓角方
   { w: .84, h: 1, fw: .74, fh: .9, spin: false, path: box(.84, 1, [.42, .42, .08, .08]) }, // 拱門
   { w: .76, h: 1, fw: .68, fh: .92, spin: false, path: box(.76, 1, .38) }, // 膠囊，肉桂棒
@@ -227,12 +226,12 @@ function drawLine(x: Ctx, R: Ratio, font: FilmFont, li: number, lt: number, t: n
   lyric(x, R, font, li, lt, L.text);
 }
 
-/** 謝幕：大家回到形狀裡，拼成一整版停一拍 */
-function curtain(x: Ctx, R: Ratio, et: number, t: number, st: Stage) {
-  const li = LAST - 1, m = 40, at = pack(st.hold.length, [m, R.h > R.w ? 110 : 64, R.w - m * 2, R.h > R.w ? R.h - 180 : R.h - 100]), shapes = shapesFor(st.faces[li]);
+/** 謝幕：第三句最後一格的大家回到形狀裡，拼成一整版停一拍 */
+function curtain(x: Ctx, R: Ratio, et: number, t: number, st: Stage & Around) {
+  const li = LAST - 1, m = 40, at = pack(st.prev.length, [m, R.h > R.w ? 110 : 64, R.w - m * 2, R.h > R.w ? R.h - 180 : R.h - 100]), shapes = shapesFor(st.faces[li]);
   at.forEach((p, i) => {
     const d = et + .04 - i * .025, q = { ...p, s: p.s * back(d / .18) }; if (d <= 0) return;
-    drawShape(x, shapes[i], q, d < FLASH ? { fill: [WINE, ...ACCENTS][i % 4], angle: tilt(shapes[i], i, t) } : { fill: '#F0DDBF', frame: st.hold[i], ring: WINE, angle: tilt(shapes[i], i, t) });
+    drawShape(x, shapes[i], q, d < FLASH ? { fill: [WINE, ...ACCENTS][i % 4], angle: tilt(shapes[i], i, t) } : { fill: '#F0DDBF', frame: st.prev[i], ring: WINE, angle: tilt(shapes[i], i, t) });
   });
 }
 
@@ -251,10 +250,10 @@ function ending(x: Ctx, R: Ratio, font: FilmFont, et: number, len: number, t: nu
 }
 
 export function drawStage(x: Ctx, t: number, frames: Frame[], o: DrawOpts) {
-  const { ratio: R, font } = o, st = o.stage!, li = Math.min(LAST, Math.floor(t / LINE_SECONDS)), lt = t - lineAt(li);
+  const { ratio: R, font } = o, st = o.stage!, people = st.prev.length, li = Math.min(LAST, Math.floor(t / LINE_SECONDS)), lt = t - lineAt(li);
   drawPaper(x, R, CREAM, Math.floor(t / BEAT));
   if (t >= SING) {
-    const et = t - SING, hold = st.hold.length > 1 ? CURTAIN : 0;
+    const et = t - SING, hold = people > 1 ? CURTAIN : 0;
     if (et < hold) curtain(x, R, et, t, st); else ending(x, R, font, et - hold, TOTAL - SING - hold, t);
     return;
   }

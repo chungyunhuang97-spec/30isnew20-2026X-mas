@@ -14,7 +14,7 @@ export type Participant = {
 export type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4: string; line: string; updated_at: string };
 export type Clip = { id: string; participant_id: string; line_no: number; storage_path: string; mime: string | null; is_test: boolean; created_at: string; offset_ms?: number };
 export type Settings = {
-  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_raw_path: string | null; film_font: string | null; film_look: string | null; film_ratio: string | null; max_people: number;
+  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_raw_path: string | null; film_font: string | null; film_fonts: Record<string, string> | null; film_look: string | null; film_ratio: string | null; max_people: number;
 };
 
 export const getSettings = cache(async function getSettings(): Promise<Settings> {
@@ -29,6 +29,7 @@ export const getSettings = cache(async function getSettings(): Promise<Settings>
     film_path: (m.film_path as string | null) ?? null,
     film_raw_path: (m.film_raw_path as string | null) ?? null,
     film_font: (m.film_font as string | null) ?? null,
+    film_fonts: (m.film_fonts as Record<string, string> | null) ?? null,
     film_ratio: (m.film_ratio as string | null) ?? null,
     film_look: (m.film_look as string | null) ?? null,
     max_people: Number(m.max_people) > 0 ? Number(m.max_people) : 15,

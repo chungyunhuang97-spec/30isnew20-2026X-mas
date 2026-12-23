@@ -4,7 +4,8 @@ import { analyseSinging, commonKey, melodyOf, retune, warpOf, type Sung } from '
 import { FilmGL } from '@/lib/filmgl';
 import { lookOf } from '@/lib/filmLooks';
 import type { Stage } from '@/lib/filmShapes';
-import { BEAT, CUTS, DEFAULT_FACE, FPS, REST, SCALE, SING, TOTAL, analyse, drawFilm, fontOf, lineAt, lineLen, loadFilmFonts, planCut, ratioOf, voiceLevel, type CutId, type Face, type Frame, type Shot } from '@/lib/filmEdit';
+import { SLIDE, type Around } from '@/lib/filmFull';
+import { BEAT, CUTS, DEFAULT_FACE, FPS, LINE_SECONDS, REST, SCALE, SING, TOTAL, analyse, drawFilm, fontOf, lineAt, lineLen, loadFilmFonts, planCut, ratioOf, voiceLevel, type CutId, type Face, type Frame, type Img, type Shot } from '@/lib/filmEdit';
 
 /**
  * 合唱成片輸出：不用即時播放錄畫面，直接逐格解碼、畫、編碼，所以比影片長度快，也不會掉格。
@@ -19,7 +20,7 @@ const CACHE = 'xmas-film-v1';
 const pathOf = (url: string) => new URL(url).pathname;
 /** 剪法有改就加一，之前剪好的版本會提示重剪 */
 const EDIT = 'v5';
-/** 素材、字體、比例、剪法有任何一個變了，剪好的版本就算舊的 */
+/** 素材、這個版型的字體、比例、剪法有任何一個變了，剪好的版本就算舊的 */
 export const filmKey = (clips: FilmClip[], font: string, ratio: string) => [EDIT, font, ratio, ...clips.map(c => `${c.line_no}:${c.name}:${pathOf(c.url)}`).sort()].join('|');
 
 /** 瀏覽器儲存空間滿了或被擋時照樣能剪，只是下次要重新下載 */
@@ -81,29 +82,46 @@ async function findFace(det: Detector | null, track: InputVideoTrack, start: num
   return { cx: (l + r) / 2, cy: (t + b) / 2, w: r - l, h: b - t };
 }
 
-/** 「形狀舞台」換句時閃的剪影：每句第一位主唱的第一格去背，塗成酒紅。去不乾淨就回 null，改閃純色形狀 */
-async function silhouettes(lines: Src[][], shots: Shot[][]): Promise<Stage['sil']> {
+type Mask = { a: Float32Array; w: number; h: number };
+type Segmenter = { segment: (img: Img) => { confidenceMasks?: { width: number; height: number; getAsFloat32Array: () => Float32Array; close: () => void }[] }; close: () => void };
+/** 人物去背（MediaPipe）。載不到就回 null，要用去背的版型會改用不需要去背的畫法 */
+async function getSegmenter(): Promise<Segmenter | null> {
   try {
     const { FilesetResolver, ImageSegmenter } = await import('@mediapipe/tasks-vision');
-    const seg = await ImageSegmenter.createFromOptions(await FilesetResolver.forVisionTasks('/mediapipe'), { baseOptions: { modelAssetPath: '/models/selfie.tflite', delegate: 'CPU' }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true });
-    const out: Stage['sil'] = [];
-    for (const [li, srcs] of lines.entries()) {
-      const s = li && li < LINES.length - 1 ? srcs[shots[li][0].who[0]] : undefined; out.push(null); if (!s) continue;
-      const f = await new CanvasSink(s.track, { width: 480 }).getCanvas(Math.max(0, s.warp(0) + s.shift)); if (!f) continue;
-      const m = seg.segment(f.canvas as HTMLCanvasElement).confidenceMasks?.[0]; if (!m) continue;
-      const W = m.width, img = document.createElement('canvas'); img.width = W; img.height = m.height;
-      const x = img.getContext('2d')!, d = x.createImageData(W, m.height); let a = m.getAsFloat32Array(), on = 0;
-      // 上下左右各抹平幾次再收邊，毛邊和碎塊會消失，線條變平順
-      for (let pass = 0; pass < 12; pass++) a = a.map((v, i) => (v * 2 + (a[i - 1] ?? v) + (a[i + 1] ?? v) + (a[i - W] ?? v) + (a[i + W] ?? v)) / 6);
-      // 只留跟臉連在一起的那一塊
-      const from = Math.floor(s.face.cy * m.height) * W + Math.floor(s.face.cx * W), body = new Uint8Array(a.length), todo = [from];
-      while (todo.length) { const i = todo.pop()!; if (body[i] || !(a[i] > .42)) continue; body[i] = 1; if (i % W) todo.push(i - 1); if ((i + 1) % W) todo.push(i + 1); todo.push(i - W, i + W); }
-      a.forEach((v, i) => { const q = body[i] * Math.min(1, (v - .42) / .16); on += q; d.data.set([124, 22, 34, q * 255], i * 4); });
-      x.putImageData(d, 0, 0); m.close();
-      if (on > a.length * .08 && on < a.length * .9) out[li] = { img, face: s.face };
-    }
-    seg.close(); return out;
-  } catch (e) { console.warn('segmenter', e); return lines.map(() => null); }
+    return await ImageSegmenter.createFromOptions(await FilesetResolver.forVisionTasks('/mediapipe'), { baseOptions: { modelAssetPath: '/models/person.tflite', delegate: 'CPU' }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true }) as unknown as Segmenter;
+  } catch (e) { console.warn('segmenter', e); return null; }
+}
+/**
+ * 去背：人的地方接近 1。模型會分背景、頭髮、皮膚、衣服，不是背景的都算人；再只留跟臉連在一起的那塊，旁邊的椅子、擺飾才不會跟著亮。
+ * before 是上一格的結果，混一點進來邊緣才不會抖。太小或太大代表沒抓好，回 null
+ */
+function maskOf(seg: Segmenter, img: Img, f: Face, before?: Mask | null): Mask | null {
+  const all = seg.segment(img).confidenceMasks, m = all?.[0]; if (!m) return null;
+  const w = m.width, h = m.height, raw = m.getAsFloat32Array().slice(), a = new Float32Array(raw.length), body = new Uint8Array(raw.length); all.forEach(q => q.close());
+  for (let i = 0; i < a.length; i++) a[i] = (1 - raw[i]) * (before ? .7 : 1) + (before ? before.a[i] * .3 : 0);
+  const todo = [Math.floor(f.cy * h) * w + Math.floor(f.cx * w)]; let on = 0;
+  while (todo.length) { const i = todo.pop()!; if (body[i] || !(a[i] > .3)) continue; body[i] = 1; on++; if (i % w) todo.push(i - 1); if ((i + 1) % w) todo.push(i + 1); todo.push(i - w, i + w); }
+  for (let i = 0; i < a.length; i++) if (!body[i]) a[i] = 0;
+  return on > a.length * .06 && on < a.length * .92 ? { a, w, h } : null;
+}
+/** 遮罩畫成一張圖：lo 到 hi 是邊緣從透明到不透明的範圍 */
+function paintMask({ a, w, h }: Mask, lo: number, hi: number): HTMLCanvasElement {
+  const img = document.createElement('canvas'); img.width = w; img.height = h;
+  const x = img.getContext('2d')!, d = x.createImageData(w, h);
+  for (let i = 0; i < a.length; i++) { const j = i * 4; d.data[j] = 124; d.data[j + 1] = 22; d.data[j + 2] = 34; d.data[j + 3] = Math.min(1, Math.max(0, (a[i] - lo) / (hi - lo))) * 255; }
+  x.putImageData(d, 0, 0); return img;
+}
+/** 眼睛高度附近，頭連頭髮的左右邊 */
+function headOf({ a, w, h }: Mask, f: Face): [number, number] {
+  const y0 = Math.floor((f.cy - f.h * .15) * h), y1 = Math.floor((f.cy + f.h * .2) * h), col = (x: number) => { let s = 0; for (let y = y0; y < y1; y++) s += a[y * w + x]; return s / (y1 - y0); };
+  let l = Math.floor(f.cx * w), r = l; while (l > 0 && col(l - 1) > .45) l--; while (r < w - 1 && col(r + 1) > .45) r++;
+  return [l / w, (r + 1) / w];
+}
+/** 「形狀舞台」換句時閃的酒紅剪影，線條抹平順 */
+function silhouette(m: Mask): HTMLCanvasElement {
+  let a = m.a; const w = m.w;
+  for (let pass = 0; pass < 12; pass++) a = a.map((v, i) => (v * 2 + (a[i - 1] ?? v) + (a[i + 1] ?? v) + (a[i - w] ?? v) + (a[i + w] ?? v)) / 6);
+  return paintMask({ ...m, a }, .42, .58);
 }
 
 type Media = { track: InputVideoTrack; buf: AudioBuffer | null; start: number; shift: number; gain: number; voiced: boolean; face: Face; sung: Sung | null };
@@ -186,24 +204,40 @@ async function newOutput(canvas: HTMLCanvasElement, bitrate: number) {
 
 export class Cancelled extends Error { }
 
-/** 一次剪出全部版型（不調色），存進瀏覽器並回傳。onProgress 給 0 到 1 */
-export async function renderDrafts(clips: FilmClip[], fontId: string, ratioId: string, onProgress: (p: number) => void, cancelled: () => boolean): Promise<Draft[]> {
-  const font = fontOf(fontId), ratio = ratioOf(ratioId);
-  await loadFilmFonts(font);
+/** 一次剪出 cuts 裡的版型（不調色），存進瀏覽器並回傳。onProgress 給 0 到 1 */
+export async function renderDrafts(clips: FilmClip[], cuts: { cut: CutId; font: string }[], ratioId: string, onProgress: (p: number) => void, cancelled: () => boolean): Promise<Draft[]> {
+  const ratio = ratioOf(ratioId);
+  await Promise.all(cuts.map(c => loadFilmFonts(fontOf(c.font))));
   const lines = await prepare(clips);
   const codec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000 }); // iPhone 要 aac，opus 只是備援
   if (!codec) throw new Error('這個瀏覽器不能輸出聲音，請用電腦版 Chrome 開後台');
-  const stage: Stage = { faces: lines.map(l => l.map(s => s.face)), sil: await silhouettes(lines, planCut('shape', lines)), hold: [] };
-  const jobs = await Promise.all(CUTS.map(async ({ id }) => {
-    const canvas = document.createElement('canvas'); canvas.width = ratio.w * SCALE; canvas.height = ratio.h * SCALE;
-    const x = canvas.getContext('2d', { alpha: false })!, shots = planCut(id, lines);
+  // 換句時會先露出下一句，所以每句第一格先解出來
+  const seg = cuts.some(c => c.cut === 'shape' || c.cut === 'bars') ? await getSegmenter() : null, barShots = planCut('bars', lines), firstMask = new Map<Src, Mask | null>();
+  const first = await Promise.all(lines.map((l, li) => li ? Promise.all(l.map(async (s): Promise<Frame> => {
+    const f = await new CanvasSink(s.track, { width: Math.min(1440, await s.track.getDisplayWidth()) }).getCanvas(Math.max(0, s.warp(0) + s.shift));
+    return f && { img: f.canvas, face: s.face };
+  })) : []));
+  const bars = cuts.some(c => c.cut === 'bars'), heads = new Map<Media['track'], [number, number]>();
+  if (seg) for (const [li, srcs] of lines.entries()) if (li < LINES.length - 1) for (const [k, s] of srcs.entries()) {
+    const f = li ? first[li][k] : null; if (!f) continue;
+    const m = maskOf(seg, f.img, s.face); firstMask.set(s, m);
+    if (m) { f.matte = paintMask(m, .45, .8); f.head = headOf(m, s.face); heads.set(s.track, f.head); }
+  }
+  const lead = planCut('shape', lines).map((sh, li) => li && li < LINES.length - 1 ? lines[li][sh[0].who[0]] : undefined);
+  const stage: Stage & Around = {
+    faces: lines.map(l => l.map(s => s.face)), first, prev: [],
+    sil: lead.map(s => { const m = s && firstMask.get(s); return m ? { img: silhouette(m), face: s.face } : null; }),
+  };
+  const jobs = await Promise.all(cuts.map(async ({ cut: id, font: fontId }) => {
+    const font = fontOf(fontId), canvas = document.createElement('canvas'); canvas.width = ratio.w * SCALE; canvas.height = ratio.h * SCALE;
+    const x = canvas.getContext('2d', { alpha: false })!, shots = id === 'bars' ? barShots : planCut(id, lines);
     const o = await newOutput(canvas, 16_000_000), audio = new AudioBufferSource({ codec, bitrate: 192_000 });
     o.output.addAudioTrack(audio); await o.output.start();
     await audio.add(await mixAudio(lines, id, shots)); audio.close();
-    return { ...o, id, x, shots };
+    return { ...o, id, fontId, font, x, shots };
   }));
   const frames = Math.round(TOTAL * FPS), starts = LINES.map((_, li) => Math.round(lineAt(li) * FPS));
-  let iters: AsyncGenerator<WrappedCanvas | null>[] = [], srcs: Src[] = [], now: Frame[] = [];
+  let iters: AsyncGenerator<WrappedCanvas | null>[] = [], srcs: Src[] = [], now: Frame[] = [], masks: (Mask | null)[] = [];
   try {
     for (let i = 0; i < frames; i++) {
       if (cancelled()) throw new Cancelled();
@@ -211,24 +245,35 @@ export async function renderDrafts(clips: FilmClip[], fontId: string, ratioId: s
       if (starts.includes(i)) {
         await Promise.all(iters.map(g => g.return(undefined)));
         const li = starts.indexOf(i);
-        if (li === LINES.length - 1) stage.hold = now.map(f => { // 解碼的畫布會重複使用，要留的先複製
+        stage.prev = now.map(f => { // 解碼的畫布會重複使用，要留的先複製
           if (!f) return null;
           const img = document.createElement('canvas'); img.width = f.img.width; img.height = f.img.height; img.getContext('2d')!.drawImage(f.img, 0, 0);
-          return { img, face: f.face };
+          return { ...f, img };
         });
+        masks = [];
         srcs = lines[li]; now = srcs.map(() => null);
         iters = await Promise.all(srcs.map(async s => new CanvasSink(s.track, { width: Math.min(1440, await s.track.getDisplayWidth()), poolSize: 2 })
           .canvasesAtTimestamps(Array.from({ length: Math.round(lineLen(li) * FPS) }, (_, k) => Math.max(0, s.warp(k / FPS) + s.shift)))));
       }
       if (t < SING) await Promise.all(iters.map(async (g, k) => { const f = (await g.next()).value; if (f) now[k] = { img: f.canvas, face: srcs[k].face }; }));
-      await Promise.all(jobs.map(j => { drawFilm(j.x, t, now, { cut: j.id, ratio, font, shots: j.shots, stage }); return j.video.add(t, 1 / FPS); }));
+      const li = Math.floor(t / LINE_SECONDS);
+      if (seg && bars && t < SING && li < LINES.length - 1) { // 只幫「大字橫條」現在看得到的人去背
+        const lt = t - lineAt(li), seen = new Set(barShots[li].filter(s => lt >= s.t0 - SLIDE && lt < s.t1).flatMap(s => s.who));
+        // 去背最花時間：特寫每兩格算一次，全員時每個人很小，每四格輪流算
+        const every = seen.size > 2 ? 4 : 2;
+        now.forEach((f, k) => {
+          const m = f && seen.has(k) ? (masks[k] && (i + k) % every ? masks[k] : maskOf(seg, f.img, f.face, masks[k])) : null; masks[k] = m;
+          if (f && m) { if (!heads.has(srcs[k].track)) heads.set(srcs[k].track, headOf(m, f.face)); f.matte = paintMask(m, .45, .8); f.head = heads.get(srcs[k].track); }
+        });
+      }
+      await Promise.all(jobs.map(j => { drawFilm(j.x, t, now, { cut: j.id, ratio, font: j.font, shots: j.shots, stage }); return j.video.add(t, 1 / FPS); }));
       if (i % 6 === 0) onProgress(i / frames);
     }
   } catch (e) { await Promise.all(jobs.map(j => j.output.cancel().catch(() => { }))); throw e; }
-  finally { await Promise.all(iters.map(g => g.return(undefined))); }
-  const key = filmKey(clips, fontId, ratioId), at = Date.now(), c = await openCache();
+  finally { seg?.close(); await Promise.all(iters.map(g => g.return(undefined))); }
+  const at = Date.now(), c = await openCache();
   return Promise.all(jobs.map(async j => {
-    const blob = await j.done();
+    const blob = await j.done(), key = filmKey(clips, j.fontId, ratioId);
     await c?.put(draftUrl(j.id), new Response(blob, { headers: { 'Content-Type': 'video/mp4', 'x-key': encodeURIComponent(key), 'x-at': String(at) } })).catch(() => { });
     return { cut: j.id, blob, url: URL.createObjectURL(blob), key, at };
   }));
