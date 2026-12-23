@@ -41,9 +41,9 @@ const LAST = LINES.length - 1;
  * 每句錄 3 秒，但大家實際唱完一句（6 拍）只要約 2.45 秒，照 3 秒接會每句空半秒，不像一首歌。
  * 成片改成每句剛好 6 拍，下一句的第一個字落在下一拍。最後一句是現場大合唱，沒對拍，留完整長度
  */
-export const LINE_SECONDS = 2.7;
+export const LINE_SECONDS = 2.8;
 /** 句尾提早這麼多秒收掉，像換一口氣。留 0 會聽起來上一句還沒唱完就被下一句蓋過去（Joe 12/23） */
-export const REST = .2;
+export const REST = .3;
 export const BEAT = LINE_SECONDS / 6;
 export const lineLen = (li: number) => li === LAST ? CLIP_SECONDS : LINE_SECONDS;
 export const lineAt = (li: number) => li * LINE_SECONDS;
