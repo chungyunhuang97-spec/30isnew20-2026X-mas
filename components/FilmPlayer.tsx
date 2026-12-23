@@ -113,7 +113,7 @@ export default function FilmPlayer({ clips, hasFilm }: { clips: FilmClip[]; hasF
       </div>
       {busy && <div className="fp-bar"><i style={{ width: `${(progress || 0) * 100}%` }} /></div>}
       {!busy && stale && <p className="fp-stale">有新的影片，或字體、比例改過了，按「更新四個版本」就會補上</p>}
-      {!busy && missing.length > 0 && clips.length > 0 && <p className="fnt" style={{ margin: '0 0 12px' }}>第 {missing.join('、')} 句還沒有影片，會先借同一段歌詞的畫面，或只放歌詞。之後補上再更新就好。</p>}
+      {!busy && missing.length > 0 && clips.length > 0 && <p className="fnt" style={{ margin: '0 0 12px' }}>第 {missing.join('、')} 句還沒有影片，會先借大家別天唱的同一段歌詞，第 4 句則先放歌詞。之後補上再更新就好。</p>}
       {msg && <p className="fnt" style={{ margin: '0 0 12px' }} role="status">{msg}</p>}
 
       {picked && !busy && (<>
