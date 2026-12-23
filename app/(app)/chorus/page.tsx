@@ -8,7 +8,7 @@ import { SCHEDULE, DAILY_LINES, FINAL_LINE } from '@/lib/config';
 import { LINES } from '@/lib/lyrics';
 import { fmtMD } from '@/lib/time';
 import { redirect } from 'next/navigation';
-import { me, canJoin, getSettings, today, type Clip } from '@/lib/state';
+import { me, canJoin, getSettings, today, makeupLines, type Clip } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +30,8 @@ export default async function Chorus() {
   const isFinal = t.line === FINAL_LINE;
   // 今天這句已經交了：打勾、可以回看，錄影按鈕退成「重錄」
   const doneToday = t.canRecord && done.has(t.line!);
+
+  const missing = makeupLines(s, done); // 之前漏掉、現在還能補錄的
 
   let status: string;
   if (t.beforeStart) status = `${fmtMD(SCHEDULE[0].date)} 開始，每天唱一句`;
@@ -53,7 +55,7 @@ html:has(main.ch-fix),body:has(main.ch-fix){overflow:hidden;overscroll-behavior:
         <h1 className="disp" style={{ fontSize: 34, margin: 0 }}>Light <span className="it brick">the tree</span></h1>
         <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>{`${fmtMD(SCHEDULE[0].date)} 起每天唱一句、錄 3 秒。每錄一天，你的樹就亮起兩串燈，${DAILY_LINES} 天全亮；12/25 晚上大家一起錄完最後一句，星星才會亮。`}</p>
 
-        <ChorusCalendar days={SCHEDULE.map(d => ({ date: d.date, md: fmtMD(d.date), line: d.line, done: done.has(d.line) }))} today={t.date} />
+        <ChorusCalendar days={SCHEDULE.map(d => ({ date: d.date, md: fmtMD(d.date), line: d.line, done: done.has(d.line), makeup: missing.includes(d.line) }))} today={t.date} />
 
         <div style={{ marginTop: 18, display: 'flex', alignItems: 'center', gap: 14 }}>
           {doneToday && (
@@ -69,9 +71,13 @@ html:has(main.ch-fix),body:has(main.ch-fix){overflow:hidden;overscroll-behavior:
 
         <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
           {doneToday && <MyClips clips={mine} openLine={t.line!} label={isFinal ? '看全員合唱' : '看今天錄的'} primary />}
-          {t.canRecord
-            ? <Link className={`btn ${doneToday ? 'line' : 'solid'}`} href="/record">{`${doneToday ? '重錄' : '錄'}${isFinal ? '全員合唱' : '今天的 3 秒'}`}</Link>
-            : <Link className="btn line" href="/record">先試錄看看</Link>}
+          {/* 今天錄完又有漏的：重錄和補錄並排，小螢幕才不會被導覽列蓋到 */}
+          <div style={{ display: 'grid', gridTemplateColumns: doneToday && missing.length ? '1fr 1fr' : '1fr', gap: 10 }}>
+            {t.canRecord
+              ? <Link className={`btn ${doneToday ? 'line' : 'solid'}`} href="/record">{doneToday && missing.length ? '重錄今天' : `${doneToday ? '重錄' : '錄'}${isFinal ? '全員合唱' : '今天的 3 秒'}`}</Link>
+              : !missing.length && <Link className="btn line" href="/record">先試錄看看</Link>}
+            {missing.length > 0 && <Link className={`btn ${t.canRecord ? 'line' : 'solid'}`} href={`/record?line=${missing[0]}`}>{`補錄 ${fmtMD(SCHEDULE[missing[0] - 1].date)}${doneToday ? '' : ` 第 ${missing[0]} 句`}`}</Link>}
+          </div>
           {!doneToday && <MyClips clips={mine} />}
         </div>
       </div>

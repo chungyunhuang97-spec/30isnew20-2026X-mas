@@ -11,14 +11,14 @@ import { partyLut } from '@/lib/partyLut';
 import { allowMicrophone, resetAudioSession } from '@/lib/audioSession';
 
 type Phase = 'off' | 'starting' | 'ready' | 'count' | 'rec' | 'review' | 'uploading' | 'done' | 'fallback';
-type Props = { lineNo: number; line: Line; practice: boolean; note: string | null; hasExisting: boolean; dateLabel: string };
+type Props = { lineNo: number; line: Line; practice: boolean; makeup?: boolean; note: string | null; hasExisting: boolean; dateLabel: string };
 
 // 12/18 Joe 嫌畫質低：從 960x720 拉到 1440x1080（成片 9:16 會裁中間，原本只剩 405px 寬）
 const W = 1440, H = 1080, BEAT = .6;
 // avc1.42E01E 是 Baseline 3.0，最大只到 720x576，1440x1080 會被 iPhone 拒絕，所以先試 High 4.0
 const MIMES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.4d0028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 
-export default function Recorder({ lineNo, line, practice, note, hasExisting, dateLabel }: Props) {
+export default function Recorder({ lineNo, line, practice, makeup = false, note, hasExisting, dateLabel }: Props) {
   const [phase, setPhase] = useState<Phase>('off');
   const [count, setCount] = useState(3);
   const [elapsed, setElapsed] = useState(-1);
@@ -219,7 +219,7 @@ export default function Recorder({ lineNo, line, practice, note, hasExisting, da
       // 交出去就直接回樹，看自己那顆燈亮起來（淡出後用前端導頁，樹不用重新下載）
       if (!practice) { setLeaving(true); setTimeout(() => {
         // 順序不能反：refresh 還沒跑完就 push 會被 Next 丟掉，合唱頁會繼續用錄影前預先載入的舊畫面（還寫著「錄今天的 3 秒」）
-        router.push(j2.replaced ? '/home?redo=1' : '/home?lit=1'); router.refresh();
+        router.push(j2.replaced ? '/home?redo=1' : `/home?lit=${lineNo}`); router.refresh();
       }, 650); }
     } catch (e) {
       setErr(e instanceof Error && e.message ? e.message : '上傳失敗'); setPhase('review');
@@ -338,7 +338,7 @@ html:has(main.rec-fix),body:has(main.rec-fix){overflow:hidden;overscroll-behavio
           <style>{`@keyframes leaveIn{from{opacity:0}}`}</style>
         </div>
       )}
-      <SongSheet open={song} onClose={() => setSong(false)} todayLine={practice ? null : lineNo} />
+      <SongSheet open={song} onClose={() => setSong(false)} todayLine={practice ? null : lineNo} todayLabel={makeup ? '補錄這句' : '今天這句'} />
     </main>
   );
 }

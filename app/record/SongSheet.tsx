@@ -8,7 +8,7 @@ import { playThroughSilentSwitch } from '@/lib/audioSession';
 const GAP = .35;
 
 /** 聽整首：用跟錄影一樣的速度把 4 句連起來播，歌詞逐字亮起 */
-export default function SongSheet({ open, onClose, todayLine }: { open: boolean; onClose: () => void; todayLine: number | null }) {
+export default function SongSheet({ open, onClose, todayLine, todayLabel = '今天這句' }: { open: boolean; onClose: () => void; todayLine: number | null; todayLabel?: string }) {
   const [t, setT] = useState(-1);
   const ac = useRef<AudioContext | null>(null);
   const raf = useRef(0);
@@ -69,7 +69,7 @@ export default function SongSheet({ open, onClose, todayLine }: { open: boolean;
                   return <span key={wi} style={{ backgroundImage: `linear-gradient(90deg,var(--candle) ${p * 100}%,${base} ${p * 100}%)`, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', marginRight: '.28em' }}>{w}</span>;
                 })}
               </span>
-              <span style={{ fontSize: 10.5, color: li + 1 === todayLine ? 'var(--candle)' : 'var(--t3)', whiteSpace: 'nowrap' }}>{li + 1 === todayLine ? '今天這句' : li === 6 ? '12/25 全員' : ''}</span>
+              <span style={{ fontSize: 10.5, color: li + 1 === todayLine ? 'var(--candle)' : 'var(--t3)', whiteSpace: 'nowrap' }}>{li + 1 === todayLine ? todayLabel : li === 6 ? '12/25 全員' : ''}</span>
             </div>
           );
         })}

@@ -2,7 +2,7 @@ import { after } from 'next/server';
 import { rest, enc, removeObjects } from '@/lib/db';
 import { syncClip, removeFile } from '@/lib/gdrive';
 import { ok, bad, body } from '@/lib/http';
-import { me, canJoin, getSettings, today, type Clip } from '@/lib/state';
+import { me, canJoin, getSettings, today, canRecordLine, type Clip } from '@/lib/state';
 
 export const runtime = 'nodejs';
 
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   const { lineNo, path, mime, offset } = await body<{ lineNo?: number; path?: string; mime?: string; offset?: number }>(req);
   const s = await getSettings();
   const t = today(s, p);
-  if (!t.canRecord || t.line !== lineNo) return bad('今天不是錄這一句的日子');
+  if (!await canRecordLine(s, p, lineNo)) return bad('這一句現在不能錄');
   const prefix = `${t.simulated ? 'test/' : ''}${p.id}/${lineNo}-`;
   if (!path || !path.startsWith(prefix)) return bad('路徑不正確');
   const isTest = t.simulated;
