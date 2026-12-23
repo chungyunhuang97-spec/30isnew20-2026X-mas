@@ -3,7 +3,7 @@ import { LINES } from '@/lib/lyrics';
 import { analyseSinging, commonKey, melodyOf, retune, warpOf, type Sung } from '@/lib/tune';
 import { FilmGL } from '@/lib/filmgl';
 import { lookOf } from '@/lib/filmLooks';
-import { BEAT, CUTS, DEFAULT_FACE, FPS, SCALE, SING, TOTAL, analyse, drawFilm, fontOf, lineAt, lineLen, loadFilmFonts, planCut, ratioOf, voiceLevel, type CutId, type Face, type Shot } from '@/lib/filmEdit';
+import { BEAT, CUTS, DEFAULT_FACE, FPS, REST, SCALE, SING, TOTAL, analyse, drawFilm, fontOf, lineAt, lineLen, loadFilmFonts, planCut, ratioOf, voiceLevel, type CutId, type Face, type Shot } from '@/lib/filmEdit';
 
 /**
  * 合唱成片輸出：不用即時播放錄畫面，直接逐格解碼、畫、編碼，所以比影片長度快，也不會掉格。
@@ -114,7 +114,7 @@ async function prepare(clips: FilmClip[]): Promise<Src[][]> {
     }
     const srcs = list.map<Src>(c => {
       const m = media.get(c)!; if (!m.sung) return { ...m, name: c.name, warp: t => m.start + t, voice: null };
-      const warp = warpOf(m.sung, BEAT), pcm = retune(m.sung, key, warp, lineLen(li) + .7);
+      const warp = warpOf(m.sung, BEAT, REST), pcm = retune(m.sung, key, warp, lineLen(li) + .7);
       const voice = new AudioBuffer({ length: pcm.length, sampleRate: m.sung.sr }); voice.getChannelData(0).set(pcm);
       return { ...m, name: c.name, warp, voice };
     }), voiced = srcs.filter(s => s.voiced);
@@ -141,8 +141,8 @@ async function mixAudio(lines: Src[][], cut: CutId, shots: Shot[][]): Promise<Au
       src.buffer = s.voice ?? s.buf; g.gain.value = 0;
       shots[li].forEach(sh => g.gain.setTargetAtTime(base * voiceLevel(cut, sh, idx, srcs.length), Math.max(0, at + sh.t0 - .02), .025));
       // 句尾留一點尾音再收，句與句之間不會斷得太硬
-      const tail = li === LINES.length - 1 ? .5 : .14;
-      g.gain.setTargetAtTime(0, at + len - .06, tail / 3);
+      const last = li === LINES.length - 1, tail = last ? .5 : REST;
+      g.gain.setTargetAtTime(0, at + len - (last ? .06 : REST), tail / 3);
       src.connect(g).connect(dry); src.start(at, s.voice ? 0 : s.start, len + tail + .1);
     });
   });

@@ -93,10 +93,10 @@ export function commonKey(sung: Sung[]) {
   return key;
 }
 
-/** 成片時間（這句第幾秒）→ 錄音時間。每個音對到固定的拍子上，尾音唱滿到下一句；會拉得太長或太短的點就不拉 */
-export function warpOf(s: Sung, beat: number): (t: number) => number {
+/** 成片時間（這句第幾秒）→ 錄音時間。每個音對到固定的拍子上，最後一個音提早 rest 秒收掉；會拉得太長或太短的點就不拉 */
+export function warpOf(s: Sung, beat: number, rest: number): (t: number) => number {
   const rel = s.bounds.map(b => b - s.bounds[0]);
-  let pts = rel.map((r, i) => [PRE + s.beats[i] * beat, s.bounds[0] + r]);
+  let pts = rel.map((r, i) => [PRE + s.beats[i] * beat - (i === rel.length - 1 ? rest : 0), s.bounds[0] + r]);
   for (;;) {
     const bad = pts.findIndex((p, i) => i > 0 && !((p[0] - pts[i - 1][0]) / (p[1] - pts[i - 1][1]) > .6 && (p[0] - pts[i - 1][0]) / (p[1] - pts[i - 1][1]) < 2.2));
     if (bad < 0) break; pts = pts.filter((_, i) => i !== bad);
