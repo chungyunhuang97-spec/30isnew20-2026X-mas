@@ -1,6 +1,6 @@
 import { signedUpload } from '@/lib/db';
 import { ok, bad, body } from '@/lib/http';
-import { me, canJoin, getSettings, today } from '@/lib/state';
+import { me, canJoin, getSettings, today, canRecordLine } from '@/lib/state';
 
 export const runtime = 'nodejs';
 const EXT: Record<string, string> = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'video/x-m4v': 'm4v' };
@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const { lineNo, mime } = await body<{ lineNo?: number; mime?: string }>(req);
   const s = await getSettings();
   const t = today(s, p);
-  if (!t.canRecord || t.line !== lineNo) return bad('今天不是錄這一句的日子');
+  if (!await canRecordLine(s, p, lineNo)) return bad('這一句現在不能錄');
   const base = (mime || '').split(';')[0];
   const ext = EXT[base];
   if (!ext) return bad('不支援的影片格式');
