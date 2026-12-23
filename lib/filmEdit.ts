@@ -27,12 +27,11 @@ export const ratioOf = (id?: string | null): Ratio => RATIOS.find(r => r.id === 
 export const SCALE = 1.5;
 export const FPS = 30;
 
-/** 版型：同一批素材的五種剪法 */
+/** 版型：同一批素材的四種剪法 */
 export const CUTS = [
   { id: 'grid', label: '合唱交替', note: '大家一起唱和近景輪流，每句切一刀' },
   { id: 'stack', label: '逐格點亮', note: '格子跟著每個字一格一格亮起來，聲音也一個一個加入' },
   { id: 'beat', label: '卡點快剪', note: '每個字換一張臉，句尾全員到齊' },
-  { id: 'cinema', label: '電影框', note: '一次一兩個人，畫面留黑邊，用疊化慢慢換' },
   { id: 'poster', label: '紅色海報', note: '酒紅底配超大歌詞，每拍重排一次版面，主角輪流放大' },
 ] as const;
 export type CutId = typeof CUTS[number]['id'];
@@ -123,12 +122,11 @@ export function planCut(cut: CutId, lines: Voice[][]): Shot[][] {
   const beats = [0, 1, 2, 3].map(b => b * BEAT);
   const starts = wordStarts(0), step = Math.max(1, Math.ceil(n / starts.length));
   const order = cut === 'stack' ? lightOrder(n, LAST, turn(0).map(i => D - starts[Math.floor(i / step)])) : [];
-  const turns = n ? deal(n, LAST * (cut === 'grid' ? 1 : cut === 'cinema' ? 2 : beats.length)) : [];
+  const turns = n ? deal(n, LAST * (cut === 'grid' ? 1 : beats.length)) : [];
   return lines.map((srcs, li) => {
     const all = srcs.map((_, i) => i);
     if (li === LAST) return [{ t0: 0, t1: lineLen(li), who: all, push: all.length > 1 ? -.05 : 0 }];
     if (n <= 1) return [{ t0: 0, t1: D, who: all, push: n ? .06 : 0 }];
-    if (cut === 'cinema') return [0, 1].map(k => ({ t0: k * half, t1: (k + 1) * half, who: turns[li * 2 + k], push: .05 }));
     if (cut === 'stack') return starts.map((t0, i) => ({ t0, t1: starts[i + 1] ?? D, who: order[li].slice(0, (i + 1) * step) }));
     if (cut === 'beat' || cut === 'poster') return [
       ...beats.map((t0, k) => ({ t0, t1: t0 + BEAT, who: turns[li * beats.length + k], push: .04 })),
@@ -192,8 +190,7 @@ export const loadFilmFonts = (f: FilmFont) => Promise.all([ff(f, 80), `italic 30
 function drawShot(x: Ctx, cut: CutId, R: Ratio, li: number, sh: Shot, lt: number, frames: Frame[]) {
   const prog = (lt - sh.t0) / Math.max(.01, sh.t1 - sh.t0), p = sh.push || 0;
   const zoom = p > 0 ? 1 + p * prog : 1 - p * (1 - prog);
-  let area = areaOf(R);
-  if (cut === 'cinema') { const [ax, ay, aw, ah] = area; area = R.h > R.w ? [40, ay + 64, aw - 80, ah - 128] : [ax + (aw - 740) / 2, ay + 44, 740, ah - 69]; }
+  const area = areaOf(R);
   const cell = (i: number, r: Rect) => { const f = frames[i]; if (f) drawFocus(x, f.img, f.face, ...r, zoom); };
   if (frames.length === 1 && li === LAST) { const f = frames[0]; if (f) drawGroup(x, f.img, f.face, ...area); }
   else if (cut === 'stack') gridRects(frames.length, area).forEach((r, i) => { if (sh.who.includes(i)) cell(i, r); else { x.fillStyle = '#1c0d10'; x.fillRect(...r); } });
@@ -291,11 +288,7 @@ export function drawFilm(x: Ctx, t: number, frames: Frame[], o: DrawOpts) {
     const li = Math.min(LAST, Math.floor(t / LINE_SECONDS)), lt = t - lineAt(li), shots = o.shots[li];
     const k = Math.max(0, shots.findIndex(s => lt < s.t1));
     if (o.cut === 'poster') { drawPoster(x, R, font, li, k, shots[k], lt, frames); return; }
-    if (frames.length) {
-      const fade = o.cut === 'cinema' && k > 0 ? Math.min(1, (lt - shots[k].t0) / .3) : 1;
-      if (fade < 1) drawShot(x, o.cut, R, li, shots[k - 1], lt, frames);
-      x.globalAlpha = fade; drawShot(x, o.cut, R, li, shots[k], lt, frames); x.globalAlpha = 1;
-    }
+    if (frames.length) drawShot(x, o.cut, R, li, shots[k], lt, frames);
     drawAnchors(x, R, li);
     drawLyric(x, R, font, li, lt, !frames.length);
   } else if (t >= SING + BLACK) { const et = t - SING - BLACK; drawEnd(x, R, font, Math.min(1, et / .8) * Math.min(1, (END - et) / .5), .5 + .5 * Math.sin(et * 1.3)); }

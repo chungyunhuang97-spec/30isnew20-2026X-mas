@@ -7,7 +7,7 @@ import { getSettings, setSetting, clearFilm } from '@/lib/state';
 export const runtime = 'nodejs';
 
 /**
- * 大家看到的完整影片。五個版型的暫存版只存在主辦電腦的瀏覽器裡，不上傳。
+ * 大家看到的完整影片。四個版型的暫存版只存在主辦電腦的瀏覽器裡，不上傳。
  * GET 拿目前這支；POST {mime} 拿上傳網址；POST {path, look?} 記下來。
  */
 export async function GET() {
