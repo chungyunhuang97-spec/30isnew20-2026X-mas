@@ -12,6 +12,8 @@ export type Sung = {
   f0: Float32Array;
   /** 每個音的起點（秒），最後一個是收尾 */
   bounds: number[];
+  /** 每個音該落在第幾拍，最後一個是收尾 */
+  beats: number[];
   /** 這個人的調比譜高幾個半音 */
   key: number;
   /** 每個音偏離自己那個調多少半音 */
@@ -52,10 +54,13 @@ function trackPitch(x: Float32Array, sr: number): Float32Array {
 }
 
 /** 把錄音對到旋律上。唱得太含糊、只有講話或現場大合唱時回 null，照原聲用 */
-export function analyseSinging(x: Float32Array, sr: number, songAt: number, melody: Melody): Sung | null {
+export function analyseSinging(x: Float32Array, sr: number, songAt: number, melody: Melody, beat: number): Sung | null {
   const f0 = trackPitch(x, sr), a = Math.max(0, Math.round((songAt - .1) / HOP)), b = Math.min(f0.length, Math.round((songAt + 3.15) / HOP));
   const n = b - a, m = Array.from(f0.subarray(a, b), f => f ? midiOf(f) : NaN), N = melody.length + 2;
   if (m.filter(v => v === v).length < n * .3) return null;
+  const beats = melody.reduce((p, q) => [...p, p[p.length - 1] + q.beats], [0]);
+  // 滑音時光看音高分不清換到哪個字，離該唱的時間超過 0.25 秒就加成本
+  const late = (i: number, s: number) => { const t = (a + i) * HOP - songAt; return Math.max(0, beats[s - 1] * beat - .25 - t, t - beats[s] * beat - .25); };
   let best = Infinity, key = 0, path: number[] = [];
   const from = new Uint8Array(n * N);
   for (let K = -20; K <= 8; K += .1) {
@@ -63,7 +68,7 @@ export function analyseSinging(x: Float32Array, sr: number, songAt: number, melo
     for (let i = 0; i < n; i++) {
       const E = new Float64Array(N), v = m[i], sung = v === v;
       for (let s = 0; s < N; s++) {
-        const cost = s === 0 || s === N - 1 ? (sung ? 2 : 0) : sung ? Math.min(3, Math.abs(v - melody[s - 1].midi - K)) : .6;
+        const cost = s === 0 || s === N - 1 ? (sung ? 2 : 0) : sung ? Math.min(3, Math.abs(v - melody[s - 1].midi - K)) + 4 * late(i, s) : .6 + 4 * late(i, s);
         const stay = i ? D[s] : s ? Infinity : 0, move = i && s ? D[s - 1] : Infinity;
         from[i * N + s] = move < stay ? 1 : 0; E[s] = Math.min(stay, move) + cost;
       }
@@ -77,7 +82,7 @@ export function analyseSinging(x: Float32Array, sr: number, songAt: number, melo
   const err = melody.map((note, i) => { const v = m.slice(Math.round(bounds[i] / HOP) - a, Math.round(bounds[i + 1] / HOP) - a).filter(q => q === q); return v.length ? median(v) - note.midi - key : 0; });
   const fit = m.map((v, i) => path[i] > 0 && path[i] < N - 1 && v === v ? Math.min(3, Math.abs(v - melody[path[i] - 1].midi - key)) : NaN).filter(q => q === q);
   if (fit.length < n * .3 || fit.reduce((p, q) => p + q, 0) / fit.length > 1.1) return null;
-  return { x, sr, f0, bounds, key, err };
+  return { x, sr, f0, bounds, beats, key, err };
 }
 
 const wrap = (d: number) => d - 12 * Math.round(d / 12);
@@ -88,15 +93,12 @@ export function commonKey(sung: Sung[]) {
   return key;
 }
 
-/** 同一句大家的拍點取中位數（從開口算起） */
-export const commonBeat = (sung: Sung[]) => sung[0].bounds.map((_, i) => median(sung.map(s => s.bounds[i] - s.bounds[0])));
-
-/** 成片時間（這句第幾秒）→ 錄音時間。往共同拍點拉七成；會拉得太長或太短的點就不拉 */
-export function warpOf(s: Sung, beat: number[]): (t: number) => number {
+/** 成片時間（這句第幾秒）→ 錄音時間。每個音對到固定的拍子上，尾音唱滿到下一句；會拉得太長或太短的點就不拉 */
+export function warpOf(s: Sung, beat: number): (t: number) => number {
   const rel = s.bounds.map(b => b - s.bounds[0]);
-  let pts = rel.slice(0, -1).map((r, i) => [PRE + r + (beat[i] - r) * .7, s.bounds[0] + r]);
+  let pts = rel.map((r, i) => [PRE + s.beats[i] * beat, s.bounds[0] + r]);
   for (;;) {
-    const bad = pts.findIndex((p, i) => i > 0 && !((p[0] - pts[i - 1][0]) / (p[1] - pts[i - 1][1]) > .6 && (p[0] - pts[i - 1][0]) / (p[1] - pts[i - 1][1]) < 1.6));
+    const bad = pts.findIndex((p, i) => i > 0 && !((p[0] - pts[i - 1][0]) / (p[1] - pts[i - 1][1]) > .6 && (p[0] - pts[i - 1][0]) / (p[1] - pts[i - 1][1]) < 2.2));
     if (bad < 0) break; pts = pts.filter((_, i) => i !== bad);
   }
   return t => {

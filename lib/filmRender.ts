@@ -1,10 +1,9 @@
 import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, CanvasSource, EncodedAudioPacketSource, EncodedPacketSink, Input, Mp4OutputFormat, Output, canEncodeVideo, getFirstEncodableAudioCodec, type InputVideoTrack, type WrappedCanvas } from 'mediabunny';
 import { LINES } from '@/lib/lyrics';
-import { CLIP_SECONDS } from '@/lib/config';
-import { analyseSinging, commonBeat, commonKey, melodyOf, retune, warpOf, type Sung } from '@/lib/tune';
+import { analyseSinging, commonKey, melodyOf, retune, warpOf, type Sung } from '@/lib/tune';
 import { FilmGL } from '@/lib/filmgl';
 import { lookOf } from '@/lib/filmLooks';
-import { CUTS, DEFAULT_FACE, FPS, SCALE, SING, TOTAL, analyse, drawFilm, fontOf, lineAt, loadFilmFonts, planCut, ratioOf, voiceLevel, type CutId, type Face, type Shot } from '@/lib/filmEdit';
+import { BEAT, CUTS, DEFAULT_FACE, FPS, SCALE, SING, TOTAL, analyse, drawFilm, fontOf, lineAt, lineLen, loadFilmFonts, planCut, ratioOf, voiceLevel, type CutId, type Face, type Shot } from '@/lib/filmEdit';
 
 /**
  * 合唱成片輸出：不用即時播放錄畫面，直接逐格解碼、畫、編碼，所以比影片長度快，也不會掉格。
@@ -18,7 +17,7 @@ const CACHE = 'xmas-film-v1';
 /** 簽名網址每次都不同，路徑才是固定的 */
 const pathOf = (url: string) => new URL(url).pathname;
 /** 剪法有改就加一，之前剪好的版本會提示重剪 */
-const EDIT = 'v2';
+const EDIT = 'v3';
 /** 素材、字體、比例、剪法有任何一個變了，剪好的版本就算舊的 */
 export const filmKey = (clips: FilmClip[], font: string, ratio: string) => [EDIT, font, ratio, ...clips.map(c => `${c.line_no}:${c.name}:${pathOf(c.url)}`).sort()].join('|');
 
@@ -96,7 +95,7 @@ async function loadMedia(c: FilmClip, det: Promise<Detector | null>): Promise<Me
   const a = buf ? analyse(buf, c.offset || 0) : { start: (c.offset || 0) / 1000, rms: .05, voiced: false };
   // 最後一句是現場好幾個人一起唱，沒辦法拆開修，照原聲用
   const group = c.line_no === LINES.length;
-  const sung = buf && a.voiced && !group ? analyseSinging(buf.getChannelData(0), buf.sampleRate, a.start, melodyOf(LINES[c.line_no - 1].notes)) : null;
+  const sung = buf && a.voiced && !group ? analyseSinging(buf.getChannelData(0), buf.sampleRate, a.start, melodyOf(LINES[c.line_no - 1].notes), BEAT) : null;
   return { track, buf, shift, sung, start: a.start, voiced: a.voiced, gain: Math.min(6, Math.max(.4, .1 / Math.max(a.rms, 1e-4))), face: await findFace(await det, track, a.start + shift, group) };
 }
 
@@ -113,10 +112,9 @@ async function prepare(clips: FilmClip[]): Promise<Src[][]> {
       const same = LINES.map((_, j) => j).filter(j => LINES[j].text === l.text && byLine[j].length).sort((p, q) => Math.abs(p - li) - Math.abs(q - li));
       list = same.length ? byLine[same[0]] : [];
     }
-    const together = list.map(c => media.get(c)!.sung).filter(s => s !== null), beat = together.length ? commonBeat(together) : [];
     const srcs = list.map<Src>(c => {
       const m = media.get(c)!; if (!m.sung) return { ...m, name: c.name, warp: t => m.start + t, voice: null };
-      const warp = warpOf(m.sung, beat), pcm = retune(m.sung, key, warp, CLIP_SECONDS + .7);
+      const warp = warpOf(m.sung, BEAT), pcm = retune(m.sung, key, warp, lineLen(li) + .7);
       const voice = new AudioBuffer({ length: pcm.length, sampleRate: m.sung.sr }); voice.getChannelData(0).set(pcm);
       return { ...m, name: c.name, warp, voice };
     }), voiced = srcs.filter(s => s.voiced);
@@ -136,7 +134,7 @@ async function mixAudio(lines: Src[][], cut: CutId, shots: Shot[][]): Promise<Au
   wet.gain.value = .13; out.gain.value = .95;
   dry.connect(comp); dry.connect(conv); conv.connect(wet).connect(comp); comp.connect(out).connect(a.destination);
   lines.forEach((srcs, li) => {
-    const at = lineAt(li), n = srcs.filter(s => s.buf).length;
+    const at = lineAt(li), len = lineLen(li), n = srcs.filter(s => s.buf).length;
     srcs.forEach((s, idx) => {
       if (!s.buf) return;
       const src = a.createBufferSource(), g = a.createGain(), base = s.gain / Math.sqrt(n);
@@ -144,8 +142,8 @@ async function mixAudio(lines: Src[][], cut: CutId, shots: Shot[][]): Promise<Au
       shots[li].forEach(sh => g.gain.setTargetAtTime(base * voiceLevel(cut, sh, idx, srcs.length), Math.max(0, at + sh.t0 - .02), .025));
       // 句尾留一點尾音再收，句與句之間不會斷得太硬
       const tail = li === LINES.length - 1 ? .5 : .14;
-      g.gain.setTargetAtTime(0, at + CLIP_SECONDS - .06, tail / 3);
-      src.connect(g).connect(dry); src.start(at, s.voice ? 0 : s.start, CLIP_SECONDS + tail + .1);
+      g.gain.setTargetAtTime(0, at + len - .06, tail / 3);
+      src.connect(g).connect(dry); src.start(at, s.voice ? 0 : s.start, len + tail + .1);
     });
   });
   return a.startRendering();
@@ -177,17 +175,17 @@ export async function renderDrafts(clips: FilmClip[], fontId: string, ratioId: s
     await audio.add(await mixAudio(lines, id, shots)); audio.close();
     return { ...o, id, x, shots };
   }));
-  const frames = Math.round(TOTAL * FPS), perLine = CLIP_SECONDS * FPS;
+  const frames = Math.round(TOTAL * FPS), starts = LINES.map((_, li) => Math.round(lineAt(li) * FPS));
   let iters: AsyncGenerator<WrappedCanvas | null>[] = [], srcs: Src[] = [], now: ({ img: HTMLCanvasElement | OffscreenCanvas; face: Face } | null)[] = [];
   try {
     for (let i = 0; i < frames; i++) {
       if (cancelled()) throw new Cancelled();
       const t = i / FPS;
-      if (t < SING && i % perLine === 0) {
+      if (starts.includes(i)) {
         await Promise.all(iters.map(g => g.return(undefined)));
-        srcs = lines[i / perLine]; now = srcs.map(() => null);
+        const li = starts.indexOf(i); srcs = lines[li]; now = srcs.map(() => null);
         iters = await Promise.all(srcs.map(async s => new CanvasSink(s.track, { width: Math.min(1440, await s.track.getDisplayWidth()), poolSize: 2 })
-          .canvasesAtTimestamps(Array.from({ length: perLine }, (_, k) => Math.max(0, s.warp(k / FPS) + s.shift)))));
+          .canvasesAtTimestamps(Array.from({ length: Math.round(lineLen(li) * FPS) }, (_, k) => Math.max(0, s.warp(k / FPS) + s.shift)))));
       }
       if (t < SING) await Promise.all(iters.map(async (g, k) => { const f = (await g.next()).value; if (f) now[k] = { img: f.canvas, face: srcs[k].face }; }));
       await Promise.all(jobs.map(j => { drawFilm(j.x, t, now, { cut: j.id, ratio, font, names, shots: j.shots }); return j.video.add(t, 1 / FPS); }));
