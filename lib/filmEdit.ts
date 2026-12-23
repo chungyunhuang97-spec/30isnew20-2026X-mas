@@ -36,12 +36,23 @@ export const CUTS = [
 ] as const;
 export type CutId = typeof CUTS[number]['id'];
 
-export const SING = LINES.length * CLIP_SECONDS;
+const LAST = LINES.length - 1;
+/**
+ * 每句錄 3 秒，但大家實際唱完一句（6 拍）只要約 2.45 秒，照 3 秒接會每句空半秒，不像一首歌。
+ * 成片改成每句剛好 6 拍，下一句的第一個字落在下一拍。最後一句是現場大合唱，沒對拍，留完整長度
+ */
+export const LINE_SECONDS = 2.8;
+/** 句尾提早這麼多秒收掉，像換一口氣。留 0 會聽起來上一句還沒唱完就被下一句蓋過去（Joe 12/23） */
+export const REST = .3;
+export const BEAT = LINE_SECONDS / 6;
+export const lineLen = (li: number) => li === LAST ? CLIP_SECONDS : LINE_SECONDS;
+export const lineAt = (li: number) => li * LINE_SECONDS;
+export const SING = lineAt(LAST) + CLIP_SECONDS;
+/** 每個音在這句的第幾秒 */
+const notesAt = (li: number) => timeline(LINES[li], li === LAST ? CLIP_SECONDS : LINE_SECONDS / .94); // timeline 會留 6% 尾巴，這裡要唱滿
 /** 謝幕名單 1 秒，黑畫面 0.4 秒，片尾 3.2 秒 */
 const CAST = 1, BLACK = .4, END = 3.2;
 export const TOTAL = SING + CAST + BLACK + END;
-export const lineAt = (i: number) => i * CLIP_SECONDS;
-const LAST = LINES.length - 1;
 
 export type Face = { cx: number; cy: number; w: number; h: number };
 export const DEFAULT_FACE: Face = { cx: .5, cy: .42, w: .34, h: .5 };
@@ -74,13 +85,12 @@ export function analyse(buf: AudioBuffer, offsetMs: number) {
 
 /** 這句每個字開始的時間 */
 function wordStarts(li: number) {
-  const tl = timeline(LINES[li], CLIP_SECONDS);
+  const tl = notesAt(li);
   return tl.filter((n, i) => i === 0 || n.word !== tl[i - 1].word).map(n => n.start);
 }
 
 /** 排鏡頭：每種版型每一句要拍誰、從幾秒到幾秒。切點都落在字的開頭 */
 export function planCut(cut: CutId, lines: Voice[][]): Shot[][] {
-  const D = CLIP_SECONDS;
   const soloTime = new Map<string, number>();
   let last = '';
   /** 單人鏡頭挑累積秒數最少的人，避免連續同一人 */
@@ -92,7 +102,7 @@ export function planCut(cut: CutId, lines: Voice[][]): Shot[][] {
     return { t0, t1, who: [w], push };
   };
   return lines.map((srcs, li) => {
-    const n = srcs.length, all = srcs.map((_, i) => i);
+    const D = lineLen(li), n = srcs.length, all = srcs.map((_, i) => i);
     if (n <= 1) return [{ t0: 0, t1: D, who: all, push: n && li !== LAST ? .06 : 0 }];
     if (li === LAST) return [{ t0: 0, t1: D, who: all, push: -.05 }];
     const starts = wordStarts(li), mid = starts.reduce((b, t) => Math.abs(t - D / 2) < Math.abs(b - D / 2) ? t : b, D);
@@ -181,7 +191,7 @@ export function drawFilm(x: Ctx, t: number, frames: Frame[], o: DrawOpts) {
   x.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   x.globalAlpha = 1; x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
   if (t < SING) {
-    const li = Math.min(LAST, Math.floor(t / CLIP_SECONDS)), lt = t - lineAt(li), shots = o.shots[li];
+    const li = Math.min(LAST, Math.floor(t / LINE_SECONDS)), lt = t - lineAt(li), shots = o.shots[li];
     const k = Math.max(0, shots.findIndex(s => lt < s.t1));
     if (frames.length) {
       const fade = o.cut === 'cinema' && k > 0 ? Math.min(1, (lt - shots[k].t0) / .3) : 1;
@@ -206,7 +216,7 @@ function drawAnchors(x: Ctx, R: Ratio, li: number) {
 
 /** 歌詞放在影片區下面的帶子；這句還沒有影片時放大放中間 */
 function drawLyric(x: Ctx, R: Ratio, font: FilmFont, li: number, lt: number, card: boolean) {
-  const W = R.w, H = R.h, tall = H > W, tl = timeline(LINES[li], CLIP_SECONDS), words = LINES[li].words;
+  const W = R.w, H = R.h, tall = H > W, tl = notesAt(li), words = LINES[li].words;
   let cur = -1; tl.forEach(n => { if (lt >= n.start - .05) cur = n.word; });
   const size = card ? 76 : tall ? 52 : 40, max = card ? W - 120 : tall ? W - 88 : W - 560, y = card ? H / 2 : tall ? 1122 : 684;
   x.save(); x.font = ff(font, size); x.textBaseline = 'alphabetic';
