@@ -17,7 +17,7 @@ const CACHE = 'xmas-film-v1';
 /** 簽名網址每次都不同，路徑才是固定的 */
 const pathOf = (url: string) => new URL(url).pathname;
 /** 剪法有改就加一，之前剪好的版本會提示重剪 */
-const EDIT = 'v3';
+const EDIT = 'v4';
 /** 素材、字體、比例、剪法有任何一個變了，剪好的版本就算舊的 */
 export const filmKey = (clips: FilmClip[], font: string, ratio: string) => [EDIT, font, ratio, ...clips.map(c => `${c.line_no}:${c.name}:${pathOf(c.url)}`).sort()].join('|');
 
@@ -99,27 +99,27 @@ async function loadMedia(c: FilmClip, det: Promise<Detector | null>): Promise<Me
   return { track, buf, shift, sung, start: a.start, voiced: a.voiced, gain: Math.min(6, Math.max(.4, .1 / Math.max(a.rms, 1e-4))), face: await findFace(await det, track, a.start + shift, group) };
 }
 
-/** 每一句用哪些素材。沒人交的句子借同一段歌詞別天的畫面與聲音 */
+/**
+ * 每一句用哪些素材。前三句歌詞相同，沒交某一句的人借自己別天的那支，移到這句的旋律上，
+ * 所以每個人每句都在、出現次數才會一樣。之後補交了就自動換成真的那支
+ */
 async function prepare(clips: FilmClip[]): Promise<Src[][]> {
   const det = getDetector();
   const media = new Map(await Promise.all(clips.map(async c => [c, await loadMedia(c, det)] as const)));
   const sung = Array.from(media.values(), m => m.sung).filter(s => s !== null), key = sung.length ? commonKey(sung) : 0;
-  const byLine = LINES.map((_, i) => clips.filter(c => c.line_no === i + 1));
+  const names = Array.from(new Set(clips.map(c => c.name)));
   return LINES.map((l, li) => {
-    let list = byLine[li];
-    const borrowed = !list.length;
-    if (borrowed) {
-      const same = LINES.map((_, j) => j).filter(j => LINES[j].text === l.text && byLine[j].length).sort((p, q) => Math.abs(p - li) - Math.abs(q - li));
-      list = same.length ? byLine[same[0]] : [];
-    }
-    const srcs = list.map<Src>(c => {
-      const m = media.get(c)!; if (!m.sung) return { ...m, name: c.name, warp: t => m.start + t, voice: null };
-      const warp = warpOf(m.sung, BEAT, REST), pcm = retune(m.sung, key, warp, lineLen(li) + .7);
+    const near = (c: FilmClip) => Math.abs(c.line_no - 1 - li), same = clips.filter(c => LINES[c.line_no - 1].text === l.text);
+    const list = names.map(name => same.filter(c => c.name === name).sort((p, q) => near(p) - near(q))[0]).filter(c => !!c);
+    const heard = list.some(c => media.get(c)!.voiced);
+    return list.map<Src>(c => {
+      const m = media.get(c)!, borrowed = c.line_no !== li + 1;
+      // 沒唱出聲音的、借來卻聽不出旋律沒辦法移調的，只用畫面
+      if (!m.sung) return { ...m, name: c.name, warp: t => m.start + t, voice: null, buf: borrowed || (heard && !m.voiced) ? null : m.buf };
+      const warp = warpOf(m.sung, BEAT, REST), pcm = retune(m.sung, key, warp, lineLen(li) + .7, melodyOf(l.notes), BEAT);
       const voice = new AudioBuffer({ length: pcm.length, sampleRate: m.sung.sr }); voice.getChannelData(0).set(pcm);
       return { ...m, name: c.name, warp, voice };
-    }), voiced = srcs.filter(s => s.voiced);
-    const use = (voiced.length ? voiced : srcs).slice(0, 9);
-    return borrowed ? use.reverse() : use; // 借來的換個順序，排列跟原句不一樣
+    });
   });
 }
 
@@ -162,7 +162,7 @@ export class Cancelled extends Error { }
 
 /** 一次剪出全部版型（不調色），存進瀏覽器並回傳。onProgress 給 0 到 1 */
 export async function renderDrafts(clips: FilmClip[], fontId: string, ratioId: string, onProgress: (p: number) => void, cancelled: () => boolean): Promise<Draft[]> {
-  const font = fontOf(fontId), ratio = ratioOf(ratioId), names = Array.from(new Set(clips.map(c => c.name)));
+  const font = fontOf(fontId), ratio = ratioOf(ratioId);
   await loadFilmFonts(font);
   const lines = await prepare(clips);
   const codec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000 }); // iPhone 要 aac，opus 只是備援
@@ -188,7 +188,7 @@ export async function renderDrafts(clips: FilmClip[], fontId: string, ratioId: s
           .canvasesAtTimestamps(Array.from({ length: Math.round(lineLen(li) * FPS) }, (_, k) => Math.max(0, s.warp(k / FPS) + s.shift)))));
       }
       if (t < SING) await Promise.all(iters.map(async (g, k) => { const f = (await g.next()).value; if (f) now[k] = { img: f.canvas, face: srcs[k].face }; }));
-      await Promise.all(jobs.map(j => { drawFilm(j.x, t, now, { cut: j.id, ratio, font, names, shots: j.shots }); return j.video.add(t, 1 / FPS); }));
+      await Promise.all(jobs.map(j => { drawFilm(j.x, t, now, { cut: j.id, ratio, font, shots: j.shots }); return j.video.add(t, 1 / FPS); }));
       if (i % 6 === 0) onProgress(i / frames);
     }
   } catch (e) { await Promise.all(jobs.map(j => j.output.cancel().catch(() => { }))); throw e; }

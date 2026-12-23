@@ -14,6 +14,8 @@ export type Sung = {
   bounds: number[];
   /** 每個音該落在第幾拍，最後一個是收尾 */
   beats: number[];
+  /** 這支錄音唱的旋律 */
+  melody: Melody;
   /** 這個人的調比譜高幾個半音 */
   key: number;
   /** 每個音偏離自己那個調多少半音 */
@@ -82,7 +84,7 @@ export function analyseSinging(x: Float32Array, sr: number, songAt: number, melo
   const err = melody.map((note, i) => { const v = m.slice(Math.round(bounds[i] / HOP) - a, Math.round(bounds[i + 1] / HOP) - a).filter(q => q === q); return v.length ? median(v) - note.midi - key : 0; });
   const fit = m.map((v, i) => path[i] > 0 && path[i] < N - 1 && v === v ? Math.min(3, Math.abs(v - melody[path[i] - 1].midi - key)) : NaN).filter(q => q === q);
   if (fit.length < n * .3 || fit.reduce((p, q) => p + q, 0) / fit.length > 1.1) return null;
-  return { x, sr, f0, bounds, beats, key, err };
+  return { x, sr, f0, bounds, beats, melody, key, err };
 }
 
 const wrap = (d: number) => d - 12 * Math.round(d / 12);
@@ -128,13 +130,15 @@ function marksOf(x: Float32Array, sr: number, f0: Float32Array) {
   return out;
 }
 
-/** 輸出 seconds 秒修好的聲音，第 0 秒對到開口前 0.04 秒 */
-export function retune(s: Sung, key: number, warp: (t: number) => number, seconds: number): Float32Array {
-  const { x, sr, f0, bounds, err } = s, base = wrap(key - s.key);
-  // 每個音要移多少：移調加上這個音的偏差（最多再修 1.5 個半音），音與音之間平滑過去
-  const step = Array.from(f0, (_, k) => { const i = bounds.findIndex(b => b > k * HOP); return base - clamp(err[i < 0 ? err.length - 1 : Math.max(0, i - 1)], -1.5, 1.5); });
+/** 輸出 seconds 秒修好的聲音，第 0 秒對到開口前 0.04 秒。唱成 target 的旋律（可以跟錄音唱的那句不同，拍數要一樣） */
+export function retune(s: Sung, key: number, warp: (t: number) => number, seconds: number, target: Melody, beat: number): Float32Array {
+  const { x, sr, f0, bounds, melody, err } = s, base = wrap(key - s.key);
   const kern = Array.from({ length: 49 }, (_, i) => Math.exp(-(((i - 24) / 8) ** 2) / 2)), ksum = kern.reduce((p, q) => p + q);
-  const shift = step.map((_, k) => kern.reduce((p, w, i) => p + w * step[clamp(k + i - 24, 0, step.length - 1)], 0) / ksum);
+  /** 音與音之間平滑過去 */
+  const smooth = (v: number[]) => v.map((_, k) => kern.reduce((p, w, i) => p + w * v[clamp(k + i - 24, 0, v.length - 1)], 0) / ksum);
+  // 移多少 = 這一刻該唱的音（看成片時間）減掉他當時唱的音（看錄音時間）。走音最多修 1.5 個半音
+  const from = smooth(Array.from(f0, (_, k) => { const n = bounds.findIndex(b => b > k * HOP), i = n < 0 ? err.length - 1 : Math.max(0, n - 1); return melody[i].midi + clamp(err[i], -1.5, 1.5); }));
+  const to = smooth(Array.from({ length: Math.ceil(seconds / HOP) + 1 }, (_, k) => { let left = (k * HOP - PRE) / beat; return (target.find(q => (left -= q.beats) < 0) ?? target[target.length - 1]).midi; }));
   const marks = marksOf(x, sr, f0), len = Math.round(seconds * sr), out = new Float32Array(len), wt = new Float32Array(len);
   for (let o = 0, j = 0; o < len;) {
     const ti = warp(o / sr); if (ti * sr >= x.length - 10) break;
@@ -144,7 +148,7 @@ export function retune(s: Sung, key: number, warp: (t: number) => number, second
       if (c + i < 0 || c + i >= len || at + i < 0 || at + i >= x.length) continue;
       const w = .5 + .5 * Math.cos(Math.PI * i / h); out[c + i] += x[at + i] * w; wt[c + i] += w;
     }
-    o += voiced ? period / 2 ** (shift[Math.min(shift.length - 1, Math.floor(ti / HOP))] / 12) : period;
+    o += voiced ? period / 2 ** ((base + to[Math.floor(o / sr / HOP)] - from[Math.min(from.length - 1, Math.floor(ti / HOP))]) / 12) : period;
   }
   return out.map((v, i) => v / Math.max(wt[i], .35));
 }
