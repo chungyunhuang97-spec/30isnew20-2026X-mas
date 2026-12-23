@@ -3,7 +3,8 @@ import { LINES } from '@/lib/lyrics';
 import { analyseSinging, commonKey, melodyOf, retune, warpOf, type Sung } from '@/lib/tune';
 import { FilmGL } from '@/lib/filmgl';
 import { lookOf } from '@/lib/filmLooks';
-import { BEAT, CUTS, DEFAULT_FACE, FPS, REST, SCALE, SING, TOTAL, analyse, drawFilm, fontOf, lineAt, lineLen, loadFilmFonts, planCut, ratioOf, voiceLevel, type CutId, type Face, type Shot } from '@/lib/filmEdit';
+import type { Stage } from '@/lib/filmShapes';
+import { BEAT, CUTS, DEFAULT_FACE, FPS, REST, SCALE, SING, TOTAL, analyse, drawFilm, fontOf, lineAt, lineLen, loadFilmFonts, planCut, ratioOf, voiceLevel, type CutId, type Face, type Frame, type Shot } from '@/lib/filmEdit';
 
 /**
  * 合唱成片輸出：不用即時播放錄畫面，直接逐格解碼、畫、編碼，所以比影片長度快，也不會掉格。
@@ -17,7 +18,7 @@ const CACHE = 'xmas-film-v1';
 /** 簽名網址每次都不同，路徑才是固定的 */
 const pathOf = (url: string) => new URL(url).pathname;
 /** 剪法有改就加一，之前剪好的版本會提示重剪 */
-const EDIT = 'v4';
+const EDIT = 'v5';
 /** 素材、字體、比例、剪法有任何一個變了，剪好的版本就算舊的 */
 export const filmKey = (clips: FilmClip[], font: string, ratio: string) => [EDIT, font, ratio, ...clips.map(c => `${c.line_no}:${c.name}:${pathOf(c.url)}`).sort()].join('|');
 
@@ -78,6 +79,31 @@ async function findFace(det: Detector | null, track: InputVideoTrack, start: num
   if (!hit) return DEFAULT_FACE;
   l = Math.max(0, l); r = Math.min(1, r); t = Math.max(0, t); b = Math.min(1, b);
   return { cx: (l + r) / 2, cy: (t + b) / 2, w: r - l, h: b - t };
+}
+
+/** 「形狀舞台」換句時閃的剪影：每句第一位主唱的第一格去背，塗成酒紅。去不乾淨就回 null，改閃純色形狀 */
+async function silhouettes(lines: Src[][], shots: Shot[][]): Promise<Stage['sil']> {
+  try {
+    const { FilesetResolver, ImageSegmenter } = await import('@mediapipe/tasks-vision');
+    const seg = await ImageSegmenter.createFromOptions(await FilesetResolver.forVisionTasks('/mediapipe'), { baseOptions: { modelAssetPath: '/models/selfie.tflite', delegate: 'CPU' }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true });
+    const out: Stage['sil'] = [];
+    for (const [li, srcs] of lines.entries()) {
+      const s = li && li < LINES.length - 1 ? srcs[shots[li][0].who[0]] : undefined; out.push(null); if (!s) continue;
+      const f = await new CanvasSink(s.track, { width: 480 }).getCanvas(Math.max(0, s.warp(0) + s.shift)); if (!f) continue;
+      const m = seg.segment(f.canvas as HTMLCanvasElement).confidenceMasks?.[0]; if (!m) continue;
+      const W = m.width, img = document.createElement('canvas'); img.width = W; img.height = m.height;
+      const x = img.getContext('2d')!, d = x.createImageData(W, m.height); let a = m.getAsFloat32Array(), on = 0;
+      // 上下左右各抹平幾次再收邊，毛邊和碎塊會消失，線條變平順
+      for (let pass = 0; pass < 12; pass++) a = a.map((v, i) => (v * 2 + (a[i - 1] ?? v) + (a[i + 1] ?? v) + (a[i - W] ?? v) + (a[i + W] ?? v)) / 6);
+      // 只留跟臉連在一起的那一塊
+      const from = Math.floor(s.face.cy * m.height) * W + Math.floor(s.face.cx * W), body = new Uint8Array(a.length), todo = [from];
+      while (todo.length) { const i = todo.pop()!; if (body[i] || !(a[i] > .42)) continue; body[i] = 1; if (i % W) todo.push(i - 1); if ((i + 1) % W) todo.push(i + 1); todo.push(i - W, i + W); }
+      a.forEach((v, i) => { const q = body[i] * Math.min(1, (v - .42) / .16); on += q; d.data.set([124, 22, 34, q * 255], i * 4); });
+      x.putImageData(d, 0, 0); m.close();
+      if (on > a.length * .08 && on < a.length * .9) out[li] = { img, face: s.face };
+    }
+    seg.close(); return out;
+  } catch (e) { console.warn('segmenter', e); return lines.map(() => null); }
 }
 
 type Media = { track: InputVideoTrack; buf: AudioBuffer | null; start: number; shift: number; gain: number; voiced: boolean; face: Face; sung: Sung | null };
@@ -167,6 +193,7 @@ export async function renderDrafts(clips: FilmClip[], fontId: string, ratioId: s
   const lines = await prepare(clips);
   const codec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000 }); // iPhone 要 aac，opus 只是備援
   if (!codec) throw new Error('這個瀏覽器不能輸出聲音，請用電腦版 Chrome 開後台');
+  const stage: Stage = { faces: lines.map(l => l.map(s => s.face)), sil: await silhouettes(lines, planCut('shape', lines)), hold: [] };
   const jobs = await Promise.all(CUTS.map(async ({ id }) => {
     const canvas = document.createElement('canvas'); canvas.width = ratio.w * SCALE; canvas.height = ratio.h * SCALE;
     const x = canvas.getContext('2d', { alpha: false })!, shots = planCut(id, lines);
@@ -176,19 +203,25 @@ export async function renderDrafts(clips: FilmClip[], fontId: string, ratioId: s
     return { ...o, id, x, shots };
   }));
   const frames = Math.round(TOTAL * FPS), starts = LINES.map((_, li) => Math.round(lineAt(li) * FPS));
-  let iters: AsyncGenerator<WrappedCanvas | null>[] = [], srcs: Src[] = [], now: ({ img: HTMLCanvasElement | OffscreenCanvas; face: Face } | null)[] = [];
+  let iters: AsyncGenerator<WrappedCanvas | null>[] = [], srcs: Src[] = [], now: Frame[] = [];
   try {
     for (let i = 0; i < frames; i++) {
       if (cancelled()) throw new Cancelled();
       const t = i / FPS;
       if (starts.includes(i)) {
         await Promise.all(iters.map(g => g.return(undefined)));
-        const li = starts.indexOf(i); srcs = lines[li]; now = srcs.map(() => null);
+        const li = starts.indexOf(i);
+        if (li === LINES.length - 1) stage.hold = now.map(f => { // 解碼的畫布會重複使用，要留的先複製
+          if (!f) return null;
+          const img = document.createElement('canvas'); img.width = f.img.width; img.height = f.img.height; img.getContext('2d')!.drawImage(f.img, 0, 0);
+          return { img, face: f.face };
+        });
+        srcs = lines[li]; now = srcs.map(() => null);
         iters = await Promise.all(srcs.map(async s => new CanvasSink(s.track, { width: Math.min(1440, await s.track.getDisplayWidth()), poolSize: 2 })
           .canvasesAtTimestamps(Array.from({ length: Math.round(lineLen(li) * FPS) }, (_, k) => Math.max(0, s.warp(k / FPS) + s.shift)))));
       }
       if (t < SING) await Promise.all(iters.map(async (g, k) => { const f = (await g.next()).value; if (f) now[k] = { img: f.canvas, face: srcs[k].face }; }));
-      await Promise.all(jobs.map(j => { drawFilm(j.x, t, now, { cut: j.id, ratio, font, shots: j.shots }); return j.video.add(t, 1 / FPS); }));
+      await Promise.all(jobs.map(j => { drawFilm(j.x, t, now, { cut: j.id, ratio, font, shots: j.shots, stage }); return j.video.add(t, 1 / FPS); }));
       if (i % 6 === 0) onProgress(i / frames);
     }
   } catch (e) { await Promise.all(jobs.map(j => j.output.cancel().catch(() => { }))); throw e; }

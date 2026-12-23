@@ -9,7 +9,7 @@ import VideoPlayer from './VideoPlayer';
 import { useConfirm } from './ConfirmDialog';
 
 /**
- * 後台的合唱成片：先把手上的素材剪成四個版型暫存在這台電腦，
+ * 後台的合唱成片：先把手上的素材剪成五個版型暫存在這台電腦，
  * 之後有新影片（像 12/25 現場那句）再按一次更新，挑一個版型、選濾鏡，存成大家看到的那支。
  */
 const EXTRA_FONTS = 'https://fonts.googleapis.com/css2?family=Limelight&family=Poiret+One&family=Italiana&display=swap';
@@ -80,7 +80,7 @@ export default function FilmPlayer({ clips, hasFilm }: { clips: FilmClip[]; hasF
     try {
       const d = await renderDrafts(clips, fontId, ratioId, setProgress, () => cancel.current);
       drafts.forEach(o => URL.revokeObjectURL(o.url));
-      setDrafts(d); setMsg(`四個版本剪好了，花了 ${Math.round((performance.now() - t0) / 1000)} 秒`);
+      setDrafts(d); setMsg(`五個版本剪好了，花了 ${Math.round((performance.now() - t0) / 1000)} 秒`);
     } catch (e) { if (!(e instanceof Cancelled)) { console.error('film', e); setMsg(e instanceof Error ? e.message : '剪輯失敗，請再試一次'); } }
     setProgress(null);
   }
@@ -94,7 +94,7 @@ export default function FilmPlayer({ clips, hasFilm }: { clips: FilmClip[]; hasF
     <>{confirmNode}
     <div>
       <style>{FP_CSS}</style>
-      <div className="fp-step"><b>1</b>選字體和比例，一次剪出四個版型</div>
+      <div className="fp-step"><b>1</b>選字體和比例，一次剪出五個版型</div>
       <div className="fp-row">
         <span className="fp-lab">字體</span>
         {FILM_FONTS.map(f => (
@@ -108,11 +108,11 @@ export default function FilmPlayer({ clips, hasFilm }: { clips: FilmClip[]; hasF
       </div>
       <div className="fp-row">
         {busy ? <button className="fp-chip" onClick={() => { cancel.current = true; }}>取消</button>
-          : <button className={drafts.length && !stale ? 'fp-redo' : 'fp-cta'} disabled={!clips.length} onClick={render}>{!drafts.length ? '先剪四個版本' : stale ? '更新四個版本' : '重新剪'}</button>}
+          : <button className={drafts.length && !stale ? 'fp-redo' : 'fp-cta'} disabled={!clips.length} onClick={render}>{!drafts.length ? '先剪五個版本' : stale ? '更新五個版本' : '重新剪'}</button>}
         <span className="fnt">{busy ? (progress ? `剪輯中 ${Math.round(progress * 100)}%，請停在這頁` : '準備素材與找臉中') : `${clips.length} 段素材，每支約 ${Math.round(TOTAL)} 秒${picked ? `，上次剪好 ${clock(picked.at)}` : ''}`}</span>
       </div>
       {busy && <div className="fp-bar"><i style={{ width: `${(progress || 0) * 100}%` }} /></div>}
-      {!busy && stale && <p className="fp-stale">有新的影片，或字體、比例改過了，按「更新四個版本」就會補上</p>}
+      {!busy && stale && <p className="fp-stale">有新的影片，或字體、比例改過了，按「更新五個版本」就會補上</p>}
       {!busy && missing.length > 0 && clips.length > 0 && <p className="fnt" style={{ margin: '0 0 12px' }}>第 {missing.join('、')} 句還沒有影片，會先借大家別天唱的同一段歌詞，第 4 句則先放歌詞。之後補上再更新就好。</p>}
       {msg && <p className="fnt" style={{ margin: '0 0 12px' }} role="status">{msg}</p>}
 
@@ -133,7 +133,7 @@ export default function FilmPlayer({ clips, hasFilm }: { clips: FilmClip[]; hasF
         <div className="fp-step" style={{ marginTop: 22 }}><b>4</b>大家看到的完整影片{filmLook ? `・${lookOf(filmLook).label}` : ''}</div>
         <VideoPlayer src={film} />
         <div className="fp-row" style={{ marginTop: 10 }}>
-          <button className="fp-chip" onClick={async () => { if (!(await ask({ title: '刪除完整影片？', body: '大家看到的那支會刪掉。錄的素材和這台電腦上的四個版本都還在，可以再存一次。', ok: '刪除' }))) return; await fetch('/api/admin/film', { method: 'DELETE' }); setFilm(null); setFilmLook(null); setMsg('完整影片已刪除'); }}>刪除成片</button>
+          <button className="fp-chip" onClick={async () => { if (!(await ask({ title: '刪除完整影片？', body: '大家看到的那支會刪掉。錄的素材和這台電腦上的五個版本都還在，可以再存一次。', ok: '刪除' }))) return; await fetch('/api/admin/film', { method: 'DELETE' }); setFilm(null); setFilmLook(null); setMsg('完整影片已刪除'); }}>刪除成片</button>
         </div>
       </>)}
     </div>

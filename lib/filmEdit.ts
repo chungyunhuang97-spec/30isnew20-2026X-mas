@@ -1,5 +1,6 @@
 import { LINES, timeline } from '@/lib/lyrics';
 import { CLIP_SECONDS } from '@/lib/config';
+import { drawStage, type Stage } from '@/lib/filmShapes';
 
 /**
  * 合唱成片的剪輯與畫面。這裡只管「某一秒該畫什麼」，解碼、聲音、輸出在 lib/filmRender.ts。
@@ -27,12 +28,13 @@ export const ratioOf = (id?: string | null): Ratio => RATIOS.find(r => r.id === 
 export const SCALE = 1.5;
 export const FPS = 30;
 
-/** 版型：同一批素材的四種剪法 */
+/** 版型：同一批素材的五種剪法 */
 export const CUTS = [
   { id: 'grid', label: '合唱交替', note: '大家一起唱和近景輪流，每句切一刀' },
   { id: 'stack', label: '逐格點亮', note: '格子跟著每個字一格一格亮起來，聲音也一個一個加入' },
   { id: 'beat', label: '卡點快剪', note: '每個字換一張臉，句尾全員到齊' },
   { id: 'poster', label: '紅色海報', note: '酒紅底配超大歌詞，每拍重排一次版面，主角輪流放大' },
+  { id: 'shape', label: '形狀舞台', note: '奶油白底，每個人住在圓、花、拱門裡，唱到的人彈出來長大' },
 ] as const;
 export type CutId = typeof CUTS[number]['id'];
 
@@ -49,7 +51,7 @@ export const lineLen = (li: number) => li === LAST ? CLIP_SECONDS : LINE_SECONDS
 export const lineAt = (li: number) => li * LINE_SECONDS;
 export const SING = lineAt(LAST) + CLIP_SECONDS;
 /** 每個音在這句的第幾秒 */
-const notesAt = (li: number) => timeline(LINES[li], li === LAST ? CLIP_SECONDS : LINE_SECONDS / .94); // timeline 會留 6% 尾巴，這裡要唱滿
+export const notesAt = (li: number) => timeline(LINES[li], li === LAST ? CLIP_SECONDS : LINE_SECONDS / .94); // timeline 會留 6% 尾巴，這裡要唱滿
 /** 黑畫面 0.4 秒，片尾 3.2 秒 */
 const BLACK = .4, END = 3.2;
 export const TOTAL = SING + BLACK + END;
@@ -59,7 +61,8 @@ export const DEFAULT_FACE: Face = { cx: .5, cy: .42, w: .34, h: .5 };
 /** 剪輯需要知道的素材資訊 */
 export type Voice = { name: string; voiced: boolean };
 export type Shot = { t0: number; t1: number; who: number[]; push?: number };
-type Frame = { img: HTMLCanvasElement | OffscreenCanvas; face: Face } | null;
+export type Img = HTMLCanvasElement | OffscreenCanvas;
+export type Frame = { img: Img; face: Face } | null;
 
 /** 找開口：10ms 一格算能量，取背景噪音以上明顯變大的第一個點 */
 export function analyse(buf: AudioBuffer, offsetMs: number) {
@@ -128,7 +131,7 @@ export function planCut(cut: CutId, lines: Voice[][]): Shot[][] {
     if (li === LAST) return [{ t0: 0, t1: lineLen(li), who: all, push: all.length > 1 ? -.05 : 0 }];
     if (n <= 1) return [{ t0: 0, t1: D, who: all, push: n ? .06 : 0 }];
     if (cut === 'stack') return starts.map((t0, i) => ({ t0, t1: starts[i + 1] ?? D, who: order[li].slice(0, (i + 1) * step) }));
-    if (cut === 'beat' || cut === 'poster') return [
+    if (cut === 'beat' || cut === 'poster' || cut === 'shape') return [
       ...beats.map((t0, k) => ({ t0, t1: t0 + BEAT, who: turns[li * beats.length + k], push: .04 })),
       { t0: 4 * BEAT, t1: D, who: turn(li), push: -.06 }];
     return li % 2 === 0 ? [{ t0: 0, t1: half, who: turn(li) }, { t0: half, t1: D, who: turns[li], push: .07 }]
@@ -140,12 +143,12 @@ export function planCut(cut: CutId, lines: Voice[][]): Shot[][] {
 export function voiceLevel(cut: CutId, sh: Shot, idx: number, n: number) {
   const on = sh.who.includes(idx);
   if (cut === 'stack') return on ? Math.sqrt(n / sh.who.length) : 0;
-  if (cut === 'beat' || cut === 'poster' || sh.who.length >= n) return 1;
+  if (cut === 'beat' || cut === 'poster' || cut === 'shape' || sh.who.length >= n) return 1;
   return on ? 1.35 : .45;
 }
 
-type Ctx = CanvasRenderingContext2D;
-type Rect = [number, number, number, number];
+export type Ctx = CanvasRenderingContext2D;
+export type Rect = [number, number, number, number];
 /** 影片區：直的上下留帶子，橫的只留下面 */
 const areaOf = (r: Ratio): Rect => r.h > r.w ? [0, 112, r.w, 928] : [0, 0, r.w, 624];
 
@@ -203,7 +206,7 @@ const SHEETS = [{ bg: RED, ink: PAPER }, { bg: PAPER, ink: RED }, { bg: INK, ink
 
 let grainTile: HTMLCanvasElement | null = null;
 /** 印刷噪點。每拍挪一次位置，像換了一張印好的紙，同一拍內不閃 */
-function drawPaper(x: Ctx, R: Ratio, bg: string, seed: number) {
+export function drawPaper(x: Ctx, R: Ratio, bg: string, seed: number) {
   x.fillStyle = bg; x.fillRect(0, 0, R.w, R.h);
   if (!grainTile) {
     grainTile = document.createElement('canvas'); grainTile.width = grainTile.height = 384;
@@ -277,13 +280,14 @@ function drawPoster(x: Ctx, R: Ratio, font: FilmFont, li: number, k: number, sh:
   drawAnchors(x, R, li, ink);
 }
 
-export type DrawOpts = { cut: CutId; ratio: Ratio; font: FilmFont; shots: Shot[][] };
+export type DrawOpts = { cut: CutId; ratio: Ratio; font: FilmFont; shots: Shot[][]; stage?: Stage };
 
 /** 畫第 t 秒。frames 是這一句每個人目前那一格 */
 export function drawFilm(x: Ctx, t: number, frames: Frame[], o: DrawOpts) {
   const { ratio: R, font } = o, W = R.w, H = R.h;
   x.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   x.globalAlpha = 1; x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  if (o.cut === 'shape') { drawStage(x, t, frames, o); return; }
   if (t < SING) {
     const li = Math.min(LAST, Math.floor(t / LINE_SECONDS)), lt = t - lineAt(li), shots = o.shots[li];
     const k = Math.max(0, shots.findIndex(s => lt < s.t1));
@@ -295,8 +299,8 @@ export function drawFilm(x: Ctx, t: number, frames: Frame[], o: DrawOpts) {
 }
 
 /** 固定錨點：左邊日期，右邊句數。字位整支不動（不顯示名字，方便發 IG） */
-function drawAnchors(x: Ctx, R: Ratio, li: number, ink?: string) {
-  const y = R.h > R.w ? 70 : 678, m = ink ? 36 : 44;
+export function drawAnchors(x: Ctx, R: Ratio, li: number, ink?: string, top = false) {
+  const y = R.h > R.w ? 70 : top ? 44 : 678, m = ink ? 36 : 44;
   x.save();
   x.font = `400 17px ${sans()}`; spacing(x, 4); x.fillStyle = ink || 'rgba(251,239,223,.72)'; x.textBaseline = 'alphabetic';
   x.textAlign = 'left'; x.fillText('( 2026.12.25 )*', m, y);
