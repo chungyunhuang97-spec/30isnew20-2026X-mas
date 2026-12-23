@@ -1,18 +1,22 @@
 import { LINES, timeline } from '@/lib/lyrics';
 import { CLIP_SECONDS } from '@/lib/config';
+import { drawStage, type Stage } from '@/lib/filmShapes';
+import { drawBars, drawWindow, type Around } from '@/lib/filmFull';
 
 /**
  * 合唱成片的剪輯與畫面。這裡只管「某一秒該畫什麼」，解碼、聲音、輸出在 lib/filmRender.ts。
  * 畫面分成影片區和字幕帶：日期、句數、歌詞都放在黑色的帶子上，不壓在臉上。
  */
 
-/** 標題、歌詞用的字體，主辦在後台 Film 區選 */
+/** 標題、歌詞用的字體，主辦在後台 Film 區幫每個版型各選一個。heft 是細字體壓在影片上時要補粗多少 */
 export const FILM_FONTS = [
-  { id: 'bodoni', label: 'Bodoni', family: `'Bodoni Moda', 'Instrument Serif', serif`, style: 'italic', weight: 400, size: 1 },
-  { id: 'helvetica', label: 'Helvetica', family: `'Helvetica Neue', Helvetica, 'Inter Tight', Arial, sans-serif`, style: 'normal', weight: 300, size: .9 },
-  { id: 'limelight', label: 'Limelight', family: `'Limelight', serif`, style: 'normal', weight: 400, size: .82 },
-  { id: 'poiret', label: 'Poiret One', family: `'Poiret One', sans-serif`, style: 'normal', weight: 400, size: .95 },
-  { id: 'italiana', label: 'Italiana', family: `'Italiana', serif`, style: 'normal', weight: 400, size: .95 },
+  { id: 'bodoni', label: 'Bodoni', family: `'Bodoni Moda', 'Instrument Serif', serif`, style: 'italic', weight: 400, size: 1, heft: .02 },
+  { id: 'helvetica', label: 'Helvetica', family: `'Helvetica Neue', Helvetica, 'Inter Tight', Arial, sans-serif`, style: 'normal', weight: 300, size: .9, heft: .035 },
+  { id: 'limelight', label: 'Limelight', family: `'Limelight', serif`, style: 'normal', weight: 400, size: .82, heft: 0 },
+  { id: 'poiret', label: 'Poiret One', family: `'Poiret One', sans-serif`, style: 'normal', weight: 400, size: .95, heft: .05 },
+  { id: 'italiana', label: 'Italiana', family: `'Italiana', serif`, style: 'normal', weight: 400, size: .95, heft: .04 },
+  { id: 'anton', label: 'Anton', family: `'Anton', sans-serif`, style: 'normal', weight: 400, size: .9, heft: 0 },
+  { id: 'syne', label: 'Syne', family: `'Syne', sans-serif`, style: 'normal', weight: 800, size: .72, heft: 0 },
 ] as const;
 export type FilmFont = typeof FILM_FONTS[number];
 export const fontOf = (id?: string | null): FilmFont => FILM_FONTS.find(f => f.id === id) || FILM_FONTS[0];
@@ -27,14 +31,19 @@ export const ratioOf = (id?: string | null): Ratio => RATIOS.find(r => r.id === 
 export const SCALE = 1.5;
 export const FPS = 30;
 
-/** 版型：同一批素材的四種剪法 */
+/** 版型：同一批素材的幾種剪法 */
 export const CUTS = [
   { id: 'grid', label: '合唱交替', note: '大家一起唱和近景輪流，每句切一刀' },
   { id: 'stack', label: '逐格點亮', note: '格子跟著每個字一格一格亮起來，聲音也一個一個加入' },
   { id: 'beat', label: '卡點快剪', note: '每個字換一張臉，句尾全員到齊' },
   { id: 'poster', label: '紅色海報', note: '酒紅底配超大歌詞，每拍重排一次版面，主角輪流放大' },
+  { id: 'shape', label: '形狀舞台', note: '奶油白底，每個人住在圓、花、拱門裡，唱到的人彈出來長大' },
+  { id: 'window', label: '形狀開窗', note: '影片滿版，下一個人從花、圓、拱門裡出現，再撐開到整個畫面' },
+  { id: 'bars', label: '大字橫條', note: '超大的字夾在人和背景中間，換人時橫帶左右滑進來' },
 ] as const;
 export type CutId = typeof CUTS[number]['id'];
+/** 每個版型用哪個字體：自己選過的優先，兩個滿版版型預設粗體，其他沿用以前共用的那個設定 */
+export const fontFor = (cut: CutId, own?: Record<string, string> | null, shared?: string | null) => fontOf(own?.[cut] || (cut === 'window' ? 'syne' : cut === 'bars' ? 'anton' : shared)).id;
 
 const LAST = LINES.length - 1;
 /**
@@ -49,7 +58,7 @@ export const lineLen = (li: number) => li === LAST ? CLIP_SECONDS : LINE_SECONDS
 export const lineAt = (li: number) => li * LINE_SECONDS;
 export const SING = lineAt(LAST) + CLIP_SECONDS;
 /** 每個音在這句的第幾秒 */
-const notesAt = (li: number) => timeline(LINES[li], li === LAST ? CLIP_SECONDS : LINE_SECONDS / .94); // timeline 會留 6% 尾巴，這裡要唱滿
+export const notesAt = (li: number) => timeline(LINES[li], li === LAST ? CLIP_SECONDS : LINE_SECONDS / .94); // timeline 會留 6% 尾巴，這裡要唱滿
 /** 黑畫面 0.4 秒，片尾 3.2 秒 */
 const BLACK = .4, END = 3.2;
 export const TOTAL = SING + BLACK + END;
@@ -59,7 +68,9 @@ export const DEFAULT_FACE: Face = { cx: .5, cy: .42, w: .34, h: .5 };
 /** 剪輯需要知道的素材資訊 */
 export type Voice = { name: string; voiced: boolean };
 export type Shot = { t0: number; t1: number; who: number[]; push?: number };
-type Frame = { img: HTMLCanvasElement | OffscreenCanvas; face: Face } | null;
+export type Img = HTMLCanvasElement | OffscreenCanvas;
+/** matte 是去背遮罩（只有要用的版型才算），head 是連頭髮的左右邊，單位是畫面寬 */
+export type Frame = { img: Img; face: Face; matte?: Img; head?: [number, number] } | null;
 
 /** 找開口：10ms 一格算能量，取背景噪音以上明顯變大的第一個點 */
 export function analyse(buf: AudioBuffer, offsetMs: number) {
@@ -122,13 +133,14 @@ export function planCut(cut: CutId, lines: Voice[][]): Shot[][] {
   const beats = [0, 1, 2, 3].map(b => b * BEAT);
   const starts = wordStarts(0), step = Math.max(1, Math.ceil(n / starts.length));
   const order = cut === 'stack' ? lightOrder(n, LAST, turn(0).map(i => D - starts[Math.floor(i / step)])) : [];
-  const turns = n ? deal(n, LAST * (cut === 'grid' ? 1 : beats.length)) : [];
+  const turns = n ? deal(n, LAST * (cut === 'grid' ? 1 : cut === 'window' ? 2 : beats.length)) : [];
   return lines.map((srcs, li) => {
     const all = srcs.map((_, i) => i);
     if (li === LAST) return [{ t0: 0, t1: lineLen(li), who: all, push: all.length > 1 ? -.05 : 0 }];
     if (n <= 1) return [{ t0: 0, t1: D, who: all, push: n ? .06 : 0 }];
+    if (cut === 'window') return [...[0, 1].map(k => ({ t0: k * 2 * BEAT, t1: (k + 1) * 2 * BEAT, who: turns[li * 2 + k] })), { t0: 4 * BEAT, t1: D, who: turn(li) }];
     if (cut === 'stack') return starts.map((t0, i) => ({ t0, t1: starts[i + 1] ?? D, who: order[li].slice(0, (i + 1) * step) }));
-    if (cut === 'beat' || cut === 'poster') return [
+    if (cut === 'beat' || cut === 'poster' || cut === 'shape' || cut === 'bars') return [
       ...beats.map((t0, k) => ({ t0, t1: t0 + BEAT, who: turns[li * beats.length + k], push: .04 })),
       { t0: 4 * BEAT, t1: D, who: turn(li), push: -.06 }];
     return li % 2 === 0 ? [{ t0: 0, t1: half, who: turn(li) }, { t0: half, t1: D, who: turns[li], push: .07 }]
@@ -140,12 +152,12 @@ export function planCut(cut: CutId, lines: Voice[][]): Shot[][] {
 export function voiceLevel(cut: CutId, sh: Shot, idx: number, n: number) {
   const on = sh.who.includes(idx);
   if (cut === 'stack') return on ? Math.sqrt(n / sh.who.length) : 0;
-  if (cut === 'beat' || cut === 'poster' || sh.who.length >= n) return 1;
+  if (['beat', 'poster', 'shape', 'window', 'bars'].includes(cut) || sh.who.length >= n) return 1;
   return on ? 1.35 : .45;
 }
 
-type Ctx = CanvasRenderingContext2D;
-type Rect = [number, number, number, number];
+export type Ctx = CanvasRenderingContext2D;
+export type Rect = [number, number, number, number];
 /** 影片區：直的上下留帶子，橫的只留下面 */
 const areaOf = (r: Ratio): Rect => r.h > r.w ? [0, 112, r.w, 928] : [0, 0, r.w, 624];
 
@@ -153,19 +165,21 @@ const areaOf = (r: Ratio): Rect => r.h > r.w ? [0, 112, r.w, 928] : [0, 0, r.w, 
  * 裁切：影片一定填滿格子，不留模糊邊。臉放得下就稍微偏上、四周留一成；
  * 放不下時保住下巴和嘴，頭髮可以出格
  */
-function drawFocus(x: Ctx, v: HTMLCanvasElement | OffscreenCanvas, f: Face, dx: number, dy: number, dw: number, dh: number, zoom = 1) {
-  const vw = v.width, vh = v.height; if (!vw || !vh) return;
+export function drawFocus(x: Ctx, v: Img, f: Face, dx: number, dy: number, dw: number, dh: number, zoom = 1) {
+  if (v.width && v.height) x.drawImage(v, ...focusRect(v.width, v.height, f, dw, dh, zoom), dx, dy, dw, dh);
+}
+/** 要取影片的哪一塊 */
+export function focusRect(vw: number, vh: number, f: Face, dw: number, dh: number, zoom = 1): Rect {
   const a = dw / dh, full = vw / a > vh ? vh * a : vw, cw = full / zoom, ch = cw / a;
   const fw = f.w * vw, fh = f.h * vh, mx = Math.max(0, Math.min(cw * .1, (cw - fw) / 2)), my = Math.max(0, Math.min(ch * .1, (ch - fh) / 2));
   let sx = f.cx * vw - cw / 2, sy = f.cy * vh - ch * .45;
   if (fw < cw) sx = Math.max(Math.min(sx, f.cx * vw - fw / 2 - mx), f.cx * vw + fw / 2 + mx - cw);
   sy = Math.max(Math.min(sy, f.cy * vh - fh / 2 - my), f.cy * vh + fh / 2 + my - ch);
-  sx = Math.min(vw - cw, Math.max(0, sx)); sy = Math.min(vh - ch, Math.max(0, sy));
-  x.drawImage(v, sx, sy, cw, ch, dx, dy, dw, dh);
+  return [Math.min(vw - cw, Math.max(0, sx)), Math.min(vh - ch, Math.max(0, sy)), cw, ch];
 }
 
 /** 現場大合照：f 框住所有人的臉。滿版裁得下全部的人就滿版，不行就整張放進黑底，才不會切掉旁邊的人 */
-function drawGroup(x: Ctx, v: HTMLCanvasElement | OffscreenCanvas, f: Face, dx: number, dy: number, dw: number, dh: number) {
+export function drawGroup(x: Ctx, v: HTMLCanvasElement | OffscreenCanvas, f: Face, dx: number, dy: number, dw: number, dh: number) {
   const vw = v.width, vh = v.height, cw = Math.min(vw, vh * dw / dh);
   if (f.w * vw <= cw && f.h * vh <= cw * dh / dw) return drawFocus(x, v, f, dx, dy, dw, dh);
   const s = Math.min(dw / vw, dh / vh), w = vw * s, h = vh * s;
@@ -173,7 +187,7 @@ function drawGroup(x: Ctx, v: HTMLCanvasElement | OffscreenCanvas, f: Face, dx: 
 }
 
 /** 排格子：挑排數讓每格都接近方形，不會有一格特別扁（臉塞不下）。每排撐滿，不留空格 */
-function gridRects(n: number, [ax, ay, aw, ah]: Rect, g = 4): Rect[] {
+export function gridRects(n: number, [ax, ay, aw, ah]: Rect, g = 4): Rect[] {
   const rowsOf = (r: number) => Array.from({ length: r }, (_, i) => Math.floor((n + i) / r));
   const cell = (r: number, k: number) => [(aw - g * (k - 1)) / k, (ah - g * (r - 1)) / r];
   const worst = (r: number) => Math.max(...rowsOf(r).map(k => { const [w, h] = cell(r, k); return Math.abs(Math.log(w / h)); }));
@@ -203,7 +217,7 @@ const SHEETS = [{ bg: RED, ink: PAPER }, { bg: PAPER, ink: RED }, { bg: INK, ink
 
 let grainTile: HTMLCanvasElement | null = null;
 /** 印刷噪點。每拍挪一次位置，像換了一張印好的紙，同一拍內不閃 */
-function drawPaper(x: Ctx, R: Ratio, bg: string, seed: number) {
+export function drawPaper(x: Ctx, R: Ratio, bg: string, seed: number) {
   x.fillStyle = bg; x.fillRect(0, 0, R.w, R.h);
   if (!grainTile) {
     grainTile = document.createElement('canvas'); grainTile.width = grainTile.height = 384;
@@ -277,13 +291,16 @@ function drawPoster(x: Ctx, R: Ratio, font: FilmFont, li: number, k: number, sh:
   drawAnchors(x, R, li, ink);
 }
 
-export type DrawOpts = { cut: CutId; ratio: Ratio; font: FilmFont; shots: Shot[][] };
+export type DrawOpts = { cut: CutId; ratio: Ratio; font: FilmFont; shots: Shot[][]; stage?: Stage & Around };
 
 /** 畫第 t 秒。frames 是這一句每個人目前那一格 */
 export function drawFilm(x: Ctx, t: number, frames: Frame[], o: DrawOpts) {
   const { ratio: R, font } = o, W = R.w, H = R.h;
   x.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   x.globalAlpha = 1; x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  if (o.cut === 'window') { drawWindow(x, t, frames, o); return; }
+  if (o.cut === 'bars') { drawBars(x, t, frames, o); return; }
+  if (o.cut === 'shape') { drawStage(x, t, frames, o); return; }
   if (t < SING) {
     const li = Math.min(LAST, Math.floor(t / LINE_SECONDS)), lt = t - lineAt(li), shots = o.shots[li];
     const k = Math.max(0, shots.findIndex(s => lt < s.t1));
@@ -295,8 +312,8 @@ export function drawFilm(x: Ctx, t: number, frames: Frame[], o: DrawOpts) {
 }
 
 /** 固定錨點：左邊日期，右邊句數。字位整支不動（不顯示名字，方便發 IG） */
-function drawAnchors(x: Ctx, R: Ratio, li: number, ink?: string) {
-  const y = R.h > R.w ? 70 : 678, m = ink ? 36 : 44;
+export function drawAnchors(x: Ctx, R: Ratio, li: number, ink?: string, top = false) {
+  const y = R.h > R.w ? 70 : top ? 44 : 678, m = ink ? 36 : 44;
   x.save();
   x.font = `400 17px ${sans()}`; spacing(x, 4); x.fillStyle = ink || 'rgba(251,239,223,.72)'; x.textBaseline = 'alphabetic';
   x.textAlign = 'left'; x.fillText('( 2026.12.25 )*', m, y);
