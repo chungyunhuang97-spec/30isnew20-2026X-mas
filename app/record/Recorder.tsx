@@ -133,13 +133,12 @@ export default function Recorder({ lineNo, line, practice, makeup = false, note,
     x.restore();
   }
 
-  /** 錄之前先聽一次這句：3 拍倒數接旋律，不錄影 */
+  /** 錄之前先聽一次這句：按下就直接放旋律，不倒數（倒數只留給正式錄影） */
   function hear() {
     const ac = ensureAudio(); if (!ac || hearing) return;
     const t0 = ac.currentTime + .05;
-    countIn(t0);
-    const mt = t0 + 3 * BEAT; tl.forEach(n => tone(n.midi, mt + n.start, n.dur * .92));
-    setHearing(true); setTimeout(() => setHearing(false), (3 * BEAT + CLIP_SECONDS) * 1000 + 200);
+    tl.forEach(n => tone(n.midi, t0 + n.start, n.dur * .92));
+    setHearing(true); setTimeout(() => setHearing(false), CLIP_SECONDS * 1000 + 200);
   }
 
   function record() {
