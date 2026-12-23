@@ -9,6 +9,10 @@ import { SHAPES } from '@/lib/filmShapes';
  */
 const WINE = '#7C1622', CREAM = '#F3E9DA', ORANGE = '#E1783C';
 const LAST = LINES.length - 1;
+/** 多人同框時視窗之間、視窗和畫面邊緣都留一條酒紅，連在一起會很怪（Joe 12/23） */
+const GUTTER = 24;
+const inset = (R: Ratio): Rect => [GUTTER, GUTTER, R.w - GUTTER * 2, R.h - GUTTER * 2];
+const windows = (n: number, R: Ratio) => gridRects(n, n > 1 ? inset(R) : [0, 0, R.w, R.h], GUTTER);
 
 /** 換鏡頭時前一句、後一句的畫面也要用到：prev 是上一句最後一格，first 是每句第一格 */
 export type Around = { prev: Frame[]; first: Frame[][] };
@@ -50,7 +54,7 @@ const push = (s: Scene) => 1 + .05 * Math.min(1, Math.max(0, (s.lt - s.sh.t0) / 
 /** 大家都在時，字放在上下排的交界，不擋臉；其他時候放下面 */
 function wordY(R: Ratio, s: Scene, cap: number, bottom: number) {
   if (s.sh.who.length < 2) return bottom;
-  const seams = Array.from(new Set(gridRects(s.sh.who.length, [0, 0, R.w, R.h], 0).map(r => r[1]))).filter(y => y > 0);
+  const seams = Array.from(new Set(windows(s.sh.who.length, R).map(r => r[1] - GUTTER / 2))).filter(y => y > GUTTER);
   return seams.length ? seams.reduce((b, y) => Math.abs(y - R.h * .56) < Math.abs(b - R.h * .56) ? y : b) + cap * .46 : bottom;
 }
 
@@ -62,8 +66,9 @@ function sceneAt(list: ReturnType<typeof timelineOf>, i: number, t: number, now:
 }
 
 /** 第四句還沒錄時的底，跟結尾同一張酒紅紙 */
-function videos(x: Ctx, R: Ratio, s: Scene, full: Rect = [0, 0, R.w, R.h], cells = gridRects(s.sh.who.length, full, 0)) {
+function videos(x: Ctx, R: Ratio, s: Scene, full: Rect = [0, 0, R.w, R.h], cells = windows(s.sh.who.length, R)) {
   if (!s.frames.length || (s.li === LAST && s.frames.length === 1)) { drawPaper(x, R, WINE, s.li); const f = s.frames[0]; if (f) drawGroup(x, f.img, f.face, ...full); return; }
+  if (cells.length > 1) drawPaper(x, R, WINE, s.li);
   cells.forEach((r, k) => { const f = s.frames[s.sh.who[k]]; if (f) drawFocus(x, f.img, f.face, ...r, isGrid(s) ? 1 : push(s)); });
 }
 
@@ -190,8 +195,8 @@ function lowWord(x: Ctx, R: Ratio, font: FilmFont, s: string, since: number, edg
 /** 全員分成上下兩塊，中間空一條酒紅放 Christmas，字不壓臉 */
 const GAP = 150;
 function halves(n: number, [ax, ay, aw, ah]: Rect, tall: boolean): Rect[] {
-  const share = tall ? 2 / 3 : 1 / 2, top = Math.max(1, Math.floor(n * share)), h = (ah - GAP) * (n > 1 ? share : 1), row = (k: number, y: number, bh: number): Rect[] => Array.from({ length: k }, (_, i) => [ax + aw * i / k, y, aw / k, bh]);
-  const block = (k: number, y: number, bh: number) => tall ? gridRects(k, [ax, y, aw, bh], 0) : row(k, y, bh);
+  const share = tall ? 2 / 3 : 1 / 2, top = Math.max(1, Math.floor(n * share)), h = (ah - GAP) * (n > 1 ? share : 1), row = (k: number, y: number, bh: number): Rect[] => { const w = (aw - GUTTER * (k - 1)) / k; return Array.from({ length: k }, (_, i) => [ax + i * (w + GUTTER), y, w, bh]); };
+  const block = (k: number, y: number, bh: number) => tall ? gridRects(k, [ax, y, aw, bh], GUTTER) : row(k, y, bh);
   return [...block(top, ay, h), ...(n > top ? block(n - top, ay + h + GAP, ah - GAP - h) : [])];
 }
 const seamOf = ([, ay, , ah]: Rect, tall: boolean, n: number) => ay + (ah - GAP) * (n > 1 ? (tall ? 2 / 3 : 1 / 2) : 1) + GAP / 2;
@@ -199,8 +204,8 @@ const seamOf = ([, ay, , ah]: Rect, tall: boolean, n: number) => ay + (ah - GAP)
 function barScene(x: Ctx, R: Ratio, font: FilmFont, s: Scene) {
   const tall = R.h > R.w, solo = s.li < LAST && !isGrid(s) && s.lt < SPLIT.length * BEAT, strip = solo && tall;
   // 橫的影片縮小、外面留酒紅框，臉才不會太擠（Joe 12/23）；直的只有單人時上面留一條放字
-  const full: Rect = s.li === LAST ? (tall ? [0, 0, R.w, R.h] : [120, 40, 1040, 490]) : strip ? [0, SEAM, R.w, R.h - SEAM] : tall ? [0, 0, R.w, R.h] : [120, 40, 1040, 640];
-  const cells = solo ? gridRects(s.sh.who.length, full, 0) : halves(s.sh.who.length, full, tall);
+  const full: Rect = s.li === LAST ? (tall ? [0, 0, R.w, R.h] : [120, 40, 1040, 490]) : strip ? [0, SEAM, R.w, R.h - SEAM] : tall ? inset(R) : [120, 40, 1040, 640];
+  const cells = solo ? gridRects(s.sh.who.length, full, GUTTER) : halves(s.sh.who.length, full, tall);
   drawPaper(x, R, WINE, s.li);
   videos(x, R, s, full, cells);
   const cap = capOf(x, font), ps = phrases(s.li), zoom = solo ? push(s) : 1, who = s.sh.who.map((p, k) => ({ f: s.frames[p], r: cells[k] }));
