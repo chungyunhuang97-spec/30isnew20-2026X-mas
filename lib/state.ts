@@ -13,14 +13,25 @@ export type Participant = {
 };
 export type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4: string; line: string; updated_at: string };
 export type Clip = { id: string; participant_id: string; line_no: number; storage_path: string; mime: string | null; is_test: boolean; created_at: string; offset_ms?: number };
+/** 分享給大家的一支成片（某個版型的某個尺寸，已套濾鏡）。tag 是內容加濾鏡的指紋，後台用來判斷要不要重傳；
+ *  base 是不算字體的指紋，朋友選字體剪出來的那支要跟主辦傳的同一個 base 才算數。
+ *  final 是有沒有剪進大合唱：沒有的是主辦先傳來自己試看的，朋友永遠看不到 */
+export type SharedFilm = { path: string; poster: string; tag: string; base: string; font: string; look: string; at: number; final: boolean };
+/** 朋友在手機上選的字體，等主辦的筆電剪 */
+export type FontAsk = { by: string; at: number };
 export type Settings = {
-  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_raw_path: string | null; film_font: string | null; film_fonts: Record<string, string> | null; film_look: string | null; film_ratio: string | null; max_people: number;
+  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_raw_path: string | null; film_font: string | null; film_fonts: Record<string, string> | null; film_look: string | null; film_ratio: string | null; films: Record<string, SharedFilm> | null; fontFilms: Record<string, SharedFilm>; fontAsks: Record<string, FontAsk>; filmDesk: { at: number; hold: boolean } | null; max_people: number;
 };
 
+export const FONT_FILM = 'fontfilm:', FONT_ASK = 'fontask:';
 export const getSettings = cache(async function getSettings(): Promise<Settings> {
   const rows = await rest<{ key: string; value: unknown }[]>('xmas_settings?select=key,value');
   const m = Object.fromEntries(rows.map(r => [r.key, r.value]));
+  // 每支各存一筆，好幾支手機同時選字體才不會互相蓋掉。id 是「版型-尺寸-字體」
+  const under = <T,>(p: string) => Object.fromEntries(rows.filter(r => r.key.startsWith(p)).map(r => [r.key.slice(p.length), r.value as T]));
   return {
+    fontFilms: under<SharedFilm>(FONT_FILM), fontAsks: under<FontAsk>(FONT_ASK),
+    filmDesk: (m.filmDesk as Settings['filmDesk']) ?? null,
     card_lock_at: (m.card_lock_at as string) || '2026-12-24T23:59:00+08:00',
     card_locked_manual: (m.card_locked_manual as boolean | null) ?? null,
     manual_login: !!m.manual_login,
@@ -31,11 +42,12 @@ export const getSettings = cache(async function getSettings(): Promise<Settings>
     film_font: (m.film_font as string | null) ?? null,
     film_fonts: (m.film_fonts as Record<string, string> | null) ?? null,
     film_ratio: (m.film_ratio as string | null) ?? null,
+    films: (m.films as Record<string, SharedFilm> | null) ?? null,
     film_look: (m.film_look as string | null) ?? null,
     max_people: Number(m.max_people) > 0 ? Number(m.max_people) : 15,
   };
 });
-export async function setSetting(key: keyof Settings, value: unknown) {
+export async function setSetting(key: keyof Settings | `fontfilm:${string}` | `fontask:${string}`, value: unknown) {
   // value 欄位不允許空值：要「清掉」就刪除那筆，讀取時會回到預設值（例如關閉模擬日期、小卡鎖定改回自動）
   if (value === null || value === undefined) { await rest(`xmas_settings?key=eq.${enc(key)}`, { method: 'DELETE' }); return; }
   await rest(`xmas_settings?on_conflict=key`, {
@@ -44,13 +56,33 @@ export async function setSetting(key: keyof Settings, value: unknown) {
   });
 }
 
-/** 刪掉已產生的完整影片和試濾鏡用的不調色版（檔案和記錄都刪）。影片素材被清掉時要一起刪，不然會留著舊的成片 */
-export async function clearFilm() {
+/** 刪掉已產生的完整影片和試濾鏡用的不調色版（檔案和記錄都刪）。影片素材被清掉時要一起刪，不然會留著舊的成片。
+ *  keepShared：留著分享給大家挑的各版型 */
+export async function clearFilm(keepShared = false) {
   const s = await getSettings();
-  const paths = [s.film_path, s.film_raw_path].filter(Boolean) as string[];
+  const paths = [s.film_path, s.film_raw_path, ...(keepShared ? [] : [...Object.values(s.films || {}), ...Object.values(s.fontFilms)]).flatMap(f => [f.path, f.poster])].filter(Boolean) as string[];
   if (paths.length) { const { removeObjects } = await import('./db'); await removeObjects(paths).catch(() => {}); }
   await setSetting('film_path', null);
   await setSetting('film_raw_path', null);
+  if (keepShared) return;
+  await setSetting('films', null);
+  for (const p of [FONT_FILM, FONT_ASK]) await rest(`xmas_settings?key=like.${enc(p + '*')}`, { method: 'DELETE' });
+}
+
+export type FilmState = 'none' | 'cutting' | 'ready';
+/** 大家看不看得到合唱影片：現場大合唱（最後一句）交出去才出現；成片還沒傳上來時是 cutting */
+export async function filmState(s: Settings): Promise<FilmState> {
+  const t = today(s);
+  if (t.date < EVENT_DATE) return 'none';
+  const last = await rest<{ id: string }[]>(`xmas_clips?line_no=eq.${FINAL_LINE}&is_test=eq.${t.simulated}&select=id&limit=1`);
+  if (!last.length) return 'none';
+  return s.film_path || hasFinalFilms(s) ? 'ready' : 'cutting';
+}
+/** 有沒有傳過剪進大合唱的版型 */
+const hasFinalFilms = (s: Settings) => Object.values(s.films || {}).some(f => f.final);
+/** 主辦試看：大合唱交出去之前，入口和傳上來的版型只有主辦自己的帳號看得到；還沒傳的時候頁面會說明下一步 */
+export async function filmPreview(s: Settings, p: Participant | null) {
+  return isFinalRecorder(p) && await filmState(s) === 'none';
 }
 
 export function cardLocked(s: Settings, now = Date.now()): boolean {
@@ -80,7 +112,7 @@ export function today(s: Settings, p?: { kind: string; name: string } | null) {
  *  日期跟著 today()，所以模擬日期時補的一樣存成測試影片 */
 export function makeupLines(s: Settings, done: Set<number>): number[] {
   const { date } = today(s);
-  if (date > EVENT_DATE || (date === EVENT_DATE && s.film_path)) return [];
+  if (date > EVENT_DATE || (date === EVENT_DATE && (s.film_path || hasFinalFilms(s)))) return [];
   return SCHEDULE.filter(d => d.line <= DAILY_LINES && d.date < date && !done.has(d.line)).map(d => d.line);
 }
 

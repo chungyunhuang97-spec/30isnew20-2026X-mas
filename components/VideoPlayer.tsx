@@ -13,7 +13,7 @@ type FsVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
 type FsEl = HTMLDivElement & { webkitRequestFullscreen?: () => void };
 type FsDoc = Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
 
-export default function VideoPlayer({ src, ratio = '4 / 3', start = 0, end, autoPlay = false, fit = 'contain' }: { src: string; ratio?: string; start?: number; end?: number; autoPlay?: boolean; fit?: 'contain' | 'cover' }) {
+export default function VideoPlayer({ src, ratio = '4 / 3', start = 0, end, autoPlay = false, fit = 'contain', poster }: { src: string; poster?: string; ratio?: string; start?: number; end?: number; autoPlay?: boolean; fit?: 'contain' | 'cover' }) {
   const box = useRef<FsEl>(null);
   const v = useRef<FsVideo>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -62,7 +62,7 @@ export default function VideoPlayer({ src, ratio = '4 / 3', start = 0, end, auto
   return (
     <div ref={box} onMouseMove={poke} onTouchStart={poke}
       style={{ position: 'relative', aspectRatio: fs ? undefined : ratio, width: '100%', height: fs ? '100%' : undefined, background: '#000', overflow: 'hidden', borderRadius: fs ? 0 : 4, userSelect: 'none', WebkitUserSelect: 'none' }}>
-      <video ref={v} src={src} playsInline preload="metadata" onClick={toggle} autoPlay={autoPlay}
+      <video ref={v} src={src} poster={poster} playsInline preload="metadata" onClick={toggle} autoPlay={autoPlay}
         onPlay={() => { setPlaying(true); poke(); }} onPause={() => { setPlaying(false); setShow(true); }}
         onTimeUpdate={e => { const el = e.currentTarget; if (end !== undefined && el.currentTime >= end) { el.pause(); el.currentTime = end; } setT(el.currentTime); }}
         onLoadedMetadata={e => { const el = e.currentTarget; fixDuration(el, d => { setDur(d); if (start) el.currentTime = start; }); if (autoPlay) setStarted(true); }} onDurationChange={e => { const d = e.currentTarget.duration; if (Number.isFinite(d) && d < 1e6) setDur(d); }}
@@ -92,7 +92,7 @@ export default function VideoPlayer({ src, ratio = '4 / 3', start = 0, end, auto
               ? <svg width="14" height="16" viewBox="0 0 14 16"><rect x="1" y="1" width="4" height="14" fill="#fbefdf" /><rect x="9" y="1" width="4" height="14" fill="#fbefdf" /></svg>
               : <svg width="14" height="16" viewBox="0 0 14 16"><path d="M1 1 L13 8 L1 15 Z" fill="#fbefdf" /></svg>}
           </button>
-          <span style={{ fontSize: 12, letterSpacing: 1, color: 'rgba(251,239,223,.85)', fontVariantNumeric: 'tabular-nums' }}>{fmt(t - start)} / {fmt(len)}</span>
+          <span style={{ fontSize: 12, letterSpacing: 1, color: 'rgba(251,239,223,.85)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{fmt(t - start)} / {fmt(len)}</span>
           <span style={{ flex: 1 }} />
           <button aria-label={fs ? '離開全螢幕' : '全螢幕'} onClick={fullscreen} style={{ all: 'unset', cursor: 'pointer', width: 28, height: 28, display: 'grid', placeItems: 'center' }}>
             {fs

@@ -18,8 +18,8 @@ const CURTAIN = .9;
 export type Stage = {
   /** 每句每個人的臉在哪，用來分配形狀 */
   faces: Face[][];
-  /** 每句第一位主唱的剪影，去背失敗是 null，改閃純色形狀 */
-  sil: ({ img: Img; face: Face } | null)[];
+  /** 每句每個人的剪影，去背失敗是 null，改閃純色形狀 */
+  sil: ({ img: Img; face: Face } | null)[][];
 };
 
 type Pt = { x: number; y: number; s: number };
@@ -44,9 +44,9 @@ const back = (p: number) => { const q = Math.min(1, Math.max(0, p)) - 1; return 
 /** 每拍彈一下，回到 0 */
 const bump = (lt: number) => Math.exp(-(lt % BEAT) * 12);
 
-/** 臉佔畫面比較大的人給裝得下的形狀。人比形狀多時平均重複 */
+/** 兩個人同框、臉佔畫面比較大的人給裝得下的形狀。人比形狀多時平均重複 */
 function shapesFor(faces: Face[]): Shape[] {
-  const rank = faces.map((f, i) => ({ i, a: Math.max(f.w, f.h) })).sort((p, q) => q.a - p.a), out: Shape[] = [];
+  const rank = faces.map((f, i) => ({ i, a: f.each ? 2 : Math.max(f.w, f.h) })).sort((p, q) => q.a - p.a), out: Shape[] = [];
   rank.forEach(({ i }, k) => { out[i] = SHAPES[faces.length > SHAPES.length ? Math.floor(k * SHAPES.length / faces.length) : k]; });
   return out;
 }
@@ -199,8 +199,8 @@ function preview(x: Ctx, R: Ratio, li: number, sh: Shot, st: Stage, t: number) {
   if (li === LAST || !n) return;
   const shapes = shapesFor(st.faces[li]), at = spots(n, L, sh), sil = st.sil[li];
   at.forEach((p, i) => {
-    const lead = i === sh.who[0], angle = tilt(shapes[i], i, t);
-    if (lead && sil) drawShape(x, shapes[i], p, { fill: '#F0DDBF', frame: sil, ring: WINE, angle });
+    const lead = sh.who.includes(i), own = sil[i], angle = tilt(shapes[i], i, t);
+    if (lead && own) drawShape(x, shapes[i], p, { fill: '#F0DDBF', frame: own, ring: WINE, angle });
     else drawShape(x, shapes[i], p, { fill: lead ? WINE : ACCENTS[i % 3], angle });
   });
 }

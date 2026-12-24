@@ -5,7 +5,7 @@ import { FilmGL } from '@/lib/filmgl';
 import { lookOf } from '@/lib/filmLooks';
 import type { Stage } from '@/lib/filmShapes';
 import { SLIDE, type Around } from '@/lib/filmFull';
-import { BEAT, CUTS, DEFAULT_FACE, FPS, LINE_SECONDS, REST, SCALE, SING, TOTAL, analyse, drawFilm, fontOf, lineAt, lineLen, loadFilmFonts, planCut, ratioOf, voiceLevel, type CutId, type Face, type Frame, type Img, type Shot } from '@/lib/filmEdit';
+import { BEAT, CUTS, DEFAULT_FACE, FPS, LINE_SECONDS, RATIOS, REST, SCALE, SING, TOTAL, analyse, drawFilm, fontOf, lineAt, lineLen, loadFilmFonts, planCut, ratioOf, voiceLevel, type CutId, type Face, type Frame, type Img, type Shot } from '@/lib/filmEdit';
 
 /**
  * 合唱成片輸出：不用即時播放錄畫面，直接逐格解碼、畫、編碼，所以比影片長度快，也不會掉格。
@@ -13,13 +13,13 @@ import { BEAT, CUTS, DEFAULT_FACE, FPS, LINE_SECONDS, REST, SCALE, SING, TOTAL, 
  * 當天補上最後一句時只需要下載那一支。
  */
 export type FilmClip = { line_no: number; url: string; name: string; offset?: number };
-export type Draft = { cut: CutId; url: string; blob: Blob; key: string; at: number };
+export type Draft = { cut: CutId; ratio: string; url: string; blob: Blob; key: string; at: number };
 
 const CACHE = 'xmas-film-v1';
 /** 簽名網址每次都不同，路徑才是固定的 */
 const pathOf = (url: string) => new URL(url).pathname;
 /** 剪法有改就加一，之前剪好的版本會提示重剪 */
-const EDIT = 'v5';
+const EDIT = 'v6';
 /** 素材、這個版型的字體、比例、剪法有任何一個變了，剪好的版本就算舊的 */
 export const filmKey = (clips: FilmClip[], font: string, ratio: string) => [EDIT, font, ratio, ...clips.map(c => `${c.line_no}:${c.name}:${pathOf(c.url)}`).sort()].join('|');
 
@@ -35,14 +35,15 @@ async function fetchClip(url: string): Promise<Blob> {
   return b;
 }
 
-const draftUrl = (cut: CutId) => `/film-draft/${cut}`;
+const draftUrl = (cut: CutId, ratio: string) => `/film-draft/${ratio}/${cut}`;
 export async function loadDrafts(): Promise<Draft[]> {
   const c = await openCache(); if (!c) return [];
-  const all = await Promise.all(CUTS.map(async ({ id }) => {
-    const r = await c.match(draftUrl(id)); if (!r) return null;
+  CUTS.forEach(({ id }) => c.delete(`/film-draft/${id}`)); // 以前每個版型只留一種比例的舊檔
+  const all = await Promise.all(CUTS.flatMap(({ id }) => RATIOS.map(async ({ id: ratio }) => {
+    const r = await c.match(draftUrl(id, ratio)); if (!r) return null;
     const blob = await r.blob();
-    return { cut: id, blob, url: URL.createObjectURL(blob), key: decodeURIComponent(r.headers.get('x-key') || ''), at: Number(r.headers.get('x-at')) };
-  }));
+    return { cut: id, ratio, blob, url: URL.createObjectURL(blob), key: decodeURIComponent(r.headers.get('x-key') || ''), at: Number(r.headers.get('x-at')) };
+  })));
   return all.filter(d => d !== null);
 }
 
@@ -60,26 +61,36 @@ function getDetector() {
   return detectorP;
 }
 
-/** 在開口後 0.4、1.4、2.4 秒各取一格找臉，取聯集，人在 3 秒內晃動也不會被切到 */
+type Box = { l: number; r: number; t: number; b: number };
+const join = (p: Box, q: Box): Box => ({ l: Math.min(p.l, q.l), r: Math.max(p.r, q.r), t: Math.min(p.t, q.t), b: Math.max(p.b, q.b) });
+function toFace(q: Box): Face {
+  const l = Math.max(0, q.l), r = Math.min(1, q.r), t = Math.max(0, q.t), b = Math.min(1, q.b);
+  return { cx: (l + r) / 2, cy: (t + b) / 2, w: r - l, h: b - t };
+}
+/**
+ * 在開口後 0.4、1.4、2.4 秒各取一格找臉，取聯集，人在 3 秒內晃動也不會被切到。
+ * 有人會兩個人一起錄，所以跟最大的臉差不多大、至少出現兩格的都算同框的人；背景的小臉不算
+ */
 async function findFace(det: Detector | null, track: InputVideoTrack, start: number, everyone: boolean): Promise<Face> {
   if (!det) return DEFAULT_FACE;
-  let l = 1, r = 0, t = 1, b = 0, hit = 0;
+  const people: { box: Box; hits: number; size: number }[] = [];
   for await (const f of new CanvasSink(track, { width: 480 }).canvasesAtTimestamps([.4, 1.4, 2.4].map(d => start + d))) {
     if (!f) continue;
-    const { width: w, height: h } = f.canvas;
-    const boxes = det.detect(f.canvas).detections.map(d => d.boundingBox).filter(x => !!x);
-    if (!boxes.length) continue;
-    boxes.sort((p, q) => q.width * q.height - p.width * p.height);
-    // 平常只看最大的那張臉，現場大合照要框住所有人。偵測框只到額頭，往上補頭髮、往下補下巴
-    for (const bb of everyone ? boxes : boxes.slice(0, 1)) {
-      l = Math.min(l, bb.originX / w - .03); r = Math.max(r, (bb.originX + bb.width) / w + .03);
-      t = Math.min(t, (bb.originY - bb.height * .6) / h); b = Math.max(b, (bb.originY + bb.height * 1.1) / h);
+    const { width: w, height: h } = f.canvas, used = new Set<typeof people[number]>();
+    for (const { boundingBox: bb } of det.detect(f.canvas).detections) {
+      if (!bb) continue;
+      // 偵測框只到額頭，往上補頭髮、往下補下巴
+      const box: Box = { l: bb.originX / w - .03, r: (bb.originX + bb.width) / w + .03, t: (bb.originY - bb.height * .6) / h, b: (bb.originY + bb.height * 1.1) / h }, mid = (box.l + box.r) / 2;
+      const same = people.filter(p => !used.has(p) && mid > p.box.l && mid < p.box.r).sort((p, q) => Math.abs(p.box.l + p.box.r - mid * 2) - Math.abs(q.box.l + q.box.r - mid * 2))[0];
+      if (same) { same.box = join(same.box, box); same.hits++; same.size = Math.max(same.size, bb.height); used.add(same); }
+      else { const p = { box, hits: 1, size: bb.height }; people.push(p); used.add(p); }
     }
-    hit++;
   }
-  if (!hit) return DEFAULT_FACE;
-  l = Math.max(0, l); r = Math.min(1, r); t = Math.max(0, t); b = Math.min(1, b);
-  return { cx: (l + r) / 2, cy: (t + b) / 2, w: r - l, h: b - t };
+  if (!people.length) return DEFAULT_FACE;
+  const big = Math.max(...people.map(p => p.size));
+  const seen = people.filter(p => everyone || p.size === big || (p.hits > 1 && p.size > big * .55)).map(p => p.box).sort((p, q) => p.l + p.r - q.l - q.r);
+  const face = toFace(seen.reduce(join));
+  return seen.length > 1 && !everyone ? { ...face, each: seen.map(toFace) } : face;
 }
 
 type Mask = { a: Float32Array; w: number; h: number };
@@ -99,7 +110,7 @@ function maskOf(seg: Segmenter, img: Img, f: Face, before?: Mask | null): Mask |
   const all = seg.segment(img).confidenceMasks, m = all?.[0]; if (!m) return null;
   const w = m.width, h = m.height, raw = m.getAsFloat32Array().slice(), a = new Float32Array(raw.length), body = new Uint8Array(raw.length); all.forEach(q => q.close());
   for (let i = 0; i < a.length; i++) a[i] = (1 - raw[i]) * (before ? .7 : 1) + (before ? before.a[i] * .3 : 0);
-  const todo = [Math.floor(f.cy * h) * w + Math.floor(f.cx * w)]; let on = 0;
+  const todo = (f.each ?? [f]).map(p => Math.floor(p.cy * h) * w + Math.floor(p.cx * w)); let on = 0;
   while (todo.length) { const i = todo.pop()!; if (body[i] || !(a[i] > .3)) continue; body[i] = 1; on++; if (i % w) todo.push(i - 1); if ((i + 1) % w) todo.push(i + 1); todo.push(i - w, i + w); }
   for (let i = 0; i < a.length; i++) if (!body[i]) a[i] = 0;
   return on > a.length * .06 && on < a.length * .92 ? { a, w, h } : null;
@@ -111,8 +122,10 @@ function paintMask({ a, w, h }: Mask, lo: number, hi: number): HTMLCanvasElement
   for (let i = 0; i < a.length; i++) { const j = i * 4; d.data[j] = 124; d.data[j + 1] = 22; d.data[j + 2] = 34; d.data[j + 3] = Math.min(1, Math.max(0, (a[i] - lo) / (hi - lo))) * 255; }
   x.putImageData(d, 0, 0); return img;
 }
-/** 眼睛高度附近，頭連頭髮的左右邊 */
-function headOf({ a, w, h }: Mask, f: Face): [number, number] {
+/** 眼睛高度附近，頭連頭髮的左右邊。好幾個人時從最左邊的人到最右邊的人 */
+function headOf(m: Mask, f: Face): [number, number] {
+  if (f.each) { const all = f.each.map(p => headOf(m, p)); return [Math.min(...all.map(q => q[0])), Math.max(...all.map(q => q[1]))]; }
+  const { a, w, h } = m;
   const y0 = Math.floor((f.cy - f.h * .15) * h), y1 = Math.floor((f.cy + f.h * .2) * h), col = (x: number) => { let s = 0; for (let y = y0; y < y1; y++) s += a[y * w + x]; return s / (y1 - y0); };
   let l = Math.floor(f.cx * w), r = l; while (l > 0 && col(l - 1) > .45) l--; while (r < w - 1 && col(r + 1) > .45) r++;
   return [l / w, (r + 1) / w];
@@ -204,37 +217,61 @@ async function newOutput(canvas: HTMLCanvasElement, bitrate: number) {
 
 export class Cancelled extends Error { }
 
-/** 一次剪出 cuts 裡的版型（不調色），存進瀏覽器並回傳。onProgress 給 0 到 1 */
-export async function renderDrafts(clips: FilmClip[], cuts: { cut: CutId; font: string }[], ratioId: string, onProgress: (p: number) => void, cancelled: () => boolean): Promise<Draft[]> {
-  const ratio = ratioOf(ratioId);
-  await Promise.all(cuts.map(c => loadFilmFonts(fontOf(c.font))));
-  const lines = await prepare(clips);
+export type Job = { cut: CutId; font: string; ratio: string };
+/** 找臉、修音只跟素材有關，換字體重剪時直接沿用 */
+let ready: { key: string; lines: Promise<Src[][]> } | null = null;
+function prepared(clips: FilmClip[]) {
+  const key = filmKey(clips, '', '');
+  if (ready?.key !== key) { const lines = prepare(clips); ready = { key, lines }; lines.catch(() => { if (ready?.lines === lines) ready = null; }); }
+  return ready.lines;
+}
+/** 同時輸出太多支會吃光記憶體，一批最多幾支。同一個版型的橫直排在一起，去背只要算一次。要去背的比較久，排最後，其他的先看得到 */
+const BATCH = 8;
+
+/** 剪出 list 裡的版型（不調色），剪好一批就存進瀏覽器並交給 onDone。onProgress 給 0 到 1 */
+export async function renderDrafts(clips: FilmClip[], list: Job[], onProgress: (p: number) => void, cancelled: () => boolean, onDone: (made: Draft[]) => void) {
+  await Promise.all(list.map(c => loadFilmFonts(fontOf(c.font))));
+  const lines = await prepared(clips), cutOut = (c: Job) => c.cut === 'bars' || c.cut === 'shape' ? 1 : 0, rank = (c: Job) => cutOut(c) * 100 + CUTS.findIndex(q => q.id === c.cut), order = [...list].sort((p, q) => rank(p) - rank(q));
+  for (let i = 0; i < order.length; i += BATCH) {
+    const some = order.slice(i, i + BATCH);
+    onDone(await renderBatch(clips, lines, some, p => onProgress((i + p * some.length) / order.length), cancelled));
+  }
+}
+
+/** 只剪一支，不動後台暫存的版本（朋友在手機上選字體用） */
+export async function renderOne(clips: FilmClip[], job: Job): Promise<Blob> {
+  await loadFilmFonts(fontOf(job.font));
+  const [d] = await renderBatch(clips, await prepared(clips), [job], () => { }, () => false, false);
+  URL.revokeObjectURL(d.url);
+  return d.blob;
+}
+
+async function renderBatch(clips: FilmClip[], lines: Src[][], cuts: Job[], onProgress: (p: number) => void, cancelled: () => boolean, keep = true): Promise<Draft[]> {
   const codec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000 }); // iPhone 要 aac，opus 只是備援
   if (!codec) throw new Error('這個瀏覽器不能輸出聲音，請用電腦版 Chrome 開後台');
   // 換句時會先露出下一句，所以每句第一格先解出來
-  const seg = cuts.some(c => c.cut === 'shape' || c.cut === 'bars') ? await getSegmenter() : null, barShots = planCut('bars', lines), firstMask = new Map<Src, Mask | null>();
+  const shapes = cuts.some(c => c.cut === 'shape'), seg = shapes || cuts.some(c => c.cut === 'bars') ? await getSegmenter() : null, firstMask = new Map<Src, Mask | null>();
   const first = await Promise.all(lines.map((l, li) => li ? Promise.all(l.map(async (s): Promise<Frame> => {
     const f = await new CanvasSink(s.track, { width: Math.min(1440, await s.track.getDisplayWidth()) }).getCanvas(Math.max(0, s.warp(0) + s.shift));
     return f && { img: f.canvas, face: s.face };
   })) : []));
-  const bars = cuts.some(c => c.cut === 'bars'), heads = new Map<Media['track'], [number, number]>();
+  const barShots = cuts.filter(c => c.cut === 'bars').map(c => planCut('bars', lines, ratioOf(c.ratio))), heads = new Map<Media['track'], [number, number]>();
   if (seg) for (const [li, srcs] of lines.entries()) if (li < LINES.length - 1) for (const [k, s] of srcs.entries()) {
     const f = li ? first[li][k] : null; if (!f) continue;
     const m = maskOf(seg, f.img, s.face); firstMask.set(s, m);
     if (m) { f.matte = paintMask(m, .45, .8); f.head = headOf(m, s.face); heads.set(s.track, f.head); }
   }
-  const lead = planCut('shape', lines).map((sh, li) => li && li < LINES.length - 1 ? lines[li][sh[0].who[0]] : undefined);
   const stage: Stage & Around = {
     faces: lines.map(l => l.map(s => s.face)), first, prev: [],
-    sil: lead.map(s => { const m = s && firstMask.get(s); return m ? { img: silhouette(m), face: s.face } : null; }),
+    sil: lines.map(l => l.map(s => { const m = shapes ? firstMask.get(s) : null; return m ? { img: silhouette(m), face: s.face } : null; })),
   };
-  const jobs = await Promise.all(cuts.map(async ({ cut: id, font: fontId }) => {
-    const font = fontOf(fontId), canvas = document.createElement('canvas'); canvas.width = ratio.w * SCALE; canvas.height = ratio.h * SCALE;
-    const x = canvas.getContext('2d', { alpha: false })!, shots = id === 'bars' ? barShots : planCut(id, lines);
+  const jobs = await Promise.all(cuts.map(async ({ cut: id, font: fontId, ratio: ratioId }) => {
+    const font = fontOf(fontId), ratio = ratioOf(ratioId), canvas = document.createElement('canvas'); canvas.width = ratio.w * SCALE; canvas.height = ratio.h * SCALE;
+    const x = canvas.getContext('2d', { alpha: false })!, shots = planCut(id, lines, ratio);
     const o = await newOutput(canvas, 16_000_000), audio = new AudioBufferSource({ codec, bitrate: 192_000 });
     o.output.addAudioTrack(audio); await o.output.start();
     await audio.add(await mixAudio(lines, id, shots)); audio.close();
-    return { ...o, id, fontId, font, x, shots };
+    return { ...o, id, fontId, font, ratio, x, shots };
   }));
   const frames = Math.round(TOTAL * FPS), starts = LINES.map((_, li) => Math.round(lineAt(li) * FPS));
   let iters: AsyncGenerator<WrappedCanvas | null>[] = [], srcs: Src[] = [], now: Frame[] = [], masks: (Mask | null)[] = [];
@@ -257,8 +294,8 @@ export async function renderDrafts(clips: FilmClip[], cuts: { cut: CutId; font: 
       }
       if (t < SING) await Promise.all(iters.map(async (g, k) => { const f = (await g.next()).value; if (f) now[k] = { img: f.canvas, face: srcs[k].face }; }));
       const li = Math.floor(t / LINE_SECONDS);
-      if (seg && bars && t < SING && li < LINES.length - 1) { // 只幫「大字橫條」現在看得到的人去背
-        const lt = t - lineAt(li), seen = new Set(barShots[li].filter(s => lt >= s.t0 - SLIDE && lt < s.t1).flatMap(s => s.who));
+      if (seg && barShots.length && t < SING && li < LINES.length - 1) { // 只幫「大字橫條」現在看得到的人去背
+        const lt = t - lineAt(li), seen = new Set(barShots.flatMap(b => b[li]).filter(s => lt >= s.t0 - SLIDE && lt < s.t1).flatMap(s => s.who));
         // 去背最花時間：特寫每兩格算一次，全員時每個人很小，每四格輪流算
         const every = seen.size > 2 ? 4 : 2;
         now.forEach((f, k) => {
@@ -266,27 +303,27 @@ export async function renderDrafts(clips: FilmClip[], cuts: { cut: CutId; font: 
           if (f && m) { if (!heads.has(srcs[k].track)) heads.set(srcs[k].track, headOf(m, f.face)); f.matte = paintMask(m, .45, .8); f.head = heads.get(srcs[k].track); }
         });
       }
-      await Promise.all(jobs.map(j => { drawFilm(j.x, t, now, { cut: j.id, ratio, font: j.font, shots: j.shots, stage }); return j.video.add(t, 1 / FPS); }));
+      await Promise.all(jobs.map(j => { drawFilm(j.x, t, now, { cut: j.id, ratio: j.ratio, font: j.font, shots: j.shots, stage }); return j.video.add(t, 1 / FPS); }));
       if (i % 6 === 0) onProgress(i / frames);
     }
   } catch (e) { await Promise.all(jobs.map(j => j.output.cancel().catch(() => { }))); throw e; }
   finally { seg?.close(); await Promise.all(iters.map(g => g.return(undefined))); }
   const at = Date.now(), c = await openCache();
   return Promise.all(jobs.map(async j => {
-    const blob = await j.done(), key = filmKey(clips, j.fontId, ratioId);
-    await c?.put(draftUrl(j.id), new Response(blob, { headers: { 'Content-Type': 'video/mp4', 'x-key': encodeURIComponent(key), 'x-at': String(at) } })).catch(() => { });
-    return { cut: j.id, blob, url: URL.createObjectURL(blob), key, at };
+    const blob = await j.done(), key = filmKey(clips, j.fontId, j.ratio.id);
+    if (keep) await c?.put(draftUrl(j.id, j.ratio.id), new Response(blob, { headers: { 'Content-Type': 'video/mp4', 'x-key': encodeURIComponent(key), 'x-at': String(at) } })).catch(() => { });
+    return { cut: j.id, ratio: j.ratio.id, blob, url: URL.createObjectURL(blob), key, at };
   }));
 }
 
 /** 把選定的版本套上濾鏡，輸出成大家看到的那支。聲音原封不動搬過去 */
-export async function gradeFilm(raw: Blob, lookId: string, onProgress: (p: number) => void): Promise<Blob> {
+export async function gradeFilm(raw: Blob, lookId: string, onProgress: (p: number) => void, bitrate = 10_000_000): Promise<Blob> {
   const input = new Input({ source: new BlobSource(raw), formats: ALL_FORMATS });
   const track = await input.getPrimaryVideoTrack(), sound = await input.getPrimaryAudioTrack(); if (!track || !sound) throw new Error('剪好的版本讀不到，請重新剪');
   const canvas = document.createElement('canvas'); canvas.width = await track.getDisplayWidth(); canvas.height = await track.getDisplayHeight();
   const gl = FilmGL.create(canvas); if (!gl) throw new Error('這個瀏覽器不能套濾鏡，請用電腦版 Chrome');
   applyLook(gl, lookId);
-  const o = await newOutput(canvas, 10_000_000), codec = await sound.getCodec(), audio = new EncodedAudioPacketSource(codec!);
+  const o = await newOutput(canvas, bitrate), codec = await sound.getCodec(), audio = new EncodedAudioPacketSource(codec!);
   o.output.addAudioTrack(audio); await o.output.start();
   const decoderConfig = await sound.getDecoderConfig() ?? undefined;
   for await (const p of new EncodedPacketSink(sound).packets()) await audio.add(p, { decoderConfig });

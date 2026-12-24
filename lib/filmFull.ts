@@ -75,8 +75,8 @@ function videos(x: Ctx, R: Ratio, s: Scene, full: Rect = [0, 0, R.w, R.h], cells
 /** 奶油白字、酒紅粗邊。唱到才淡入上移，不變色 */
 function softWords(x: Ctx, R: Ratio, s: Scene, font: FilmFont, max: number) {
   const tall = R.h > R.w, ps = phrases(s.li), units = ps[current(ps, Math.min(s.lt, s.sh.t1 - .05))], m = tall ? 40 : 60;
-  // 直的畫面窄，三個字以上拆兩行，字才夠大
-  const rows = tall && units.length > 2 ? [units.slice(0, 2), units.slice(2)] : [units];
+  // 直的畫面窄，三個字以上拆兩行，字才夠大。兩個人上下排時只有一行，才剛好在交界、不壓到臉
+  const rows = tall && units.length > 2 && s.sh.who.length !== 2 ? [units.slice(0, 2), units.slice(2)] : [units];
   const texts = rows.map(r => r.map(u => u.s).join('')), widest = Math.max(...texts.map(q => widthAt100(x, font, q.trim())));
   const px = Math.min(max, 100 * (R.w - m * 2) / widest), y = wordY(R, s, px * capOf(x, font), R.h - (tall ? 64 : 48));
   setFont(x, font, px);
@@ -148,8 +148,9 @@ export const SLIDE = .17;
 /** 前三句每拍一塊字，拆在頭的左右 */
 const SPLIT: [string, string][] = [['W', 'e'], ['wi', 'sh'], ['you', 'a'], ['Me', 'rry']];
 const layer = (R: Ratio) => { const c = document.createElement('canvas'); c.width = R.w * SCALE; c.height = R.h * SCALE; return c; };
-let spare: { key: string; person: HTMLCanvasElement; next: HTMLCanvasElement } | null = null;
-const layers = (R: Ratio) => spare?.key === R.id ? spare : (spare = { key: R.id, person: layer(R), next: layer(R) });
+/** 橫的直的同時剪，各留一組暫存畫布 */
+const spare: Partial<Record<string, { person: HTMLCanvasElement; next: HTMLCanvasElement }>> = {};
+const layers = (R: Ratio) => spare[R.id] ??= { person: layer(R), next: layer(R) };
 
 /** 背景稍微染暖、壓暗，人維持原色 */
 function warm(x: Ctx, [rx, ry, rw, rh]: Rect) {

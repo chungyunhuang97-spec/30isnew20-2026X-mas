@@ -41,7 +41,7 @@ export default function TabBar({ eventDay = false, liveOpen = false, guest = fal
     if (path === '/camera' && fresh) { localStorage.setItem('xmas-cam-seen', '1'); setFresh(false); }
   }, [path, fresh]);
 
-  const activeHref = tap || (path === '/record' ? '/chorus' : path);
+  const activeHref = tap || (path === '/record' || path === '/film' ? '/chorus' : path);
   const say = (m: string) => { setNote(m); setTimeout(() => setNote(''), 2200); };
 
   type Item = { href: string; label: string; icon: React.ReactNode; locked?: boolean; lockMsg?: string };
@@ -84,7 +84,7 @@ export default function TabBar({ eventDay = false, liveOpen = false, guest = fal
         <div className="side">{right.map(tab)}</div>
       </nav>
       {note && <div className="gnote" role="status">{note}</div>}
-      {fresh && camToast && path !== '/camera' && path !== '/live' && !note && <Link href="/camera" className="gnote cam">底片相機已解鎖，每人 16 張</Link>}
+      {fresh && camToast && !['/camera', '/live', '/film'].includes(path) && !note && <Link href="/camera" className="gnote cam">底片相機已解鎖，每人 16 張</Link>}
       <style>{CSS}</style>
     </div>
   );

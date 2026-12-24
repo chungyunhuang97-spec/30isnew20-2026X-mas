@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { SCHEDULE, EVENT_DATE, DAILY_LINES, FINAL_LINE } from '@/lib/config';
 import { LINES } from '@/lib/lyrics';
 import FilmPlayer from '@/components/FilmPlayer';
+import FilmFontDesk from '@/components/FilmFontDesk';
 import DrivePanel from '@/components/DrivePanel';
 import { useLive } from '@/components/useLive';
 import { useConfirm } from '@/components/ConfirmDialog';
@@ -16,7 +17,7 @@ type Card = { participant_id: string; done: boolean; updated_at: string };
 type Clip = { id: string; participant_id: string; line_no: number; url: string | null; is_test: boolean; created_at: string; mime: string | null; offset_ms?: number };
 type Data = {
   people: P[]; cards: Card[]; clips: Clip[];
-  settings: { card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path?: string | null; film_raw_path?: string | null; max_people?: number };
+  settings: { card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path?: string | null; film_raw_path?: string | null; films?: object | null; max_people?: number };
   today: { date: string; line: number | null; simulated: boolean; daysToEvent?: number }; tree: { lit: number; total: number }; locked: boolean;
 };
 
@@ -120,6 +121,7 @@ export default function AdminDashboard() {
   const sim = !!d.settings.sim_date;
   const useTest = showTest || sim;
   const clips = d.clips.filter(c => c.is_test === useTest);
+  const filmClips = clips.filter(c => c.url && c.line_no <= FINAL_LINE).map(c => ({ line_no: c.line_no, url: c.url!, name: nameOf(c.participant_id), offset: c.offset_ms || 0 }));
   const cardsDone = players.filter(p => filled(cardOf(p.id)));
   const todayLine = d.today.line && d.today.line <= DAILY_LINES ? d.today.line : null;
   const todayDone = todayLine ? new Set(clips.filter(c => c.line_no === todayLine).map(c => c.participant_id)) : new Set<string>();
@@ -168,6 +170,7 @@ export default function AdminDashboard() {
   return (
     <main className="bs">
       <style>{ADMIN_CSS}</style>
+      <FilmFontDesk clips={filmClips} hold={eventOpen && ['draw', 'auction', 'endgame'].includes(live.s?.phase || '')} />
       {fold && <button className="sb-open" onClick={() => setFoldSaved(false)} aria-label="展開選單"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>選單</button>}
       <aside className={`sb${fold ? ' folded' : ''}`}>
         <div className="sb-hd"><div className="logo">Back<span>stage</span></div>
@@ -242,8 +245,8 @@ export default function AdminDashboard() {
             </div></div>
           <div className="t c2"><h3><span>Film</span><i>完整影片</i></h3>
             <div className="scroll">
-              <p className="fnt" style={{ marginBottom: 12 }}>一次剪出全部版型，暫存在這台電腦的瀏覽器。有新影片再按更新，挑好版型和濾鏡後按「存成完整影片」，大家才看得到，也會同步雲端。</p>
-              <FilmPlayer hasFilm={!!d.settings.film_path} clips={clips.filter(c => c.url && c.line_no <= FINAL_LINE).map(c => ({ line_no: c.line_no, url: c.url!, name: nameOf(c.participant_id), offset: c.offset_ms || 0 }))} />
+              <p className="fnt" style={{ marginBottom: 12 }}>一次剪出全部版型，暫存在這台電腦的瀏覽器。有新影片再按更新，大合唱交出去後選好濾鏡，按「傳給大家」，朋友就能在手機挑版型、挑尺寸下載，也會同步雲端。</p>
+              <FilmPlayer hasFilm={!!d.settings.film_path} clips={filmClips} />
             </div></div>
         </section>
       )}
@@ -322,8 +325,8 @@ export default function AdminDashboard() {
                   <option value="">關閉</option>{SCHEDULE.map(s => <option key={s.date} value={s.date}>{s.date.slice(5).replace('-', '/')}</option>)}</select></div>
               <div><div>預覽用假影片</div><div className="fnt">名字開頭是「測試」的人才會放</div>
                 <button className="btn" disabled={seeding || !testers.length} onClick={seed}>{seeding ? '放入中' : '放入'}</button></div>
-              <div><div>測試影片</div><div className="fnt">共 {d.clips.filter(c => c.is_test).length} 段{d.settings.film_path || d.settings.film_raw_path ? '，另有剪好的完整影片' : ''}</div>
-                <button className="btn" disabled={!d.clips.some(c => c.is_test) && !d.settings.film_path && !d.settings.film_raw_path} onClick={async () => (await ask({ title: '清除測試影片？', body: '模擬日期錄的影片和已產生的完整影片會全部刪掉，正式錄的素材不受影響。', ok: '清除' })) && post('/api/admin/clip', { clearTest: true }, '已清除')}>清除</button></div>
+              <div><div>測試影片</div><div className="fnt">共 {d.clips.filter(c => c.is_test).length} 段{d.settings.film_path || d.settings.film_raw_path || d.settings.films ? '，另有剪好的完整影片' : ''}</div>
+                <button className="btn" disabled={!d.clips.some(c => c.is_test) && !d.settings.film_path && !d.settings.film_raw_path && !d.settings.films} onClick={async () => (await ask({ title: '清除測試影片？', body: '模擬日期錄的影片和已產生的完整影片會全部刪掉，正式錄的素材不受影響。', ok: '清除' })) && post('/api/admin/clip', { clearTest: true }, '已清除')}>清除</button></div>
               <div><div>清空測試資料</div><div className="fnt">刪掉所有影片、小卡、來賓，解除 LINE 綁定，只留名單</div>
                 <button className="btn danger" onClick={async () => { if (await ask({ title: '清空測試資料？', body: '會刪掉所有影片（含完整影片）、照片、小卡、小人和來賓，解除所有 LINE 綁定，關掉模擬日期，並重設首映夜。只留交換者名單。無法復原。', type: '清空', ok: '清空' })) post('/api/admin/reset', { confirm: '清空' }, '已清空'); }}>清空，無法復原</button></div>
             </div></div>
