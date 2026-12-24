@@ -9,6 +9,9 @@ type Font = { id: string; label: string; family: string; style: string; weight: 
 type Data = { state: FilmState; films: Film[]; total: number; fonts: Font[]; asks: string[]; desk: 'on' | 'hold' | 'off' };
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital@1&family=Limelight&family=Anton&family=Syne:wght@800&family=Poiret+One&family=Italiana&display=swap';
 const SIZES = [{ id: '9x16', label: '直式 9:16', w: 9, h: 16 }, { id: '16x9', label: '橫式 16:9', w: 16, h: 9 }];
+/** 讀清單和送出換字體。試用頁（/film-try）換成假的，不碰資料庫 */
+export type FilmApi = (init?: RequestInit) => Promise<Response>;
+const realApi: FilmApi = init => fetch('/api/film', init);
 /** 手機上最多留幾支下載好的影片，一支約 20MB */
 const KEEP = 4;
 
@@ -18,7 +21,7 @@ const KEEP = 4;
  * iPhone 的「儲存影片」要從系統分享選單進去，而且分享必須在點擊當下呼叫，
  * 所以選到哪支就先把那支下載好（播放也用同一份，不會下載兩次）。
  */
-export default function FilmPicker({ nav }: { nav: boolean }) {
+export default function FilmPicker({ nav, api = realApi }: { nav: boolean; api?: FilmApi }) {
   const [data, setData] = useState<Data | null>(null);
   const [cut, setCut] = useState('');
   const [font, setFont] = useState(''); // 空的是主辦選的字體
@@ -32,7 +35,7 @@ export default function FilmPicker({ nav }: { nav: boolean }) {
   const stale = useRef('');
   const store = useRef(files); store.current = files;
 
-  const load = () => fetch('/api/film', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then((j: Data | null) => {
+  const load = () => api({ cache: 'no-store' }).then(r => r.ok ? r.json() : null).then((j: Data | null) => {
     // 簽名網址每次都不同，同一支沿用原本的，封面才不會每次更新都重新下載
     if (j) setData(old => ({ ...j, films: j.films.map(f => (f.path !== stale.current && old?.films.find(o => o.path === f.path)) || f) }));
   }).catch(() => { });
@@ -87,7 +90,7 @@ export default function FilmPicker({ nav }: { nav: boolean }) {
   }
   async function askFont() {
     if (!main) return; setMsg(''); setSending(true);
-    const r = await fetch('/api/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cut: main.cut, ratio: main.ratio, font: want }) }).catch(() => null);
+    const r = await api({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cut: main.cut, ratio: main.ratio, font: want }) }).catch(() => null);
     if (!r?.ok) setMsg((await r?.json().catch(() => null))?.error || '沒有送出去，請再按一次');
     await load(); setSending(false);
   }
