@@ -3,7 +3,7 @@ import { SUPABASE_URL, BUCKET } from './config';
 
 /** Vercel 的預覽站（測試站）和正式站共用同一個資料庫，所以測試站只能讀：擋掉所有寫入、上傳和刪除，才不會動到朋友的資料 */
 const READ_ONLY = process.env.VERCEL_ENV === 'preview';
-function writable() { if (READ_ONLY) throw new Error('測試站只能看，不會存檔'); }
+export function writable() { if (READ_ONLY) throw new Error('測試站只能看，不會存檔'); }
 
 function key(): string {
   const k = process.env.SUPABASE_SECRET_KEY;

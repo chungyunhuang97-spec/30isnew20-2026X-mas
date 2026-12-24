@@ -1,5 +1,5 @@
 import 'server-only';
-import { rest, enc, download } from './db';
+import { writable, rest, enc, download } from './db';
 
 /**
  * Google 雲端自動存檔：主辦在後台按一次「連結 Google 雲端」授權（只拿 drive.file，
@@ -57,6 +57,7 @@ async function mkFolder(at: string, name: string, parent?: string) {
 
 /** 授權回來：換 token、建資料夾、存起來 */
 export async function connect(code: string, redirect: string) {
+  writable();
   const t = await token({ code, redirect_uri: redirect, grant_type: 'authorization_code' });
   if (!t.refresh_token) throw new Error('沒有拿到長期授權，請到 Google 帳戶移除這個應用程式的權限後再連一次');
   let email: string | undefined;
@@ -72,6 +73,7 @@ async function access(c: Conn) {
 
 /** 從 Storage 拿檔案傳到雲端資料夾，回傳檔案 id */
 export async function uploadFromStorage(path: string, name: string, test = false, photos = false): Promise<string | null> {
+  writable();
   const c = await getConn(); if (!c || !configured()) return null;
   const at = await access(c);
   let parent = c.folder_id;
