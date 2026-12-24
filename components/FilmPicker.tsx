@@ -110,8 +110,8 @@ export default function FilmPicker({ nav }: { nav: boolean }) {
       <div className="fk-in" style={{ paddingBottom: nav ? 'var(--nav-clear)' : 'calc(24px + var(--safe-b))' }}>
         {data && !film && (
           <div className="fk-wait" role="status">
-            <h1 className="disp">{data.state === 'none' ? 'Coming soon' : 'In the edit'}</h1>
-            <p className="muted">{data.state === 'none' ? '現場大合唱錄好之後，影片會出現在這裡。' : '大合唱錄好了，影片正在剪。剪好會自己出現，不用重新整理。'}</p>
+            <h1 className="disp">{data.preview ? 'Preview' : data.state === 'none' ? 'Coming soon' : 'In the edit'}</h1>
+            <p className="muted">{data.preview ? '這頁現在只有你看得到，還沒有影片。用筆電打開後台的 Film 區，剪好版型後按「先傳給自己試看」，傳好一支這裡就會自己多一支。' : data.state === 'none' ? '現場大合唱錄好之後，影片會出現在這裡。' : '大合唱錄好了，影片正在剪。剪好會自己出現，不用重新整理。'}</p>
           </div>
         )}
         {film && shape && (<>

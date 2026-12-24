@@ -80,9 +80,9 @@ export async function filmState(s: Settings): Promise<FilmState> {
 }
 /** 有沒有傳過剪進大合唱的版型 */
 const hasFinalFilms = (s: Settings) => Object.values(s.films || {}).some(f => f.final);
-/** 主辦試看：大合唱交出去之前，傳上來的版型只有主辦自己的帳號看得到 */
+/** 主辦試看：大合唱交出去之前，入口和傳上來的版型只有主辦自己的帳號看得到；還沒傳的時候頁面會說明下一步 */
 export async function filmPreview(s: Settings, p: Participant | null) {
-  return isFinalRecorder(p) && Object.keys(s.films || {}).length > 0 && await filmState(s) === 'none';
+  return isFinalRecorder(p) && await filmState(s) === 'none';
 }
 
 export function cardLocked(s: Settings, now = Date.now()): boolean {
