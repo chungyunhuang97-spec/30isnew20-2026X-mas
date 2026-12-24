@@ -238,7 +238,15 @@ export async function renderDrafts(clips: FilmClip[], list: Job[], onProgress: (
   }
 }
 
-async function renderBatch(clips: FilmClip[], lines: Src[][], cuts: Job[], onProgress: (p: number) => void, cancelled: () => boolean): Promise<Draft[]> {
+/** 只剪一支，不動後台暫存的版本（朋友在手機上選字體用） */
+export async function renderOne(clips: FilmClip[], job: Job): Promise<Blob> {
+  await loadFilmFonts(fontOf(job.font));
+  const [d] = await renderBatch(clips, await prepared(clips), [job], () => { }, () => false, false);
+  URL.revokeObjectURL(d.url);
+  return d.blob;
+}
+
+async function renderBatch(clips: FilmClip[], lines: Src[][], cuts: Job[], onProgress: (p: number) => void, cancelled: () => boolean, keep = true): Promise<Draft[]> {
   const codec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000 }); // iPhone 要 aac，opus 只是備援
   if (!codec) throw new Error('這個瀏覽器不能輸出聲音，請用電腦版 Chrome 開後台');
   // 換句時會先露出下一句，所以每句第一格先解出來
@@ -303,19 +311,19 @@ async function renderBatch(clips: FilmClip[], lines: Src[][], cuts: Job[], onPro
   const at = Date.now(), c = await openCache();
   return Promise.all(jobs.map(async j => {
     const blob = await j.done(), key = filmKey(clips, j.fontId, j.ratio.id);
-    await c?.put(draftUrl(j.id, j.ratio.id), new Response(blob, { headers: { 'Content-Type': 'video/mp4', 'x-key': encodeURIComponent(key), 'x-at': String(at) } })).catch(() => { });
+    if (keep) await c?.put(draftUrl(j.id, j.ratio.id), new Response(blob, { headers: { 'Content-Type': 'video/mp4', 'x-key': encodeURIComponent(key), 'x-at': String(at) } })).catch(() => { });
     return { cut: j.id, ratio: j.ratio.id, blob, url: URL.createObjectURL(blob), key, at };
   }));
 }
 
 /** 把選定的版本套上濾鏡，輸出成大家看到的那支。聲音原封不動搬過去 */
-export async function gradeFilm(raw: Blob, lookId: string, onProgress: (p: number) => void): Promise<Blob> {
+export async function gradeFilm(raw: Blob, lookId: string, onProgress: (p: number) => void, bitrate = 10_000_000): Promise<Blob> {
   const input = new Input({ source: new BlobSource(raw), formats: ALL_FORMATS });
   const track = await input.getPrimaryVideoTrack(), sound = await input.getPrimaryAudioTrack(); if (!track || !sound) throw new Error('剪好的版本讀不到，請重新剪');
   const canvas = document.createElement('canvas'); canvas.width = await track.getDisplayWidth(); canvas.height = await track.getDisplayHeight();
   const gl = FilmGL.create(canvas); if (!gl) throw new Error('這個瀏覽器不能套濾鏡，請用電腦版 Chrome');
   applyLook(gl, lookId);
-  const o = await newOutput(canvas, 10_000_000), codec = await sound.getCodec(), audio = new EncodedAudioPacketSource(codec!);
+  const o = await newOutput(canvas, bitrate), codec = await sound.getCodec(), audio = new EncodedAudioPacketSource(codec!);
   o.output.addAudioTrack(audio); await o.output.start();
   const decoderConfig = await sound.getDecoderConfig() ?? undefined;
   for await (const p of new EncodedPacketSink(sound).packets()) await audio.add(p, { decoderConfig });

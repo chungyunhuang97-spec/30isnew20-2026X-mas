@@ -126,7 +126,7 @@ export default function FilmPlayer({ clips, hasFilm }: { clips: FilmClip[]; hasF
   const waiting = (id: CutId) => running.includes(id) || queue.includes(id);
   /** 只傳跟目前素材、字體一致的版本，免得把還沒補上大合唱的舊版傳出去 */
   const current = drafts.filter(d => fresh(d.cut, d.ratio)).map(d => d.url).join();
-  const share = useMemo(() => drafts.filter(d => current.split(',').includes(d.url)), [drafts, current]);
+  const share = useMemo(() => drafts.filter(d => current.split(',').includes(d.url)).map(d => ({ ...d, font: d.key.split('|')[1] })), [drafts, current]);
   const missing = LINES.map((_, i) => i + 1).filter(n => !clips.some(c => c.line_no === n));
   const wide = ratioId === '16x9';
   return (
