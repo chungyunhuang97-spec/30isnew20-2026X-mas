@@ -13,8 +13,10 @@ export type Participant = {
 };
 export type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4: string; line: string; updated_at: string };
 export type Clip = { id: string; participant_id: string; line_no: number; storage_path: string; mime: string | null; is_test: boolean; created_at: string; offset_ms?: number };
+/** 分享給大家的一支成片（某個版型的某個尺寸，已套濾鏡）。tag 是內容加濾鏡的指紋，後台用來判斷要不要重傳 */
+export type SharedFilm = { path: string; poster: string; tag: string; at: number };
 export type Settings = {
-  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_raw_path: string | null; film_font: string | null; film_fonts: Record<string, string> | null; film_look: string | null; film_ratio: string | null; max_people: number;
+  card_lock_at: string; card_locked_manual: boolean | null; manual_login: boolean; sim_date: string | null; star_lit: boolean; film_path: string | null; film_raw_path: string | null; film_font: string | null; film_fonts: Record<string, string> | null; film_look: string | null; film_ratio: string | null; films: Record<string, SharedFilm> | null; max_people: number;
 };
 
 export const getSettings = cache(async function getSettings(): Promise<Settings> {
@@ -31,6 +33,7 @@ export const getSettings = cache(async function getSettings(): Promise<Settings>
     film_font: (m.film_font as string | null) ?? null,
     film_fonts: (m.film_fonts as Record<string, string> | null) ?? null,
     film_ratio: (m.film_ratio as string | null) ?? null,
+    films: (m.films as Record<string, SharedFilm> | null) ?? null,
     film_look: (m.film_look as string | null) ?? null,
     max_people: Number(m.max_people) > 0 ? Number(m.max_people) : 15,
   };
@@ -44,13 +47,25 @@ export async function setSetting(key: keyof Settings, value: unknown) {
   });
 }
 
-/** 刪掉已產生的完整影片和試濾鏡用的不調色版（檔案和記錄都刪）。影片素材被清掉時要一起刪，不然會留著舊的成片 */
-export async function clearFilm() {
+/** 刪掉已產生的完整影片和試濾鏡用的不調色版（檔案和記錄都刪）。影片素材被清掉時要一起刪，不然會留著舊的成片。
+ *  keepShared：留著分享給大家挑的各版型 */
+export async function clearFilm(keepShared = false) {
   const s = await getSettings();
-  const paths = [s.film_path, s.film_raw_path].filter(Boolean) as string[];
+  const paths = [s.film_path, s.film_raw_path, ...Object.values((!keepShared && s.films) || {}).flatMap(f => [f.path, f.poster])].filter(Boolean) as string[];
   if (paths.length) { const { removeObjects } = await import('./db'); await removeObjects(paths).catch(() => {}); }
   await setSetting('film_path', null);
   await setSetting('film_raw_path', null);
+  if (!keepShared) await setSetting('films', null);
+}
+
+export type FilmState = 'none' | 'cutting' | 'ready';
+/** 大家看不看得到合唱影片：現場大合唱（最後一句）交出去才出現；成片還沒傳上來時是 cutting */
+export async function filmState(s: Settings): Promise<FilmState> {
+  const t = today(s);
+  if (t.date < EVENT_DATE) return 'none';
+  const last = await rest<{ id: string }[]>(`xmas_clips?line_no=eq.${FINAL_LINE}&is_test=eq.${t.simulated}&select=id&limit=1`);
+  if (!last.length) return 'none';
+  return s.film_path || Object.keys(s.films || {}).length ? 'ready' : 'cutting';
 }
 
 export function cardLocked(s: Settings, now = Date.now()): boolean {
@@ -80,7 +95,7 @@ export function today(s: Settings, p?: { kind: string; name: string } | null) {
  *  日期跟著 today()，所以模擬日期時補的一樣存成測試影片 */
 export function makeupLines(s: Settings, done: Set<number>): number[] {
   const { date } = today(s);
-  if (date > EVENT_DATE || (date === EVENT_DATE && s.film_path)) return [];
+  if (date > EVENT_DATE || (date === EVENT_DATE && (s.film_path || Object.keys(s.films || {}).length))) return [];
   return SCHEDULE.filter(d => d.line <= DAILY_LINES && d.date < date && !done.has(d.line)).map(d => d.line);
 }
 

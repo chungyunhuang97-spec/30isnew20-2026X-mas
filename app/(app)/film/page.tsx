@@ -1,13 +1,9 @@
-import FilmSave from '@/components/FilmSave';
+import FilmPicker from '@/components/FilmPicker';
+import { me, canJoin } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
 
-/** 完整合唱影片頁：來賓當晚會被導到 /live，從這裡也能存影片 */
-export default function FilmPage() {
-  return (
-    <main className="wrap" style={{ paddingTop: 28, paddingBottom: 40 }}>
-      <FilmSave />
-      <p className="faint" style={{ fontSize: 12 }}>完整影片在 12/25 當晚剪好後出現在這裡。</p>
-    </main>
-  );
+/** 合唱影片：大合唱錄完後，大家在這裡挑版型、挑尺寸、存到相簿。來賓當晚會被導到 /live，謝幕畫面也連到這裡 */
+export default async function FilmPage() {
+  return <FilmPicker nav={canJoin(await me())} />;
 }

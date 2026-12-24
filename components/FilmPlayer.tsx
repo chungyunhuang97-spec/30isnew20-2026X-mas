@@ -1,10 +1,11 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { LINES } from '@/lib/lyrics';
 import { lookOf } from '@/lib/filmLooks';
 import { CUTS, FILM_FONTS, RATIOS, TOTAL, fontFor, fontOf, ratioOf, type CutId } from '@/lib/filmEdit';
 import { Cancelled, filmKey, loadDrafts, renderDrafts, type Draft, type FilmClip } from '@/lib/filmRender';
 import FilmGrader from './FilmGrader';
+import FilmShare from './FilmShare';
 import VideoPlayer from './VideoPlayer';
 import { useConfirm } from './ConfirmDialog';
 
@@ -100,6 +101,8 @@ export default function FilmPlayer({ clips, hasFilm }: { clips: FilmClip[]; hasF
   }
 
   const picked = draftOf(cut) || drafts[0];
+  /** 只傳跟目前素材、字體一致的版本，免得把還沒補上大合唱的舊版傳出去 */
+  const share = useMemo(() => drafts.filter(d => !old.includes(d.cut)).map(d => ({ ...d, ratio: d.key.split('|')[2] })), [drafts, old.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const missing = LINES.map((_, i) => i + 1).filter(n => !clips.some(c => c.line_no === n));
   const wide = picked?.key.split('|')[2] === '16x9'; // 版型縮圖照剪好的比例，不是現在選的
   return (
@@ -141,14 +144,16 @@ export default function FilmPlayer({ clips, hasFilm }: { clips: FilmClip[]; hasF
               {d && old.includes(c.id) && <button className="fp-one" disabled={!clips.length} onClick={() => render([c.id])}>改過了，只重剪這個</button>}
             </div>); })}
         </div>
-        {picked && <><div className="fp-step" style={{ marginTop: 22 }}><b>3</b>切換濾鏡比較，選好存成完整影片</div>
-        <FilmGrader key={picked.url} raw={picked.url} blob={picked.blob} look={lookId} onLook={id => { setLookId(id); saveSetting({ look: id }); }} onSaved={(url, l) => { setFilm(url); setFilmLook(l); }} /></>}
+        {picked && <><div className="fp-step" style={{ marginTop: 22 }}><b>3</b>切換濾鏡比較</div>
+        <FilmGrader key={picked.url} raw={picked.url} blob={picked.blob} look={lookId} onLook={id => { setLookId(id); saveSetting({ look: id }); }} onSaved={(url, l) => { setFilm(url); setFilmLook(l); }} />
+        <div className="fp-step" style={{ marginTop: 22 }}><b>4</b>傳給大家，版型和尺寸讓朋友在手機上自己挑</div>
+        <FilmShare drafts={share} look={lookId} hasFinal={clips.some(c => c.line_no === LINES.length)} busy={busy} /></>}
       </>)}
       {film && !busy && (<>
-        <div className="fp-step" style={{ marginTop: 22 }}><b>4</b>大家看到的完整影片{filmLook ? `・${lookOf(filmLook).label}` : ''}</div>
+        <div className="fp-step" style={{ marginTop: 22 }}><b>5</b>另外存的完整影片{filmLook ? `・${lookOf(filmLook).label}` : ''}</div>
         <VideoPlayer src={film} />
         <div className="fp-row" style={{ marginTop: 10 }}>
-          <button className="fp-chip" onClick={async () => { if (!(await ask({ title: '刪除完整影片？', body: '大家看到的那支會刪掉。錄的素材和這台電腦上的各個版型都還在，可以再存一次。', ok: '刪除' }))) return; await fetch('/api/admin/film', { method: 'DELETE' }); setFilm(null); setFilmLook(null); setMsg('完整影片已刪除'); }}>刪除成片</button>
+          <button className="fp-chip" onClick={async () => { if (!(await ask({ title: '刪除完整影片？', body: '這支會刪掉，已經傳給大家挑的版型不受影響。錄的素材和這台電腦上的各個版型都還在，可以再存一次。', ok: '刪除' }))) return; await fetch('/api/admin/film', { method: 'DELETE' }); setFilm(null); setFilmLook(null); setMsg('完整影片已刪除'); }}>刪除成片</button>
         </div>
       </>)}
     </div>

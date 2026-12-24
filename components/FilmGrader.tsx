@@ -8,7 +8,7 @@ const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).p
 
 /**
  * 濾鏡試色：拿不調色的完整影片，即時套濾鏡播放。點濾鏡馬上換，不用重新剪。
- * 選好按「存成完整影片」，逐格套上濾鏡輸出，存成大家看到的那支。
+ * 選好按「存成完整影片」，逐格套上濾鏡輸出，存成備用的完整影片；各版型傳給大家在 FilmShare。
  */
 export default function FilmGrader({ raw, blob, look, onLook, onSaved }: { raw: string; blob: Blob; look: string; onLook: (id: string) => void; onSaved: (url: string, look: string) => void; }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -65,7 +65,7 @@ export default function FilmGrader({ raw, blob, look, onLook, onSaved }: { raw: 
       const r2 = await fetch('/api/admin/film', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: j1.path, look }) });
       const j2 = await r2.json(); if (!r2.ok) throw new Error(j2.error);
       onSaved(j2.url, look);
-      setMsg(`已用「${lookOf(look).label}」存成完整影片，也會同步到 Google 雲端`);
+      setMsg(`已用「${lookOf(look).label}」存成備用的完整影片，也會同步到 Google 雲端`);
     } catch (e) { console.error('film', e); setMsg(e instanceof Error ? e.message : '存檔失敗，請再按一次'); }
     busy.current = false; setSaving('');
   }
@@ -94,7 +94,7 @@ export default function FilmGrader({ raw, blob, look, onLook, onSaved }: { raw: 
         <span className="fnt" style={{ fontVariantNumeric: 'tabular-nums', minWidth: 76, textAlign: 'right' }}>{fmt(t)} / {fmt(dur)}</span>
       </div>
       <div className="fp-row" style={{ marginTop: 10 }}>
-        <button className="fp-cta" disabled={!!saving} onClick={save}>{saving === 'rendering' ? `套用中 ${Math.round(pct * 100)}%，請停在這頁` : saving === 'uploading' ? '存檔中' : `用「${lookOf(look).label}」存成完整影片`}</button>
+        <button className="fp-chip" disabled={!!saving} onClick={save}>{saving === 'rendering' ? `套用中 ${Math.round(pct * 100)}%，請停在這頁` : saving === 'uploading' ? '存檔中' : "只存這一支當備用"}</button>
       </div>
       {msg && <p className="fnt" style={{ margin: '8px 0 0' }}>{msg}</p>}
     </div>

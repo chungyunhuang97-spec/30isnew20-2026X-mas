@@ -59,6 +59,6 @@ export async function POST(req: Request) {
 /** 刪掉目前的完整影片 */
 export async function DELETE() {
   if (!(await isAdmin())) return bad('未登入', 401);
-  await clearFilm();
+  await clearFilm(true);
   return ok();
 }
