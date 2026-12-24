@@ -14,8 +14,9 @@ export type Participant = {
 export type Card = { participant_id: string; kw1: string; kw2: string; kw3: string; kw4: string; line: string; updated_at: string };
 export type Clip = { id: string; participant_id: string; line_no: number; storage_path: string; mime: string | null; is_test: boolean; created_at: string; offset_ms?: number };
 /** 分享給大家的一支成片（某個版型的某個尺寸，已套濾鏡）。tag 是內容加濾鏡的指紋，後台用來判斷要不要重傳；
- *  base 是不算字體的指紋，朋友選字體剪出來的那支要跟主辦傳的同一個 base 才算數 */
-export type SharedFilm = { path: string; poster: string; tag: string; base: string; font: string; look: string; at: number };
+ *  base 是不算字體的指紋，朋友選字體剪出來的那支要跟主辦傳的同一個 base 才算數。
+ *  final 是有沒有剪進大合唱：沒有的是主辦先傳來自己試看的，朋友永遠看不到 */
+export type SharedFilm = { path: string; poster: string; tag: string; base: string; font: string; look: string; at: number; final: boolean };
 /** 朋友在手機上選的字體，等主辦的筆電剪 */
 export type FontAsk = { by: string; at: number };
 export type Settings = {
@@ -75,7 +76,13 @@ export async function filmState(s: Settings): Promise<FilmState> {
   if (t.date < EVENT_DATE) return 'none';
   const last = await rest<{ id: string }[]>(`xmas_clips?line_no=eq.${FINAL_LINE}&is_test=eq.${t.simulated}&select=id&limit=1`);
   if (!last.length) return 'none';
-  return s.film_path || Object.keys(s.films || {}).length ? 'ready' : 'cutting';
+  return s.film_path || hasFinalFilms(s) ? 'ready' : 'cutting';
+}
+/** 有沒有傳過剪進大合唱的版型 */
+const hasFinalFilms = (s: Settings) => Object.values(s.films || {}).some(f => f.final);
+/** 主辦試看：大合唱交出去之前，傳上來的版型只有主辦自己的帳號看得到 */
+export async function filmPreview(s: Settings, p: Participant | null) {
+  return isFinalRecorder(p) && Object.keys(s.films || {}).length > 0 && await filmState(s) === 'none';
 }
 
 export function cardLocked(s: Settings, now = Date.now()): boolean {
@@ -105,7 +112,7 @@ export function today(s: Settings, p?: { kind: string; name: string } | null) {
  *  日期跟著 today()，所以模擬日期時補的一樣存成測試影片 */
 export function makeupLines(s: Settings, done: Set<number>): number[] {
   const { date } = today(s);
-  if (date > EVENT_DATE || (date === EVENT_DATE && (s.film_path || Object.keys(s.films || {}).length))) return [];
+  if (date > EVENT_DATE || (date === EVENT_DATE && (s.film_path || hasFinalFilms(s)))) return [];
   return SCHEDULE.filter(d => d.line <= DAILY_LINES && d.date < date && !done.has(d.line)).map(d => d.line);
 }
 

@@ -23,7 +23,7 @@ async function put(url: string, blob: Blob, type: string) {
   }
 }
 
-export type FilmMeta = { cut: string; ratio: string; font: string; look: string; tag: string; base: string; ask?: boolean };
+export type FilmMeta = { cut: string; ratio: string; font: string; look: string; tag: string; base: string; final?: boolean; ask?: boolean };
 /** 傳一支套好濾鏡的成片和封面，記下來之後朋友的手機就看得到。ask 是朋友選字體剪的那種 */
 export async function uploadFilm(film: Blob, meta: FilmMeta) {
   const poster = await posterOf(film), j = await postFilms({ cut: meta.cut, ratio: meta.ratio, font: meta.font, ask: meta.ask });

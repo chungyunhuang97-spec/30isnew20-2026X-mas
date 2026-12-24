@@ -8,7 +8,7 @@ import { SCHEDULE, DAILY_LINES, FINAL_LINE, EVENT_DATE } from '@/lib/config';
 import { LINES } from '@/lib/lyrics';
 import { fmtMD } from '@/lib/time';
 import { redirect } from 'next/navigation';
-import { me, canJoin, getSettings, today, makeupLines, filmState, type Clip } from '@/lib/state';
+import { me, canJoin, getSettings, today, makeupLines, filmPreview, filmState, type Clip } from '@/lib/state';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +34,7 @@ export default async function Chorus() {
   const missing = makeupLines(s, done); // 之前漏掉、現在還能補錄的
 
   const film = await filmState(s); // 大合唱交出去後，這頁的主角換成合唱影片
+  const preview = await filmPreview(s, p); // 主辦先試看，朋友沒有這顆按鈕
 
   let status: string;
   if (t.beforeStart) status = `${fmtMD(SCHEDULE[0].date)} 開始，每天唱一句`;
@@ -72,6 +73,7 @@ html:has(main.ch-fix),body:has(main.ch-fix){overflow:hidden;overscroll-behavior:
         </div>
 
         <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {preview && <Link className="btn line" href="/film">試看合唱影片，只有你看得到</Link>}
           <FilmLink state={film} watch={t.date >= EVENT_DATE} />
           {doneToday && <MyClips clips={mine} openLine={t.line!} label={isFinal ? '看全員合唱' : '看今天錄的'} primary={film === 'none'} />}
           {/* 今天錄完又有漏的：重錄和補錄並排，小螢幕才不會被導覽列蓋到 */}

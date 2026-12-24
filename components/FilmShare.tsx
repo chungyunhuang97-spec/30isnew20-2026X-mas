@@ -41,11 +41,11 @@ export default function FilmShare({ drafts, look, hasFinal, busy }: { drafts: Sh
           if (!alive.current) return;
           setRun({ i, n, p: 0, d });
           const film = await gradeFilm(d.blob, look, p => setRun({ i, n, p: p * .8, d }));
-          await uploadFilm(film, { cut: d.cut, ratio: d.ratio, font: d.font, look, tag, base: await baseOf(d.key, look) });
+          await uploadFilm(film, { cut: d.cut, ratio: d.ratio, font: d.font, look, tag, base: await baseOf(d.key, look), final: hasFinal });
           setTags(t => ({ ...t, [idOf(d)]: tag }));
         }
       });
-      setMsg('全部傳好了，大家在手機的合唱頁就能挑版型和下載。想讓朋友換字體，這台筆電的後台要繼續開著');
+      setMsg(!hasFinal ? '全部傳好了，用你的手機打開合唱頁，按「試看合唱影片」。想試換字體，這台筆電的後台要繼續開著' : '全部傳好了，大家在手機的合唱頁就能挑版型和下載。想讓朋友換字體，這台筆電的後台要繼續開著');
     } catch (e) { console.error('share', e); setMsg(e instanceof Error ? e.message : '上傳失敗，請再按一次'); }
     setRun(null);
   }
@@ -53,10 +53,10 @@ export default function FilmShare({ drafts, look, hasFinal, busy }: { drafts: Sh
   return (
     <div>
       <div className="fp-row">
-        <button className="fp-cta" disabled={!hasFinal || busy || !!run || !todo.length} onClick={share}>
-          {run ? `上傳中，第 ${run.i + 1} / ${run.n} 支` : drafts.length && !todo.length && tags ? '大家的手機已是最新版' : `用「${lookOf(look).label}」傳給大家${todo.length ? `（${todo.length} 支）` : ''}`}
+        <button className="fp-cta" disabled={busy || !!run || !todo.length} onClick={share}>
+          {run ? `上傳中，第 ${run.i + 1} / ${run.n} 支` : drafts.length && !todo.length && tags ? (hasFinal ? '大家的手機已是最新版' : '你的手機已是最新版') : `用「${lookOf(look).label}」${hasFinal ? '傳給大家' : '先傳給自己試看'}${todo.length ? `（${todo.length} 支）` : ''}`}
         </button>
-        <span className="fnt">{!hasFinal ? '大合唱交出去、更新版型之後才能傳' : run ? `${CUTS.find(c => c.id === run.d.cut)?.label} ${ratioOf(run.d.ratio).label}，請停在這頁` : !drafts.length ? '先按上面的更新，把版型補上最新的影片' : '傳好一支，大家的手機就會多一支'}</span>
+        <span className="fnt">{run ? `${CUTS.find(c => c.id === run.d.cut)?.label} ${ratioOf(run.d.ratio).label}，請停在這頁` : !drafts.length ? '先按上面的更新，把版型補上最新的影片' : hasFinal ? '傳好一支，大家的手機就會多一支' : '大合唱還沒錄，傳了只有你自己的帳號在合唱頁看得到，朋友看不到'}</span>
       </div>
       {run && <div className="fp-bar"><i style={{ width: `${(run.i + run.p) / run.n * 100}%` }} /></div>}
       {msg && <p className="fnt" style={{ margin: '0 0 12px' }} role="status">{msg}</p>}

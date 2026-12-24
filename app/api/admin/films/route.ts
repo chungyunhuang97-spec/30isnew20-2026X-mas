@@ -32,7 +32,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   if (!(await isAdmin())) return bad('未登入', 401);
-  const b = await body<{ cut?: string; ratio?: string; font?: string; look?: string; path?: string; poster?: string; tag?: string; base?: string; ask?: boolean; drop?: boolean }>(req);
+  const b = await body<{ cut?: string; ratio?: string; font?: string; look?: string; path?: string; poster?: string; tag?: string; base?: string; final?: boolean; ask?: boolean; drop?: boolean }>(req);
   const cut = CUTS.find(c => c.id === b.cut), ratio = RATIOS.find(r => r.id === b.ratio), font = FILM_FONTS.find(f => f.id === b.font);
   if (!cut || !ratio || !font) return bad('版型、尺寸或字體不對');
   const id = `${cut.id}-${ratio.id}`, askId = `${id}-${font.id}`, prefix = b.ask ? `film/font-${askId}-` : `film/share-${id}-`;
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
   }
   if (!b.path.startsWith(prefix) || !/^\d+\.mp4$/.test(b.path.slice(prefix.length)) || b.poster !== b.path.replace('.mp4', '.jpg')) return bad('路徑不對');
   if (!TAG.test(b.tag || '') || !TAG.test(b.base || '') || !/^[a-z]{2,16}$/.test(b.look || '')) return bad('資料不對');
-  const film: SharedFilm = { path: b.path, poster: b.poster, tag: b.tag!, base: b.base!, font: font.id, look: b.look!, at: Date.now() };
+  const film: SharedFilm = { path: b.path, poster: b.poster, tag: b.tag!, base: b.base!, font: font.id, look: b.look!, at: Date.now(), final: !!b.final };
   const s = await getSettings(), gone: SharedFilm[] = [];
   const dropFont = async (k: string) => { gone.push(s.fontFilms[k]); await setSetting(`${FONT_FILM}${k}`, null); };
   if (b.ask) {
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
     // 素材或濾鏡換過，朋友之前換字體剪的那幾支就過期了
     for (const [k, f] of Object.entries(s.fontFilms)) if (k.startsWith(`${id}-`) && f.base !== film.base) await dropFont(k);
     const stamp = new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/[/:\s]/g, '');
-    after(() => uploadFromStorage(film.path, `合唱 ${cut.label} ${ratio.id} ${stamp}.mp4`).catch(e => console.error('drive', e)));
+    if (film.final) after(() => uploadFromStorage(film.path, `合唱 ${cut.label} ${ratio.id} ${stamp}.mp4`).catch(e => console.error('drive', e)));
   }
   await removeObjects(gone.filter(f => f.path !== film.path).flatMap(f => [f.path, f.poster])).catch(() => { });
   return ok();
