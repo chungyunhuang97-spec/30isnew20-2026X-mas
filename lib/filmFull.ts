@@ -148,8 +148,9 @@ export const SLIDE = .17;
 /** 前三句每拍一塊字，拆在頭的左右 */
 const SPLIT: [string, string][] = [['W', 'e'], ['wi', 'sh'], ['you', 'a'], ['Me', 'rry']];
 const layer = (R: Ratio) => { const c = document.createElement('canvas'); c.width = R.w * SCALE; c.height = R.h * SCALE; return c; };
-let spare: { key: string; person: HTMLCanvasElement; next: HTMLCanvasElement } | null = null;
-const layers = (R: Ratio) => spare?.key === R.id ? spare : (spare = { key: R.id, person: layer(R), next: layer(R) });
+/** 橫的直的同時剪，各留一組暫存畫布 */
+const spare: Partial<Record<string, { person: HTMLCanvasElement; next: HTMLCanvasElement }>> = {};
+const layers = (R: Ratio) => spare[R.id] ??= { person: layer(R), next: layer(R) };
 
 /** 背景稍微染暖、壓暗，人維持原色 */
 function warm(x: Ctx, [rx, ry, rw, rh]: Rect) {

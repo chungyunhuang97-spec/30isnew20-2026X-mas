@@ -63,7 +63,8 @@ export const notesAt = (li: number) => timeline(LINES[li], li === LAST ? CLIP_SE
 const BLACK = .4, END = 3.2;
 export const TOTAL = SING + BLACK + END;
 
-export type Face = { cx: number; cy: number; w: number; h: number };
+/** each：同一支影片有好幾個人時，每個人各自的臉；外框是全部人的範圍 */
+export type Face = { cx: number; cy: number; w: number; h: number; each?: Face[] };
 export const DEFAULT_FACE: Face = { cx: .5, cy: .42, w: .34, h: .5 };
 /** 剪輯需要知道的素材資訊 */
 export type Voice = { name: string; voiced: boolean };
@@ -102,11 +103,13 @@ function wordStarts(li: number) {
 
 /**
  * 把特寫的時段平均分給所有人：每個人出現的次數一樣，除不盡時有幾個時段放兩個人，
- * 不會有人多一次、有人少一次。回傳每個時段拍誰
+ * 不會有人多一次、有人少一次。per 是每個時段至少幾個人。回傳每個時段拍誰
  */
-function deal(people: number, slots: number): number[][] {
-  const total = people * Math.ceil(slots / people), at = (i: number) => Math.floor(total * i / slots);
-  return Array.from({ length: slots }, (_, i) => Array.from({ length: at(i + 1) - at(i) }, (_, k) => (at(i) + k) % people));
+function deal(people: number, slots: number, per: number): number[][] {
+  const total = people * Math.ceil(slots * per / people), at = (i: number) => Math.floor(total * i / slots);
+  // 人數是雙數時每輪錯開一個人，不會每次都是同一對
+  const who = (i: number) => (i + (per > 1 && people % 2 === 0 ? Math.floor(i / people) % 2 : 0)) % people;
+  return Array.from({ length: slots }, (_, i) => Array.from({ length: at(i + 1) - at(i) }, (_, k) => who(at(i) + k)));
 }
 
 /** 逐格點亮：越早亮的人出現越久。每句把亮最久的位置給目前累積最少的人，再兩兩對調到最平均 */
@@ -126,14 +129,15 @@ function lightOrder(people: number, lines: number, secs: number[]): number[][] {
   return orders;
 }
 
-/** 排鏡頭：每種版型每一句要拍誰、從幾秒到幾秒。切點都落在字的開頭，每個人的特寫秒數相同 */
-export function planCut(cut: CutId, lines: Voice[][]): Shot[][] {
+/** 排鏡頭：每種版型每一句要拍誰、從幾秒到幾秒。切點都落在字的開頭，每個人的特寫秒數相同。
+ * 直的畫面一個人滿版太近，特寫都是兩個人一組（Joe 12/24） */
+export function planCut(cut: CutId, lines: Voice[][], ratio: Ratio): Shot[][] {
   const D = LINE_SECONDS, half = BEAT * 3, n = lines[0].length, turn = (li: number) => Array.from({ length: n }, (_, i) => (i + li) % n);
   /** 卡點用的一拍一刀：We、wish、you a、Merry，最後的 Christmas 兩拍留給全員 */
   const beats = [0, 1, 2, 3].map(b => b * BEAT);
   const starts = wordStarts(0), step = Math.max(1, Math.ceil(n / starts.length));
   const order = cut === 'stack' ? lightOrder(n, LAST, turn(0).map(i => D - starts[Math.floor(i / step)])) : [];
-  const turns = n ? deal(n, LAST * (cut === 'grid' ? 1 : cut === 'window' ? 2 : beats.length)) : [];
+  const turns = n ? deal(n, LAST * (cut === 'grid' ? 1 : cut === 'window' ? 2 : beats.length), ratio.h > ratio.w ? 2 : 1) : [];
   return lines.map((srcs, li) => {
     const all = srcs.map((_, i) => i);
     if (li === LAST) return [{ t0: 0, t1: lineLen(li), who: all, push: all.length > 1 ? -.05 : 0 }];
@@ -268,22 +272,31 @@ function drawPoster(x: Ctx, R: Ratio, font: FilmFont, li: number, k: number, sh:
     } else gridRects(frames.length, [ax, ay, aw, ah], g).forEach((r, i) => tile(i, r, zoom));
   } else if (sh.who.length >= frames.length) { // 句尾全員
     word = tall ? at(0, 5, 4, 2) : at(0, 2, 8, 2);
-    gridRects(sh.who.length, tall ? at(0, 0, 4, 5) : at(0, 0, 8, 2), g).forEach((r, i) => tile(sh.who[i], r, zoom, ease));
+    const box = tall ? at(0, 0, 4, 5) : at(0, 0, 8, 2);
+    let rects = gridRects(sh.who.length, box, g);
+    if (rects.every(r => r[1] === box[1])) { // 排成一排時格子很窄，兩個人同框的那格放寬，才不會切掉一個
+      const share = sh.who.map(i => frames[i]?.face.each ? 1.7 : 1), unit = (box[2] - g * (share.length - 1)) / share.reduce((a, b) => a + b, 0); let left = box[0];
+      rects = rects.map((r, i): Rect => { const w = share[i] * unit, q: Rect = [left, r[1], w, r[3]]; left += w + g; return q; });
+    }
+    rects.forEach((r, i) => tile(sh.who[i], r, zoom, ease));
   } else {
     // 三種版面輪流：主角在右、在左、在上（橫的在下），字和小格跟著換邊
+    // 直的主角是兩個人，第三種版面讓他們一上一下錯開，字夾在中間
+    const duo = sh.who.length === 2 && frames.length <= 6;
     const T = (tall ? [
       { hero: at(1, 0, 3, 4), word: at(0, 5, 4, 2), side: [...cells(0, 0, 1, 4).reverse(), ...cells(0, 4, 4, 1)] },
       { hero: at(0, 3, 3, 4), word: at(0, 0, 4, 2), side: [...cells(3, 3, 1, 4), ...cells(0, 2, 4, 1).reverse()] },
-      { hero: at(0, 0, 4, 3), word: at(0, 3, 4, 2), side: cells(0, 5, 4, 2) },
+      duo ? { hero: at(0, 0, 3, 2), pair: at(1, 5, 3, 2), word: at(0, 2, 4, 3), side: [...cells(3, 0, 1, 2), ...cells(0, 5, 1, 2)] }
+        : { hero: at(0, 0, 4, 3), word: at(0, 3, 4, 2), side: cells(0, 5, 4, 2) },
     ] : [
       { hero: at(4, 0, 4, 4), word: at(0, 0, 4, 2), side: [...cells(0, 3, 4, 1), ...cells(0, 2, 4, 1)] },
       { hero: at(0, 0, 4, 4), word: at(4, 2, 4, 2), side: [...cells(4, 0, 4, 1), ...cells(4, 1, 4, 1)] },
       { hero: at(5, 2, 3, 2), word: at(0, 0, 8, 2), side: [...cells(0, 3, 5, 1), ...cells(0, 2, 5, 1)] },
-    ])[(k + li) % 3];
+    ] as { hero: Rect; pair?: Rect; word: Rect; side: Rect[] }[])[(k + li) % 3];
     word = T.word;
     frames.map((_, i) => i).filter(i => !sh.who.includes(i)).slice(0, T.side.length).forEach((i, s) => tile(i, T.side[s]));
     const [hx, hy, hw, hh] = T.hero, n = sh.who.length, each = (hh - g * (n - 1)) / n, wide = hw >= hh; // 主角有兩人時對半分
-    sh.who.forEach((i, s) => tile(i, wide ? [hx + s * ((hw - g * (n - 1)) / n + g), hy, (hw - g * (n - 1)) / n, hh] : [hx, hy + s * (each + g), hw, each], zoom, ease));
+    sh.who.forEach((i, s) => tile(i, T.pair ? [T.hero, T.pair][s] : wide ? [hx + s * ((hw - g * (n - 1)) / n + g), hy, (hw - g * (n - 1)) / n, hh] : [hx, hy + s * (each + g), hw, each], zoom, ease));
   }
   const tl = notesAt(li), words = LINES[li].words, cur = tl.reduce((b, n) => lt >= n.start - .02 ? n : b, tl[0]);
   const first = tl.find(n => n.word === cur.word)!, w = Math.min(1, (lt - first.start + .02) / .16);

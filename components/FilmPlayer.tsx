@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { LINES } from '@/lib/lyrics';
 import { lookOf } from '@/lib/filmLooks';
 import { CUTS, FILM_FONTS, RATIOS, TOTAL, fontFor, fontOf, ratioOf, type CutId } from '@/lib/filmEdit';
-import { Cancelled, filmKey, loadDrafts, renderDrafts, type Draft, type FilmClip } from '@/lib/filmRender';
+import { Cancelled, filmKey, loadDrafts, renderDrafts, type Draft, type FilmClip, type Job } from '@/lib/filmRender';
 import FilmGrader from './FilmGrader';
 import VideoPlayer from './VideoPlayer';
 import { useConfirm } from './ConfirmDialog';
 
 /**
- * 後台的合唱成片：先把手上的素材剪成全部版型暫存在這台電腦，
+ * 後台的合唱成片：先把手上的素材剪成全部版型（橫的直的一起）暫存在這台電腦，
  * 之後有新影片（像 12/25 現場那句）再按一次更新，挑一個版型、選濾鏡，存成大家看到的那支。
  */
 const EXTRA_FONTS = 'https://fonts.googleapis.com/css2?family=Limelight&family=Anton&family=Syne:wght@800&family=Poiret+One&family=Italiana&display=swap';
@@ -37,12 +37,13 @@ const FP_CSS = `
 .fp-cut:hover{border-color:rgba(233,228,220,.5)}
 .fp-cut.on{border-color:#e9e4dc;background:rgba(255,255,255,.06)}
 .fp-pick{all:unset;cursor:pointer;display:flex;flex-direction:column;flex:1;border-radius:7px}
-.fp-pick:focus-visible,.fp-font select:focus-visible,.fp-one:focus-visible{outline:2px solid rgba(233,228,220,.6);outline-offset:2px}
+.fp-pick:focus-visible,.fp-font select:focus-visible{outline:2px solid rgba(233,228,220,.6);outline-offset:2px}
 .fp-pick:disabled{cursor:default}
 .fp-none{display:flex;align-items:center;justify-content:center;border-radius:7px;background:rgba(0,0,0,.35);font-style:normal;font-size:12px;color:rgba(233,228,220,.45)}
 .fp-font{display:flex;align-items:center;gap:8px;margin:10px 4px 0;font-size:11px;color:rgba(233,228,220,.6)}
 .fp-font select{flex:1;min-width:0;height:32px;padding:0 8px;border-radius:8px;border:1px solid rgba(233,228,220,.2);background:#1b1918;color:#f3efe8;font-size:14px;cursor:pointer}
-.fp-one{all:unset;box-sizing:border-box;cursor:pointer;margin:8px 4px 0;height:30px;border-radius:8px;text-align:center;font-size:12px;line-height:28px;color:#F2C98A;border:1px dashed rgba(242,201,138,.55)}
+.fp-pick .fp-view{position:relative;margin:0}
+.fp-view em{position:absolute;inset:0;display:grid;place-items:center;border-radius:7px;background:rgba(11,7,8,.62);font-style:normal;font-size:13px;color:#F2C98A}
 .fp-cut video{display:block;width:100%;background:#000;border-radius:7px}
 .fp-pick b{display:block;margin:9px 4px 3px;font-size:13px;font-weight:500;color:#f3efe8}
 .fp-pick span{display:block;margin:0 4px;font-size:11px;line-height:1.55;color:rgba(233,228,220,.6)}
@@ -58,6 +59,9 @@ export default function FilmPlayer({ clips, hasFilm }: { clips: FilmClip[]; hasF
   const { ask, node: confirmNode } = useConfirm();
   const [progress, setProgress] = useState<number | null>(null);
   const cancel = useRef(false);
+  /** 正在剪的版型；換了字體、排隊等著自動重剪的版型 */
+  const [running, setRunning] = useState<CutId[]>([]);
+  const [queue, setQueue] = useState<CutId[]>([]);
   const [msg, setMsg] = useState('');
   /** 每個版型自己選的字體；shared 是以前共用的那個，沒選過就沿用 */
   const [fonts, setFonts] = useState<Record<string, string>>({});
@@ -83,67 +87,86 @@ export default function FilmPlayer({ clips, hasFilm }: { clips: FilmClip[]; hasF
 
   const busy = progress !== null;
   const fontIn = (id: CutId) => fontFor(id, fonts, shared);
-  const draftOf = (id: CutId) => drafts.find(d => d.cut === id);
-  /** 還沒剪，或剪完後素材、字體、比例改過的版型 */
-  const old = CUTS.filter(c => draftOf(c.id)?.key !== filmKey(clips, fontIn(c.id), ratioId)).map(c => c.id);
+  const draftOf = (id: CutId, ratio = ratioId) => drafts.find(d => d.cut === id && d.ratio === ratio);
+  const fresh = (id: CutId, ratio: string) => draftOf(id, ratio)?.key === filmKey(clips, fontIn(id), ratio);
+  /** 還沒剪，或剪完後素材、字體改過的版型。橫的直的有一支舊了就算 */
+  const old = CUTS.filter(c => RATIOS.some(r => !fresh(c.id, r.id))).map(c => c.id);
 
-  /** 只剪需要重剪的版型，其他的留著 */
-  async function render(ids: CutId[]) {
-    cancel.current = false; setMsg(''); setProgress(0);
+  /** 每個版型橫的直的一起剪。all 是連沒改過的也重剪 */
+  async function render(ids: CutId[], all = false) {
+    const jobs: Job[] = ids.flatMap(cut => RATIOS.filter(r => all || !fresh(cut, r.id)).map(r => ({ cut, font: fontIn(cut), ratio: r.id })));
+    if (!jobs.length) return;
+    cancel.current = false; setMsg(''); setProgress(0); setRunning(ids);
     const t0 = performance.now();
     try {
-      const made = await renderDrafts(clips, ids.map(cut => ({ cut, font: fontIn(cut) })), ratioId, setProgress, () => cancel.current);
-      drafts.filter(o => ids.includes(o.cut)).forEach(o => URL.revokeObjectURL(o.url));
-      setDrafts([...drafts.filter(o => !ids.includes(o.cut)), ...made]); setMsg(`${ids.length} 個版型剪好了，花了 ${Math.round((performance.now() - t0) / 1000)} 秒`);
+      await renderDrafts(clips, jobs, setProgress, () => cancel.current, made => setDrafts(cur => {
+        const same = (o: Draft) => made.some(m => m.cut === o.cut && m.ratio === o.ratio);
+        cur.filter(o => same(o) && !made.includes(o)).forEach(o => URL.revokeObjectURL(o.url));
+        return [...cur.filter(o => !same(o)), ...made];
+      }));
+      setMsg(`${ids.length} 個版型剪好了，橫的直的都有，花了 ${Math.round((performance.now() - t0) / 1000)} 秒`);
     } catch (e) { if (!(e instanceof Cancelled)) { console.error('film', e); setMsg(e instanceof Error ? e.message : '剪輯失敗，請再試一次'); } }
-    setProgress(null);
+    setProgress(null); setRunning([]);
   }
 
-  const picked = draftOf(cut) || drafts[0];
+  /** 換字體：馬上自動重剪那個版型。還沒剪過的先記著，等第一次剪 */
+  function pickFont(id: CutId, font: string) {
+    setFonts(cur => ({ ...cur, [id]: font })); saveSetting({ cut: id, font });
+    if (!clips.length || (!RATIOS.some(r => draftOf(id, r.id)) && !running.includes(id))) return;
+    setQueue(q => q.includes(id) ? q : [...q, id]);
+    if (running.length === 1 && running[0] === id) cancel.current = true; // 同一個版型又換了，不用等舊的剪完
+  }
+  useEffect(() => {
+    if (busy || !queue.length) return;
+    const ids = queue; setQueue([]); render(ids);
+  }, [busy, queue]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const picked = draftOf(cut) || drafts.find(d => d.ratio === ratioId);
+  const waiting = (id: CutId) => running.includes(id) || queue.includes(id);
   const missing = LINES.map((_, i) => i + 1).filter(n => !clips.some(c => c.line_no === n));
-  const wide = picked?.key.split('|')[2] === '16x9'; // 版型縮圖照剪好的比例，不是現在選的
+  const wide = ratioId === '16x9';
   return (
     <>{confirmNode}
     <div>
       <style>{FP_CSS}</style>
-      <div className="fp-step"><b>1</b>選比例，一次剪出全部版型</div>
+      <div className="fp-step"><b>1</b>剪出全部版型，橫的直的一次剪好</div>
       <div className="fp-row">
-        <span className="fp-lab">比例</span>
-        {RATIOS.map(r => <button key={r.id} className={`fp-chip${ratioId === r.id ? ' on' : ''}`} disabled={busy} onClick={() => { setRatioId(r.id); saveSetting({ ratio: r.id }); }}>{r.label}</button>)}
-      </div>
-      <div className="fp-row">
-        {busy ? <button className="fp-chip" onClick={() => { cancel.current = true; }}>取消</button>
-          : <button className={old.length ? 'fp-cta' : 'fp-redo'} disabled={!clips.length} onClick={() => render(old.length ? old : CUTS.map(c => c.id))}>{!drafts.length ? '先剪全部版型' : old.length ? `更新 ${old.length} 個版型` : '全部重新剪'}</button>}
+        {busy ? <button className="fp-chip" onClick={() => { cancel.current = true; setQueue([]); }}>取消</button>
+          : <button className={old.length ? 'fp-cta' : 'fp-redo'} disabled={!clips.length} onClick={() => old.length ? render(old) : render(CUTS.map(c => c.id), true)}>{!drafts.length ? '先剪全部版型' : old.length ? `更新 ${old.length} 個版型` : '全部重新剪'}</button>}
         <span className="fnt">{busy ? (progress ? `剪輯中 ${Math.round(progress * 100)}%，請停在這頁` : '準備素材與找臉中') : `${clips.length} 段素材，每支約 ${Math.round(TOTAL)} 秒${picked ? `，上次剪好 ${clock(picked.at)}` : ''}`}</span>
       </div>
       {busy && <div className="fp-bar"><i style={{ width: `${(progress || 0) * 100}%` }} /></div>}
-      {!busy && drafts.length > 0 && old.length > 0 && <p className="fp-stale">有新的影片，或字體、比例改過了，按「更新 {old.length} 個版型」就會補上，其他的不用重剪</p>}
+      {!busy && drafts.length > 0 && old.length > 0 && <p className="fp-stale">有新的影片或還沒剪的版型，按「更新 {old.length} 個版型」就會補上，其他的不用重剪</p>}
       {!busy && missing.length > 0 && clips.length > 0 && <p className="fnt" style={{ margin: '0 0 12px' }}>第 {missing.join('、')} 句還沒有影片，會先借大家別天唱的同一段歌詞，第 4 句則先放歌詞。之後補上再更新就好。</p>}
       {msg && <p className="fnt" style={{ margin: '0 0 12px' }} role="status">{msg}</p>}
 
-      {!busy && (<>
-        <div className="fp-step" style={{ marginTop: 22 }}><b>2</b>挑一個版型，字體可以各自換</div>
+      <>
+        <div className="fp-step" style={{ marginTop: 22 }}><b>2</b>挑一個版型。換字體會自動更新影片</div>
+        <div className="fp-row">
+          <span className="fp-lab">看哪種</span>
+          {RATIOS.map(r => <button key={r.id} className={`fp-chip${ratioId === r.id ? ' on' : ''}`} aria-pressed={ratioId === r.id} onClick={() => { setRatioId(r.id); saveSetting({ ratio: r.id }); }}>{r.label}</button>)}
+        </div>
         <div className={`fp-cuts${wide ? ' wide' : ''}`}>
           {CUTS.map(c => { const d = draftOf(c.id), f = fontOf(fontIn(c.id)); return (
             <div key={c.id} className={`fp-cut${d && picked?.cut === c.id ? ' on' : ''}`}>
               <button className="fp-pick" aria-pressed={picked?.cut === c.id} disabled={!d} onClick={() => setCut(c.id)}>
-                {d ? <video key={d.url} src={`${d.url}#t=2.6`} muted playsInline loop preload="auto" style={{ aspectRatio: wide ? '16 / 9' : '9 / 16' }}
+                <span className="fp-view">{d ? <video key={d.url} src={`${d.url}#t=2.6`} muted playsInline loop preload="auto" style={{ aspectRatio: wide ? '16 / 9' : '9 / 16' }}
                   onMouseEnter={e => { e.currentTarget.play().catch(() => { }); }} onMouseLeave={e => e.currentTarget.pause()} />
-                  : <i className="fp-none" style={{ aspectRatio: ratioId === '16x9' ? '16 / 9' : '9 / 16' }}>還沒剪</i>}
+                  : <i className="fp-none" style={{ aspectRatio: wide ? '16 / 9' : '9 / 16' }}>{waiting(c.id) ? '剪輯中' : '還沒剪'}</i>}
+                  {d && waiting(c.id) && <em role="status">{running.includes(c.id) ? `更新中 ${Math.round((progress || 0) * 100)}%` : '等一下更新'}</em>}</span>
                 <b>{c.label}</b><span>{c.note}</span>
               </button>
               <label className="fp-font">字體
                 <select value={f.id} style={{ fontFamily: f.family, fontStyle: f.style, fontWeight: f.weight }}
-                  onChange={e => { setFonts({ ...fonts, [c.id]: e.target.value }); saveSetting({ cut: c.id, font: e.target.value }); }}>
+                  onChange={e => pickFont(c.id, e.target.value)}>
                   {FILM_FONTS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               </label>
-              {d && old.includes(c.id) && <button className="fp-one" disabled={!clips.length} onClick={() => render([c.id])}>改過了，只重剪這個</button>}
             </div>); })}
         </div>
-        {picked && <><div className="fp-step" style={{ marginTop: 22 }}><b>3</b>切換濾鏡比較，選好存成完整影片</div>
+        {picked && !waiting(picked.cut) && <><div className="fp-step" style={{ marginTop: 22 }}><b>3</b>切換濾鏡比較，選好存成完整影片</div>
         <FilmGrader key={picked.url} raw={picked.url} blob={picked.blob} look={lookId} onLook={id => { setLookId(id); saveSetting({ look: id }); }} onSaved={(url, l) => { setFilm(url); setFilmLook(l); }} /></>}
-      </>)}
+      </>
       {film && !busy && (<>
         <div className="fp-step" style={{ marginTop: 22 }}><b>4</b>大家看到的完整影片{filmLook ? `・${lookOf(filmLook).label}` : ''}</div>
         <VideoPlayer src={film} />
