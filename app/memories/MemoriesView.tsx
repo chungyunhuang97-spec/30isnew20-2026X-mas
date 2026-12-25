@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Sheet from '@/components/Sheet';
-import { render, loadFonts, clampW, FONTS, FONT_CSS, LAYOUTS, PALS, TREE, TREE_MIN, type FontKey, type Opts, type PalKey, type Slot } from '@/lib/memories';
+import { render, loadFonts, clampW, FONTS, FONT_CSS, LAYOUTS, PALS, SAVE_SCALES, TREE, TREE_MIN, type FontKey, type Opts, type PalKey, type Slot } from '@/lib/memories';
 
 type P = { id: string; url: string; mine: boolean; at: string };
 type Tab = 'layout' | 'photo' | 'color' | 'text' | 'font';
@@ -41,8 +41,12 @@ export default function MemoriesView({ open, test, admin, player, photos }: { op
   const [picking, setPicking] = useState(false);
   const [tab, setTab] = useState<Tab>('layout');
   const [busy, setBusy] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [note, setNote] = useState('');
   const cv = useRef<HTMLCanvasElement>(null);
+  const drawn = useRef<{ imgs: (HTMLImageElement | null)[]; o: Opts } | null>(null);
+  /** 做好但手機還沒讓我們打開分享的圖，再按一次直接用 */
+  const made = useRef<File | null>(null);
   const cache = useRef(new Map<string, Promise<HTMLImageElement | null>>());
 
   const load = useCallback((p: P) => {
@@ -84,6 +88,7 @@ export default function MemoriesView({ open, test, admin, player, photos }: { op
     (async () => {
       const [imgs] = await Promise.all([Promise.all(ids.map(async id => await get(id) ?? await get(id))), loadFonts(o)]);
       if (!alive || !cv.current) return;
+      drawn.current = { imgs, o }; made.current = null;
       setSlots(render(cv.current, imgs, o));
       setBusy(false);
     })();
@@ -103,18 +108,25 @@ export default function MemoriesView({ open, test, admin, player, photos }: { op
   const set = (patch: Partial<Opts>) => setO(v => ({ ...v, ...patch }));
 
   async function save() {
-    const c = cv.current; if (!c || busy) return;
+    const d = drawn.current; if (!d || busy || saving) return;
     setNote('');
-    let blob: Blob | null = null;
-    try { blob = await new Promise<Blob | null>(r => c.toBlob(b => r(b), 'image/jpeg', .92)); } catch { /* 照片跨網域讀不到時會失敗 */ }
-    if (!blob) { setNote('這張存不下來，再試一次'); return; }
-    const file = new File([blob], `30-is-the-new-20-memories-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    let file = made.current;
+    if (!file) {
+      setSaving(true);
+      await new Promise(r => setTimeout(r, 30)); // 先讓「製作中」顯示出來，畫大圖時畫面會停一下
+      const blob = await bigJpeg(d.imgs, d.o);
+      setSaving(false);
+      if (!blob) { setNote('這張存不下來，再試一次'); return; }
+      file = new File([blob], `30-is-the-new-20-memories-${Date.now()}.jpg`, { type: 'image/jpeg' });
+      if (drawn.current === d) made.current = file;
+    }
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     if (nav.share && nav.canShare?.({ files: [file] })) {
-      try { await nav.share({ files: [file] }); } catch { /* 取消 */ }
+      try { await nav.share({ files: [file] }); }
+      catch (e) { if ((e as Error).name === 'NotAllowedError') setNote('圖做好了，再按一次「存到相簿」'); } // 其他是使用者取消
       return;
     }
-    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = file.name; a.click();
+    const url = URL.createObjectURL(file); const a = document.createElement('a'); a.href = url; a.download = file.name; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
@@ -182,7 +194,7 @@ export default function MemoriesView({ open, test, admin, player, photos }: { op
 
       <div className="btns">
         <button className="btn line" onClick={() => change({ order: shuffled(arr.order), tail: null }, Math.floor(Math.random() * 1e6))}>再洗一次</button>
-        <button className="btn solid" onClick={save} disabled={busy}>存到相簿</button>
+        <button className="btn solid" onClick={save} disabled={busy || saving}>{saving ? '製作中' : '存到相簿'}</button>
       </div>
       <p className="mem-foot muted">{note || '點圖上的照片可以更換'}</p>
 
@@ -191,6 +203,20 @@ export default function MemoriesView({ open, test, admin, player, photos }: { op
         onPick={id => { if (swap !== null && id !== ids[swap]) change(place(arr, o.layout, swap, id)); setSwap(null); }} />
     </main>
   );
+}
+
+/** 存檔用的大圖：另外開一張畫布重畫，不是拿預覽那張。手機記憶體不夠就降一級再試 */
+async function bigJpeg(imgs: (HTMLImageElement | null)[], o: Opts) {
+  for (const scale of SAVE_SCALES) {
+    const c = document.createElement('canvas');
+    try {
+      render(c, imgs, o, scale);
+      const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', .94));
+      if (blob) return blob;
+    } catch { /* 試小一點的 */ }
+    finally { c.width = c.height = 0; } // iPhone 要歸零才會馬上還記憶體
+  }
+  return null;
 }
 
 function shuffled<T>(xs: T[]) {
