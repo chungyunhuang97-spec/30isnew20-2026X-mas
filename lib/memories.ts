@@ -2,9 +2,12 @@
  * 回憶頁拼貼：把照片畫成一張 1080x1920 的限動圖。
  * 版面照 /mnt/project-files/plan/回憶頁視覺稿/v15/回憶頁編輯器v15.html（Joe 12/18 定案），
  * 座標沿用稿子的單位：寬 100、高 177.8，1 單位 = 10.8px。
+ * 預覽畫 1080x1920；存檔用同一套座標放大畫（SAVE_SCALES），小格照片才留得住細節。
  */
 
 export const OUT_W = 1080, OUT_H = 1920;
+/** 存檔的放大倍率，記憶體不夠就往下退。最大 2880x5120，沒超過 iPhone Safari 單張畫布 16,777,216 像素的上限 */
+export const SAVE_SCALES = [8 / 3, 2, 1];
 const U = OUT_W / 100;
 const H = 177.8;
 
@@ -48,13 +51,26 @@ export async function loadFonts(o: Pick<Opts, 'font' | 'weight'>) {
 
 function rng(seed: number) { let s = (seed * 7919 + 13) % 2147483647; if (s <= 0) s += 2147483646; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 
-let noiseTile: HTMLCanvasElement | null = null;
-function grain() {
-  if (noiseTile) return noiseTile;
-  const c = document.createElement('canvas'); c.width = c.height = 240;
-  const x = c.getContext('2d')!; const d = x.createImageData(240, 240);
-  for (let i = 0; i < d.data.length; i += 4) { const v = 128 + (Math.random() + Math.random() - 1) * 120; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
-  x.putImageData(d, 0, 0); noiseTile = c; return c;
+const TILE = 240, GRAIN = .22;
+let noise: Float32Array | null = null;
+const inks = new Map<string, HTMLCanvasElement>();
+/** 帶噪點的顏色：底色、字、線條都用它上色，照片直接畫所以不會沾到。顆粒用 overlay 疊，跟著畫布一起放大 */
+function ink(x: CanvasRenderingContext2D, color: string): CanvasPattern {
+  let c = inks.get(color);
+  if (!c) {
+    noise ??= Float32Array.from({ length: TILE * TILE }, () => .5 + (Math.random() + Math.random() - 1) * 120 / 255);
+    c = document.createElement('canvas'); c.width = c.height = TILE;
+    const t = c.getContext('2d')!; t.fillStyle = color; t.fillRect(0, 0, TILE, TILE);
+    const d = t.getImageData(0, 0, TILE, TILE);
+    for (let i = 0; i < d.data.length; i++) {
+      if (i % 4 === 3) continue;
+      const b = d.data[i] / 255, n = noise[i >> 2];
+      const over = b < .5 ? 2 * b * n : 1 - 2 * (1 - b) * (1 - n);
+      d.data[i] = (b + (over - b) * GRAIN) * 255;
+    }
+    t.putImageData(d, 0, 0); inks.set(color, c);
+  }
+  return x.createPattern(c, 'repeat')!;
 }
 
 type Img = CanvasImageSource & { width: number; height: number };
@@ -67,9 +83,9 @@ export const TREE = 1, TREE_MIN = 15;
 
 class Painter {
   slots: Slot[] = [];
-  constructor(public x: CanvasRenderingContext2D, public p: Pal, public o: Opts, public ph: (Img | null)[], public R: () => number) { }
+  constructor(public x: CanvasRenderingContext2D, public p: Pal, public o: Opts, public ph: (Img | null)[], public R: () => number, public k: number) { }
   shuffle<T>(a: T[]) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-  rect(x: number, y: number, w: number, h: number, c: string) { this.x.fillStyle = c; this.x.fillRect(x * U, y * U, w * U, h * U); }
+  rect(x: number, y: number, w: number, h: number, c: string) { this.x.fillStyle = ink(this.x, c); this.x.fillRect(x * U, y * U, w * U, h * U); }
   img(i: number, x: number, y: number, w: number, h: number) {
     this.slots.push({ i: i % this.ph.length, x, y: y / H * 100, w, h: h / H * 100 });
     const im = this.ph[i % this.ph.length]; if (!im) return;
@@ -86,9 +102,9 @@ class Painter {
   }
   text(t: string, x: number, top: number, size: number, color: string, align: CanvasTextAlign = 'left', shadow = false) {
     const f = this.font(size), c = this.x;
-    c.save(); c.font = f.css; c.fillStyle = color; c.textAlign = align; c.textBaseline = 'alphabetic';
+    c.save(); c.font = f.css; c.fillStyle = ink(c, color); c.textAlign = align; c.textBaseline = 'alphabetic';
     (c as unknown as { letterSpacing: string }).letterSpacing = `${f.ls * f.px}px`;
-    if (shadow) { c.shadowColor = 'rgba(0,0,0,.3)'; c.shadowBlur = 3 * U; c.shadowOffsetY = .6 * U; }
+    if (shadow) { c.shadowColor = 'rgba(0,0,0,.3)'; c.shadowBlur = 3 * U * this.k; c.shadowOffsetY = .6 * U * this.k; }
     c.fillText(t, x * U, top * U + f.px * (f.lh / 2 + .36)); c.restore();
     return f;
   }
@@ -96,20 +112,20 @@ class Painter {
   vtext(t: string, cx: number, cy: number, size: number, color: string, up: boolean, align: CanvasTextAlign = 'center') {
     const f = this.font(size), c = this.x;
     c.save(); c.translate(cx * U, cy * U); c.rotate(up ? -Math.PI / 2 : Math.PI / 2);
-    c.font = f.css; c.fillStyle = color; c.textAlign = align; c.textBaseline = 'middle';
+    c.font = f.css; c.fillStyle = ink(c, color); c.textAlign = align; c.textBaseline = 'middle';
     (c as unknown as { letterSpacing: string }).letterSpacing = `${f.ls * f.px}px`;
     c.fillText(t, 0, 0); c.restore();
   }
   mono(t: string, x: number, top: number, size: number, color: string, align: CanvasTextAlign = 'left', shadow = false) {
-    const c = this.x; c.save(); c.font = `400 ${size * U}px 'IBM Plex Mono', monospace`; c.fillStyle = color; c.textAlign = align; c.textBaseline = 'top';
-    if (shadow) { c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = U; }
+    const c = this.x; c.save(); c.font = `400 ${size * U}px 'IBM Plex Mono', monospace`; c.fillStyle = ink(c, color); c.textAlign = align; c.textBaseline = 'top';
+    if (shadow) { c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = U * this.k; }
     c.fillText(t, x * U, top * U); c.restore();
   }
   /** 水標：固定用網站標準字 Raleway，細 + 粗 */
   wm(color: string, where: 'center' | 'left' | 'right' = 'center', alpha = .62) {
     if (!this.o.wm) return;
     const c = this.x, px = 3.4 * U, y = (H - H * .026) * U - px * .25;
-    c.save(); c.globalAlpha = alpha; c.fillStyle = color; c.textBaseline = 'alphabetic';
+    c.save(); c.globalAlpha = alpha; c.fillStyle = ink(c, color); c.textBaseline = 'alphabetic';
     c.font = `300 ${px}px 'Raleway', sans-serif`; const a = '30 is the ', wa = c.measureText(a).width;
     c.font = `700 ${px}px 'Raleway', sans-serif`; const b = 'NEW 20', wb = c.measureText(b).width;
     const tot = wa + wb;
@@ -141,11 +157,11 @@ function calendar(P: Painter, N: number) {
     else P.mono(String(d), x + 1, y + 1, 2.4, p.sub);
   });
   // 格線
-  const c = P.x; c.save(); c.strokeStyle = p.line; c.lineWidth = .22 * U; c.beginPath();
+  const c = P.x; c.save(); c.strokeStyle = ink(c, p.line); c.lineWidth = .22 * U; c.beginPath();
   for (let i = 0; i <= 7; i++) { c.moveTo((x0 + i * cw) * U, y0 * U); c.lineTo((x0 + i * cw) * U, (y0 + rows * ch) * U); }
   for (let j = 0; j <= rows; j++) { c.moveTo(x0 * U, (y0 + j * ch) * U); c.lineTo((x0 + 88) * U, (y0 + j * ch) * U); }
   c.stroke(); c.restore();
-  c.save(); c.strokeStyle = p.ac; c.lineWidth = .7 * U; c.strokeRect((bx + .35) * U, (by + .35) * U, (2 * cw - .7) * U, (2 * ch - .7) * U); c.restore();
+  c.save(); c.strokeStyle = ink(c, p.ac); c.lineWidth = .7 * U; c.strokeRect((bx + .35) * U, (by + .35) * U, (2 * cw - .7) * U, (2 * ch - .7) * U); c.restore();
   P.mono('25', bx + 1.4, by + 1.2, 4.2, '#fff', 'left', true);
   if (o.xmas) P.text('Xmas', 6, y0 + rows * ch + 6, 24, p.ac);
   P.wm(p.tx, o.xmas ? 'right' : 'center');
@@ -202,7 +218,7 @@ function indexposter(P: Painter, N: number) {
     const f = P.font(8); P.vtext('2026', 100 - m - f.px * f.lh / 2 / U, 9, 8, p.ac, false, 'left');
   }
   if (o.xmas) P.text('Xmas', 100 - m, y0 - 21, 16, p.ac, 'right');
-  const c = P.x; c.save(); c.globalAlpha = .5; c.fillStyle = p.tx; c.fillRect(m * U, (y0 - 4) * U, W * U, 2); c.restore();
+  const c = P.x; c.save(); c.globalAlpha = .5; c.fillStyle = ink(c, p.tx); c.fillRect(m * U, (y0 - 4) * U, W * U, 2); c.restore();
   for (let i = 0; i < N; i++) P.img(i, m + (i % cols) * (cw + gx), y0 + Math.floor(i / cols) * (ch + g), cw, ch);
   P.wm(p.tx, 'left');
 }
@@ -220,16 +236,15 @@ function sidebar(P: Painter, N: number) {
 
 const DRAW = [calendar, treegrid, editorial, stair, indexposter, sidebar];
 
-/** 畫一張。photos 的順序就是第幾格放哪張（讀不到的是 null，留空格）；seed 只決定月曆填哪幾天、階梯空哪幾格。回傳每格的位置 */
-export function render(canvas: HTMLCanvasElement, photos: (Img | null)[], o: Opts): Slot[] {
-  canvas.width = OUT_W; canvas.height = OUT_H;
+/** 畫一張。photos 的順序就是第幾格放哪張（讀不到的是 null，留空格）；seed 只決定月曆填哪幾天、階梯空哪幾格。scale 是輸出放大倍率。回傳每格的位置 */
+export function render(canvas: HTMLCanvasElement, photos: (Img | null)[], o: Opts, scale = 1): Slot[] {
+  canvas.width = Math.round(OUT_W * scale); canvas.height = Math.round(OUT_H * scale);
   const x = canvas.getContext('2d')!; const p = PALS[o.pal];
-  x.fillStyle = p.bg; x.fillRect(0, 0, OUT_W, OUT_H);
+  x.scale(scale, scale);
+  x.imageSmoothingQuality = 'high'; // 照片縮進小格時才不會鋸齒
+  x.fillStyle = ink(x, p.bg); x.fillRect(0, 0, OUT_W, OUT_H);
   const R = rng(o.seed + 1);
-  const P = new Painter(x, p, o, photos, R);
+  const P = new Painter(x, p, o, photos, R, scale);
   if (photos.length) DRAW[o.layout](P, photos.length);
-  // 噪點：底色平塗也看得出顆粒
-  x.save(); x.globalCompositeOperation = 'overlay'; x.globalAlpha = .22;
-  x.fillStyle = x.createPattern(grain(), 'repeat')!; x.fillRect(0, 0, OUT_W, OUT_H); x.restore();
   return P.slots;
 }
