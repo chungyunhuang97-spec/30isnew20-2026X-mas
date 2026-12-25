@@ -1,6 +1,7 @@
 import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, CanvasSource, EncodedAudioPacketSource, EncodedPacketSink, Input, Mp4OutputFormat, Output, canEncodeVideo, getFirstEncodableAudioCodec, type InputVideoTrack, type WrappedCanvas } from 'mediabunny';
 import { LINES } from '@/lib/lyrics';
 import { analyseSinging, evenOut, melodyOf, startOf } from '@/lib/tune';
+import { finalSound } from '@/lib/filmSound';
 import { FilmGL } from '@/lib/filmgl';
 import { lookOf } from '@/lib/filmLooks';
 import type { Stage } from '@/lib/filmShapes';
@@ -190,9 +191,10 @@ async function prepare(clips: FilmClip[]): Promise<Src[][]> {
   });
 }
 
-/** 純人聲：用大家的原音，統一音量、輕壓縮、一點點空間感 */
-async function mixAudio(lines: Src[][], cut: CutId, shots: Shot[][]): Promise<AudioBuffer> {
+/** 沒有定案的聲音時用：大家的原音，統一音量、輕壓縮、一點點空間感 */
+async function mixAudio(lines: Src[][], cut: CutId, shots: Shot[][], made: AudioBuffer | null): Promise<AudioBuffer> {
   const a = new OfflineAudioContext(2, Math.round(TOTAL * 48000), 48000);
+  if (made) { const src = a.createBufferSource(); src.buffer = made; src.connect(a.destination); src.start(); return a.startRendering(); }
   const len = Math.floor(48000 * 1.6), ir = a.createBuffer(2, len, 48000), conv = a.createConvolver();
   for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.4); }
   conv.buffer = ir;
@@ -264,6 +266,7 @@ export async function renderOne(clips: FilmClip[], job: Job): Promise<Blob> {
 async function renderBatch(clips: FilmClip[], lines: Src[][], cuts: Job[], onProgress: (p: number) => void, cancelled: () => boolean, keep = true): Promise<Draft[]> {
   const codec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000 }); // iPhone 要 aac，opus 只是備援
   if (!codec) throw new Error('這個瀏覽器不能輸出聲音，請用電腦版 Chrome 開後台');
+  const made = await finalSound(clips.map(c => c.url));
   // 換句時會先露出下一句，所以每句第一格先解出來
   const shapes = cuts.some(c => c.cut === 'shape'), seg = shapes || cuts.some(c => c.cut === 'bars') ? await getSegmenter() : null, firstMask = new Map<Src, Mask | null>();
   const first = await Promise.all(lines.map((l, li) => li ? Promise.all(l.map(async (s): Promise<Frame> => {
@@ -285,7 +288,7 @@ async function renderBatch(clips: FilmClip[], lines: Src[][], cuts: Job[], onPro
     const x = canvas.getContext('2d', { alpha: false })!, shots = planCut(id, lines, ratio);
     const o = await newOutput(canvas, 16_000_000), audio = new AudioBufferSource({ codec, bitrate: 192_000 });
     o.output.addAudioTrack(audio); await o.output.start();
-    await audio.add(await mixAudio(lines, id, shots)); audio.close();
+    await audio.add(await mixAudio(lines, id, shots, made)); audio.close();
     return { ...o, id, fontId, font, ratio, x, shots };
   }));
   const frames = Math.round(TOTAL * FPS), starts = LINES.map((_, li) => Math.round(lineAt(li) * FPS));
