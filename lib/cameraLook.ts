@@ -83,7 +83,7 @@ export const CAMERA_LOOK: CameraLook = {
     sat: 1.31, contrast: .81, lift: 0, white: .765, shadow: [-.08, -.08, -.08], mid: [.014, .006, -.012], high: [.072, .03, .08],
     split: 1, teal: .62, skin: 1, neutral: [-.012, 0, -.008], crush: .03, expo: .93,
   },
-  wb: .87, temp: .06, autoExpo: 0,
+  wb: .87, temp: .06, autoExpo: .7,
 };
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);
