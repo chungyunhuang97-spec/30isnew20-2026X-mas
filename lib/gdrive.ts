@@ -71,19 +71,31 @@ async function access(c: Conn) {
   return (await token({ refresh_token: c.refresh_token, grant_type: 'refresh_token' })).access_token!;
 }
 
+type SubFolder = 'test_folder_id' | 'photo_folder_id' | 'test_photo_folder_id';
+
+/** 拿子資料夾，沒有就建。好幾支手機同時傳第一張時只有先記下的那個算數，其他人刪掉自己剛建的空資料夾、改用同一個 */
+async function subFolder(at: string, c: Conn, key: SubFolder, name: string, parent: string) {
+  if (c[key]) return c[key];
+  const id = await mkFolder(at, name, parent);
+  const won = await rest<unknown[]>(`xmas_settings?key=eq.${KEY}&value->>${key}=is.null`, {
+    method: 'PATCH', prefer: 'return=representation', body: { value: { ...c, [key]: id }, updated_at: new Date().toISOString() },
+  });
+  if (won.length) return (c[key] = id);
+  await removeFile(id);
+  const now = await getConn();
+  if (!now?.[key]) throw new Error('Google 雲端連結剛剛變更，請再補傳一次');
+  return (c[key] = now[key]);
+}
+
 /** 從 Storage 拿檔案傳到雲端資料夾，回傳檔案 id */
 export async function uploadFromStorage(path: string, name: string, test = false, photos = false): Promise<string | null> {
   writable();
   const c = await getConn(); if (!c || !configured()) return null;
   const at = await access(c);
   let parent = c.folder_id;
-  if (test) { if (!c.test_folder_id) { c.test_folder_id = await mkFolder(at, '測試', c.folder_id); await saveConn(c); } parent = c.test_folder_id; }
+  if (test) parent = await subFolder(at, c, 'test_folder_id', '測試', parent);
   // 底片相機的照片放在「底片相機」子資料夾（測試的放在 測試/底片相機）
-  if (photos) {
-    const key = test ? 'test_photo_folder_id' : 'photo_folder_id';
-    if (!c[key]) { c[key] = await mkFolder(at, '底片相機', parent); await saveConn(c); }
-    parent = c[key]!;
-  }
+  if (photos) parent = await subFolder(at, c, test ? 'test_photo_folder_id' : 'photo_folder_id', '底片相機', parent);
   const { bytes, type } = await download(path);
   const boundary = 'xmas' + Date.now();
   const meta = JSON.stringify({ name, parents: [parent] });
