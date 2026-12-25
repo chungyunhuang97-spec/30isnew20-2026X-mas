@@ -76,12 +76,12 @@ export const FILM_PRESETS: { id: string; label: string; look: CameraLook }[] = [
  * 暗部整體壓暗、亮部偏冷，磨皮 .25、去痘 1.4，不加暗角。
  * 改版前（12/14）是 fuji＋GRADE_NEUTRAL，smooth .08、spot 1、film .45、sharp .35、glGrain .2、clarity 0、grain .26。
  */
-// 12/25 18:06 Joe 在設定器用 DOMANI 現場閃光照調好（原樣寫入）
+// 12/25 18:06 Joe 在設定器用 DOMANI 現場閃光照調好；18:50 暗部折衷微抬（對比 .81→.715、lift .015、shadow -.06、crush .022）
 export const CAMERA_LOOK: CameraLook = {
   fuji: true, smooth: .25, spot: 1.4, sharp: .21, glGrain: .67, clarity: .08, grain: .11, film: .2, halation: .25, strength: .58,
   grade: {
-    sat: 1.31, contrast: .81, lift: 0, white: .765, shadow: [-.08, -.08, -.08], mid: [.014, .006, -.012], high: [.072, .03, .08],
-    split: 1, teal: .62, skin: 1, neutral: [-.012, 0, -.008], crush: .03, expo: .93,
+    sat: 1.31, contrast: .715, lift: .015, white: .765, shadow: [-.06, -.06, -.06], mid: [.014, .006, -.012], high: [.072, .03, .08],
+    split: 1, teal: .62, skin: 1, neutral: [-.012, 0, -.008], crush: .022, expo: .93,
   },
   wb: .87, temp: .06, autoExpo: .7,
 };
