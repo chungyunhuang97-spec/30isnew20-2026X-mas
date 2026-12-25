@@ -1,7 +1,7 @@
 import 'server-only';
 import { rest, enc } from './db';
 import { SUPABASE_URL } from './config';
-import type { Card, Participant } from './state';
+import { isFinalRecorder, type Card, type Participant } from './state';
 import { giftColorOf } from './giftColor';
 
 export const LOT_SECONDS = 30;
@@ -78,17 +78,21 @@ function shuffle<T>(a: T[]): T[] {
   return b;
 }
 
-/** 抽片酬與道具卡。只算已報到的交換者 */
+/** 抽片酬與道具卡。只算已報到的交換者。
+ *  主辦看得到後台，為了公平不參加換物卡的抽選，固定拿偷看卡；其他人機率均等 */
 export async function drawFees(playerIds: string[]) {
   const n = playerIds.length;
   if (n < 2) throw new Error('至少要兩位交換者報到');
   const pool = n >= FEE_POOL.length ? FEE_POOL.slice() : FEE_POOL.slice(FEE_POOL.length - n);
   while (pool.length < n) pool.push(FEE_POOL[Math.floor(Math.random() * FEE_POOL.length)]);
   const fees = shuffle(pool);
-  const swapIdx = Math.floor(Math.random() * n);
+  const people = await rest<Pick<Participant, 'id' | 'kind' | 'name'>[]>('xmas_participants?kind=eq.player&select=id,kind,name');
+  const hosts = new Set(people.filter(isFinalRecorder).map(p => p.id));
+  const eligible = playerIds.filter(id => !hosts.has(id));
+  const swapId = eligible[Math.floor(Math.random() * eligible.length)];
   const seats = playerIds.map((pid, i) => ({
     participant_id: pid, base_fee: fees[i], fee: fees[i],
-    prop: i === swapIdx ? 'swap' : 'peek', prop_used_at: null, gift_owner: null, won_price: null,
+    prop: pid === swapId ? 'swap' : 'peek', prop_used_at: null, gift_owner: null, won_price: null,
   }));
   await rest('xmas_seats?on_conflict=participant_id', { method: 'POST', body: seats, prefer: 'resolution=merge-duplicates' });
   await rest('xmas_lots?owner_id=not.is.null', { method: 'DELETE' });
