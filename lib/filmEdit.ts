@@ -48,7 +48,7 @@ export const fontFor = (cut: CutId, own?: Record<string, string> | null, shared?
 const LAST = LINES.length - 1;
 /**
  * 每句錄 3 秒，但大家實際唱完一句（6 拍）只要約 2.45 秒，照 3 秒接會每句空半秒，不像一首歌。
- * 成片改成每句剛好 6 拍，下一句的第一個字落在下一拍。最後一句是現場大合唱，沒對拍，留完整長度
+ * 成片改成每句剛好 6 拍，下一句的第一個字落在下一拍。最後一句是現場大合唱，照原聲不拉拍子，留完整長度
  */
 export const LINE_SECONDS = 2.8;
 /** 句尾提早這麼多秒收掉，像換一口氣。留 0 會聽起來上一句還沒唱完就被下一句蓋過去（Joe 12/23） */
@@ -57,8 +57,10 @@ export const BEAT = LINE_SECONDS / 6;
 export const lineLen = (li: number) => li === LAST ? CLIP_SECONDS : LINE_SECONDS;
 export const lineAt = (li: number) => li * LINE_SECONDS;
 export const SING = lineAt(LAST) + CLIP_SECONDS;
-/** 每個音在這句的第幾秒 */
-export const notesAt = (li: number) => timeline(LINES[li], li === LAST ? CLIP_SECONDS : LINE_SECONDS / .94); // timeline 會留 6% 尾巴，這裡要唱滿
+/** 每個音在這句的第幾秒。timeline 會留 6% 尾巴，這裡要唱滿（大合唱實際也是一拍約半秒） */
+export const notesAt = (li: number) => timeline(LINES[li], lineLen(li) / .94);
+/** 大合唱最後一個字「Year」在這句的第幾秒開始 */
+export const LAST_NOTE = notesAt(LAST)[LINES[LAST].notes.length - 1].start;
 /** 黑畫面 0.4 秒，片尾 3.2 秒 */
 const BLACK = .4, END = 3.2;
 export const TOTAL = SING + BLACK + END;
@@ -73,8 +75,14 @@ export type Img = HTMLCanvasElement | OffscreenCanvas;
 /** matte 是去背遮罩（只有要用的版型才算），head 是連頭髮的左右邊，單位是畫面寬 */
 export type Frame = { img: Img; face: Face; matte?: Img; head?: [number, number] } | null;
 
-/** 找開口：10ms 一格算能量，取背景噪音以上明顯變大的第一個點 */
-export function analyse(buf: AudioBuffer, offsetMs: number) {
+/** 大合唱開唱前至少安靜這麼久，單位是 10ms */
+const HUSH = 25;
+/**
+ * 找開口：10ms 一格算能量，取背景噪音以上明顯變大的第一個點。
+ * 大合唱（group）現場會有人出聲數「3、2、1」再一起唱，開唱常比畫面倒數晚，
+ * 所以改找倒數前後最後一次「先安靜、再出聲」的點，數拍的聲音才不會被當成開唱
+ */
+export function analyse(buf: AudioBuffer, offsetMs: number, group = false) {
   const ch = buf.getChannelData(0), sr = buf.sampleRate, hop = Math.floor(sr * .01);
   const env: number[] = [];
   for (let i = 0; i + hop <= ch.length; i += hop) { let s = 0; for (let j = i; j < i + hop; j += 2) s += ch[j] * ch[j]; env.push(Math.sqrt(s / (hop / 2))); }
@@ -90,7 +98,14 @@ export function analyse(buf: AudioBuffer, offsetMs: number) {
     const lim = Math.min(env.length - 3, Math.floor((off + .9) * 100));
     for (let i = a; i < lim; i++) if (env[i] > th && env[i + 1] > th && env[i + 2] > th) { onset = i / 100; break; }
   }
-  const start = Math.max(0, Math.min(off + .6, Math.max(off - .25, onset - .04)));
+  let start = Math.max(0, Math.min(off + .6, Math.max(off - .25, onset - .04)));
+  if (voiced && group) {
+    for (let i = a, quiet = env.slice(Math.max(0, a - HUSH), a).filter(v => v <= th).length; i < Math.min(env.length - 3, Math.floor((off + 1.3) * 100)); i++) {
+      if (env[i] <= th) { quiet++; continue; }
+      if (quiet >= HUSH && env[i + 1] > th && env[i + 2] > th) start = Math.max(0, i / 100 - .04);
+      quiet = 0;
+    }
+  }
   let s = 0, n = 0; for (let i = Math.floor(start * 100); i < Math.min(env.length, Math.floor((start + CLIP_SECONDS) * 100)); i++) if (env[i] > th) { s += env[i] * env[i]; n++; }
   return { start, rms: n ? Math.sqrt(s / n) : .05, voiced };
 }
