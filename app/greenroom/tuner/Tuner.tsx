@@ -114,11 +114,11 @@ export default function Tuner() {
     (async () => {
       setBusy(true);
       const list: Photo[] = [];
-      for (const n of [1, 2]) {
+      for (const n of [1, 2, 3]) {
         try {
           const r = await fetch(`/api/tuner/sample?n=${n}`); if (!r.ok) continue;
           const raw = await normalize(await r.blob()); await prepareFaces(raw);
-          list.push({ name: `範例閃光照 ${n}`, raw });
+          list.push({ name: n === 1 ? '餐廳閃光照' : `範例閃光照 ${n - 1}`, raw });
         } catch { /* 沒有就算了 */ }
       }
       if (alive) { setPhotos(p => [...list, ...p]); setBusy(false); }

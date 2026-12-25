@@ -43,6 +43,10 @@ export const GRADE_NEUTRAL: Grade = {
  */
 const KEEP = { smooth: .25, spot: 1.4, sharp: .21, glGrain: .31, clarity: .08, grain: .11 };
 export const FILM_PRESETS: { id: string; label: string; look: CameraLook }[] = [
+  // 12/25 DOMANI 現場開閃光偏黃：目前相機只收冷暖、偏色、光暈，其他不動
+  { id: 'venue', label: '餐廳中性白', look: { fuji: true, smooth: .52, spot: 6.05, sharp: .31, glGrain: .08, clarity: .23, grain: .01, film: 0, halation: .3, strength: .67, grade: {
+    sat: 1.02, contrast: .28, lift: .01, white: .84, shadow: [0, .004, .004], mid: [.004, .002, -.002], high: [.012, .008, .008],
+    split: 0, teal: 0, skin: 1, neutral: [-.004, .004, .004], crush: .035, expo: 1.33 }, wb: .85, temp: -.15, autoExpo: 1 } },
   // 12/22 Joe 覺得富士、柯達調都太 over：淡底片兩款，濃度只用一半，膚色保護全開，對比、飽和都收
   { id: 'portra', label: '淡底片 Portra', look: { fuji: true, ...KEEP, film: .2, halation: .25, strength: .55, grade: {
     sat: .94, contrast: .08, lift: .03, white: .9, shadow: [.004, 0, -.004], mid: [.012, .006, -.012], high: [.018, .012, -.012],
