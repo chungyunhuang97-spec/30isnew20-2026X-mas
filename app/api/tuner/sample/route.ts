@@ -10,7 +10,8 @@ export const dynamic = 'force-dynamic';
  * 濾鏡設定器的範例照（Joe 12/22 給的戶外閃光照）。照片是朋友的，不放 public，
  * 只給主辦（後台登入或主辦的 LINE 帳號）讀。檔案在 private/tuner/，靠 next.config 的 outputFileTracingIncludes 打包。
  */
-const FILES = ['flash-1.jpg', 'flash-2.jpg'];
+// 12/25 第一張改成 DOMANI 現場開閃光照（Joe 給的）
+const FILES = ['venue-1.jpg', 'flash-1.jpg', 'flash-2.jpg'];
 
 export async function GET(req: Request) {
   if (!(await isAdmin()) && !canLab(await me())) return new Response('forbidden', { status: 403 });
