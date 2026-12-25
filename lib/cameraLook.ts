@@ -76,15 +76,14 @@ export const FILM_PRESETS: { id: string; label: string; look: CameraLook }[] = [
  * 暗部整體壓暗、亮部偏冷，磨皮 .25、去痘 1.4，不加暗角。
  * 改版前（12/14）是 fuji＋GRADE_NEUTRAL，smooth .08、spot 1、film .45、sharp .35、glGrain .2、clarity 0、grain .26。
  */
-// 12/17 下午 Joe 調整器的參數，12/18 依 DOMANI 現場（整排燈泡、暖黃木頭、窗戶）調：光暈 .85→.55、亮部 .96→.84、冷暖 -.88→-.45、白平衡 .99→.65
-// 12/22 Joe 用設定器在自己給的戶外閃光照上調好（淡底片方向，濃度 .67）
+// 12/25 18:06 Joe 在設定器用 DOMANI 現場閃光照調好（原樣寫入）
 export const CAMERA_LOOK: CameraLook = {
-  fuji: true, smooth: .52, spot: 6.05, sharp: .31, glGrain: .08, clarity: .23, grain: .01, film: 0, halation: .78, strength: .67,
+  fuji: true, smooth: .25, spot: 1.4, sharp: .21, glGrain: .67, clarity: .08, grain: .11, film: .2, halation: .25, strength: .58,
   grade: {
-    sat: 1.02, contrast: .28, lift: .01, white: .84, shadow: [.024, .008, -.08], mid: [.018, .004, -.026], high: [.062, .026, -.004],
-    split: 0, teal: 0, skin: 1, neutral: [-.004, .004, .004], crush: .035, expo: 1.33,
+    sat: 1.31, contrast: .81, lift: 0, white: .765, shadow: [-.08, -.08, -.08], mid: [.014, .006, -.012], high: [.072, .03, .08],
+    split: 1, teal: .62, skin: 1, neutral: [-.012, 0, -.008], crush: .03, expo: .93,
   },
-  wb: .56, temp: .32, autoExpo: 1,
+  wb: .87, temp: .06, autoExpo: 0,
 };
 
 const isNeutral = (g: Grade) => JSON.stringify(g) === JSON.stringify(GRADE_NEUTRAL);
