@@ -1,25 +1,14 @@
 /**
- * 合唱修音：每個人起的調不同、個別字會走音，這裡把大家移到同一個調，再把每個音輕推到旋律上。
- * 我們知道這句該唱哪些音，所以不用猜：
- *   追音高（YIN）→ 對旋律找出每個音從幾秒到幾秒、這個人唱什麼調 → 用 PSOLA 移音高和對拍（音色不變）
- * 每個音只修「整段偏掉」的量，抖音和滑音照原樣留著。
+ * 合唱的聲音處理。前三句用每個人的原音，不改音高和快慢：修音會讓聲音拖拍、變尖，像老鼠（Joe 12/25）。
+ * 我們知道這句該唱哪些音，所以追音高（YIN）對到旋律上，只拿來決定每支錄音從哪一秒放起。
  * 只做數字運算，不碰瀏覽器 API。
  */
 export type Melody = { midi: number; beats: number }[];
 export type Sung = {
-  x: Float32Array; sr: number;
-  /** 每 HOP 秒一格的頻率，0 是沒唱出音 */
-  f0: Float32Array;
   /** 每個音的起點（秒），最後一個是收尾 */
   bounds: number[];
   /** 每個音該落在第幾拍，最後一個是收尾 */
   beats: number[];
-  /** 這支錄音唱的旋律 */
-  melody: Melody;
-  /** 這個人的調比譜高幾個半音 */
-  key: number;
-  /** 每個音偏離自己那個調多少半音 */
-  err: number[];
 };
 const HOP = .005, PRE = .04;
 const midiOf = (f: number) => 69 + 12 * Math.log2(f / 440);
@@ -81,79 +70,13 @@ export function analyseSinging(x: Float32Array, sr: number, songAt: number, melo
   }
   const at = (s: number) => { const i = path.findIndex(p => p >= s); return (a + (i < 0 ? n : i)) * HOP; };
   const bounds = Array.from({ length: N - 1 }, (_, i) => at(i + 1));
-  const err = melody.map((note, i) => { const v = m.slice(Math.round(bounds[i] / HOP) - a, Math.round(bounds[i + 1] / HOP) - a).filter(q => q === q); return v.length ? median(v) - note.midi - key : 0; });
   const fit = m.map((v, i) => path[i] > 0 && path[i] < N - 1 && v === v ? Math.min(3, Math.abs(v - melody[path[i] - 1].midi - key)) : NaN).filter(q => q === q);
   if (fit.length < n * .3 || fit.reduce((p, q) => p + q, 0) / fit.length > 1.1) return null;
-  return { x, sr, f0, bounds, beats, melody, key, err };
+  return { bounds, beats };
 }
 
-/** 差八度不算差，挑移得比較少的那邊。往上移的聲音會尖得像老鼠（Joe 12/25），所以最多往上 4 個半音，再多就改往下移 */
-const UP = 4;
-const wrap = (d: number) => d - 12 * Math.ceil((d - UP) / 12);
-/** 全片共用的調：讓所有人移動的總距離最小，往上移的算三倍 */
-export function commonKey(sung: Sung[]) {
-  let best = Infinity, key = 0;
-  for (let K = -6; K < 6; K += .1) { const c = sung.reduce((p, s) => { const d = wrap(K - s.key); return p + (d > 0 ? d * 3 : -d); }, 0); if (c < best - 1e-9) { best = c; key = K; } }
-  return key;
-}
-
-/** 成片時間（這句第幾秒）→ 錄音時間。每個音對到固定的拍子上，最後一個音提早 rest 秒收掉；會拉得太長或太短的點就不拉 */
-export function warpOf(s: Sung, beat: number, rest: number): (t: number) => number {
-  const rel = s.bounds.map(b => b - s.bounds[0]);
-  let pts = rel.map((r, i) => [PRE + s.beats[i] * beat - (i === rel.length - 1 ? rest : 0), s.bounds[0] + r]);
-  for (;;) {
-    const bad = pts.findIndex((p, i) => i > 0 && !((p[0] - pts[i - 1][0]) / (p[1] - pts[i - 1][1]) > .6 && (p[0] - pts[i - 1][0]) / (p[1] - pts[i - 1][1]) < 2.2));
-    if (bad < 0) break; pts = pts.filter((_, i) => i !== bad);
-  }
-  return t => {
-    const i = pts.findIndex(p => p[0] > t);
-    if (i === 0) return pts[0][1] - (pts[0][0] - t);
-    if (i < 0) { const p = pts[pts.length - 1]; return p[1] + t - p[0]; }
-    const [p, q] = [pts[i - 1], pts[i]];
-    return p[1] + (t - p[0]) / (q[0] - p[0]) * (q[1] - p[1]);
-  };
-}
-
-/** 週期標記：有聲段每個週期標在波峰，無聲段每 5 毫秒一個 */
-function marksOf(x: Float32Array, sr: number, f0: Float32Array) {
-  const y = new Float32Array(x.length); // 磨平後找波峰才穩
-  let s = 0; const r = 8; for (let i = 0; i < x.length; i++) { s += x[i] - (i >= 2 * r ? x[i - 2 * r] : 0); if (i >= r) y[i - r] = s; }
-  let hi = 0, lo = 0; for (const v of y) { hi = Math.max(hi, v); lo = Math.min(lo, v); }
-  const sign = hi >= -lo ? 1 : -1, out: { at: number; period: number; voiced: boolean }[] = [];
-  for (let i = 0; i < x.length - 1;) {
-    const f = f0[Math.min(f0.length - 1, Math.round(i / sr / HOP))], last = out[out.length - 1];
-    if (!f) { const p = sr * HOP; i += p; out.push({ at: Math.round(i), period: p, voiced: false }); continue; }
-    const p = sr / f, c = last?.voiced ? last.at + p : i + p / 2, w = last?.voiced ? p * .2 : p / 2;
-    let k = Math.max(0, Math.floor(c - w)); const end = Math.min(x.length, Math.ceil(c + w)); if (end - k < 3) break;
-    for (let j = k; j < end; j++) if (sign * y[j] > sign * y[k]) k = j;
-    if (last && k <= last.at) k = Math.round(last.at + p);
-    out.push({ at: k, period: p, voiced: true }); i = k + p * .6;
-  }
-  return out;
-}
-
-/** 輸出 seconds 秒修好的聲音，第 0 秒對到開口前 0.04 秒。唱成 target 的旋律（可以跟錄音唱的那句不同，拍數要一樣） */
-export function retune(s: Sung, key: number, warp: (t: number) => number, seconds: number, target: Melody, beat: number): Float32Array {
-  const { x, sr, f0, bounds, melody, err } = s, base = wrap(key - s.key);
-  const kern = Array.from({ length: 49 }, (_, i) => Math.exp(-(((i - 24) / 8) ** 2) / 2)), ksum = kern.reduce((p, q) => p + q);
-  /** 音與音之間平滑過去 */
-  const smooth = (v: number[]) => v.map((_, k) => kern.reduce((p, w, i) => p + w * v[clamp(k + i - 24, 0, v.length - 1)], 0) / ksum);
-  // 移多少 = 這一刻該唱的音（看成片時間）減掉他當時唱的音（看錄音時間）。走音最多修 1.5 個半音
-  const from = smooth(Array.from(f0, (_, k) => { const n = bounds.findIndex(b => b > k * HOP), i = n < 0 ? err.length - 1 : Math.max(0, n - 1); return melody[i].midi + clamp(err[i], -1.5, 1.5); }));
-  const to = smooth(Array.from({ length: Math.ceil(seconds / HOP) + 1 }, (_, k) => { let left = (k * HOP - PRE) / beat; return (target.find(q => (left -= q.beats) < 0) ?? target[target.length - 1]).midi; }));
-  const marks = marksOf(x, sr, f0), len = Math.round(seconds * sr), out = new Float32Array(len), wt = new Float32Array(len);
-  for (let o = 0, j = 0; o < len;) {
-    const ti = warp(o / sr); if (ti * sr >= x.length - 10) break;
-    while (j + 1 < marks.length && Math.abs(marks[j + 1].at - ti * sr) <= Math.abs(marks[j].at - ti * sr)) j++;
-    const { at, period, voiced } = marks[j], h = Math.floor(period), c = Math.floor(o);
-    for (let i = -h; i <= h; i++) {
-      if (c + i < 0 || c + i >= len || at + i < 0 || at + i >= x.length) continue;
-      const w = .5 + .5 * Math.cos(Math.PI * i / h); out[c + i] += x[at + i] * w; wt[c + i] += w;
-    }
-    o += voiced ? period / 2 ** ((base + to[Math.floor(o / sr / HOP)] - from[Math.min(from.length - 1, Math.floor(ti / HOP))]) / 12) : period;
-  }
-  return out.map((v, i) => v / Math.max(wt[i], .35));
-}
+/** 原音從錄音的第幾秒放起，整句才最貼拍子。只挪起點，不改快慢；看每個音的中位數，單一個音抓錯不影響 */
+export const startOf = (s: Sung, beat: number) => Math.max(0, median(s.bounds.slice(0, -1).map((b, i) => b - s.beats[i] * beat)) - PRE);
 
 /** 把一段聲音的音量拉平。r 是看前後幾格（10ms）的平均，越小跟得越快；最多推 most 倍 */
 function ride(x: Float32Array, sr: number, a: number, b: number, r: number, most: number): Float32Array {
