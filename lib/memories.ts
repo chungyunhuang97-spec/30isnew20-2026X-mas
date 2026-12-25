@@ -59,11 +59,19 @@ function grain() {
 
 type Img = CanvasImageSource & { width: number; height: number };
 
+/** 圖上的一格照片：i 是第幾格，位置是佔整張圖的百分比（給點照片更換用） */
+export type Slot = { i: number; x: number; y: number; w: number; h: number };
+
+/** 聖誕樹格最少要這麼多格，照片不夠時會重複用 */
+export const TREE = 1, TREE_MIN = 15;
+
 class Painter {
-  constructor(public x: CanvasRenderingContext2D, public p: Pal, public o: Opts, public ph: Img[], public R: () => number) { }
+  slots: Slot[] = [];
+  constructor(public x: CanvasRenderingContext2D, public p: Pal, public o: Opts, public ph: (Img | null)[], public R: () => number) { }
   shuffle<T>(a: T[]) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   rect(x: number, y: number, w: number, h: number, c: string) { this.x.fillStyle = c; this.x.fillRect(x * U, y * U, w * U, h * U); }
   img(i: number, x: number, y: number, w: number, h: number) {
+    this.slots.push({ i: i % this.ph.length, x, y: y / H * 100, w, h: h / H * 100 });
     const im = this.ph[i % this.ph.length]; if (!im) return;
     const X = x * U, Y = y * U, W = w * U, Hh = h * U;
     const s = Math.max(W / im.width, Hh / im.height), sw = W / s, sh = Hh / s;
@@ -145,7 +153,7 @@ function calendar(P: Painter, N: number) {
 
 /* 2 聖誕樹格：最少 15 張排成 1 到 5，每排錯開，細樹幹 */
 function treegrid(P: Painter, N0: number) {
-  const { p, o } = P; const N = Math.max(15, N0); const rows = [1, 2, 3, 4, 5]; if (N > 15) rows[4] += N - 15;
+  const { p, o } = P; const N = Math.max(TREE_MIN, N0); const rows = [1, 2, 3, 4, 5]; if (N > TREE_MIN) rows[4] += N - TREE_MIN;
   const mx = Math.max(...rows), g = 1.4, cw = Math.min(15, (86 - (mx - 1) * g) / mx), ch = cw * 1.36;
   const tot = rows.length * (ch + g) + 10 + (o.xmas ? 30 : 0); const top = (H - tot) / 2 + (o.date ? 4 : 0); let k = 0;
   if (o.date) P.text('Dec 2026', 7, 6, 7, p.tx);
@@ -212,16 +220,16 @@ function sidebar(P: Painter, N: number) {
 
 const DRAW = [calendar, treegrid, editorial, stair, indexposter, sidebar];
 
-/** 畫一張。photos 照拍攝時間排好；每次「再洗一次」換 seed 就會換照片順序與排法 */
-export function render(canvas: HTMLCanvasElement, photos: Img[], o: Opts) {
+/** 畫一張。photos 的順序就是第幾格放哪張（讀不到的是 null，留空格）；seed 只決定月曆填哪幾天、階梯空哪幾格。回傳每格的位置 */
+export function render(canvas: HTMLCanvasElement, photos: (Img | null)[], o: Opts): Slot[] {
   canvas.width = OUT_W; canvas.height = OUT_H;
   const x = canvas.getContext('2d')!; const p = PALS[o.pal];
   x.fillStyle = p.bg; x.fillRect(0, 0, OUT_W, OUT_H);
   const R = rng(o.seed + 1);
-  const P = new Painter(x, p, o, [], R);
-  P.ph = photos.length ? P.shuffle(photos) : [];
+  const P = new Painter(x, p, o, photos, R);
   if (photos.length) DRAW[o.layout](P, photos.length);
   // 噪點：底色平塗也看得出顆粒
   x.save(); x.globalCompositeOperation = 'overlay'; x.globalAlpha = .22;
   x.fillStyle = x.createPattern(grain(), 'repeat')!; x.fillRect(0, 0, OUT_W, OUT_H); x.restore();
+  return P.slots;
 }
