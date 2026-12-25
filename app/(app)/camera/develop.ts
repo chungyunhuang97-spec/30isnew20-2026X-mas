@@ -84,7 +84,8 @@ export async function normalize(f: Blob, selfie = false): Promise<HTMLCanvasElem
  * 跟 Joe 調參數時那兩張戶外閃光照的亮度（FACE_REF、SCENE_REF）比，算出曝光要乘多少。
  * 閃光照臉夠亮就幾乎不動；室內沒閃光臉暗就補，但有上下限，暗場不硬拉。amt 0 關、1 全補。
  */
-const FACE_REF = .48, SCENE_REF = .5, GAIN_MIN = .8, GAIN_MAX = 1.45;
+// 12/25 改以 DOMANI 現場閃光照（臉 0.51）為基準
+const FACE_REF = .51, SCENE_REF = .5, GAIN_MIN = .8, GAIN_MAX = 1.4;
 export function measureLight(raw: HTMLCanvasElement, mask: FaceMask | null): { face: number | null; scene: number } {
   const w = mask ? mask.canvas.width : Math.round(raw.width * 480 / Math.max(raw.width, raw.height));
   const h = mask ? mask.canvas.height : Math.round(raw.height * 480 / Math.max(raw.width, raw.height));
@@ -128,7 +129,9 @@ export class Developer {
     const mask = cachedMask(src);
     if (look.autoExpo) {
       const g = exposureGain(raw, mask ?? null, look.autoExpo);
-      if (g !== 1) look = { ...look, grade: { ...look.grade, expo: (look.grade.expo ?? 1) * g } };
+      // 暗的照片補亮時對比一起收，避免暗部被高對比壓死；亮的照片減曝光時對比不動
+      const c = look.grade.contrast ?? 0, k = g > 1 ? Math.max(.5, 1 - (g - 1) * 1.2) : 1;
+      if (g !== 1) look = { ...look, grade: { ...look.grade, expo: (look.grade.expo ?? 1) * g, contrast: c * k } };
     }
     let faceDone = false;
     if (mask) {
