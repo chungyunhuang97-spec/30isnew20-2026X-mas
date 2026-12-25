@@ -87,11 +87,13 @@ export function analyseSinging(x: Float32Array, sr: number, songAt: number, melo
   return { x, sr, f0, bounds, beats, melody, key, err };
 }
 
-const wrap = (d: number) => d - 12 * Math.round(d / 12);
-/** 全片共用的調：讓所有人移動的總距離最小。男女差八度不算差 */
+/** 差八度不算差，挑移得比較少的那邊。往上移的聲音會尖得像老鼠（Joe 12/25），所以最多往上 4 個半音，再多就改往下移 */
+const UP = 4;
+const wrap = (d: number) => d - 12 * Math.ceil((d - UP) / 12);
+/** 全片共用的調：讓所有人移動的總距離最小，往上移的算三倍 */
 export function commonKey(sung: Sung[]) {
   let best = Infinity, key = 0;
-  for (let K = -6; K < 6; K += .1) { const c = sung.reduce((p, s) => p + Math.abs(wrap(K - s.key)), 0); if (c < best - 1e-9) { best = c; key = K; } }
+  for (let K = -6; K < 6; K += .1) { const c = sung.reduce((p, s) => { const d = wrap(K - s.key); return p + (d > 0 ? d * 3 : -d); }, 0); if (c < best - 1e-9) { best = c; key = K; } }
   return key;
 }
 
