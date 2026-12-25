@@ -152,3 +152,25 @@ export function retune(s: Sung, key: number, warp: (t: number) => number, second
   }
   return out.map((v, i) => v / Math.max(wt[i], .35));
 }
+
+/**
+ * 大合唱拉平音量：手機離每個人遠近不同，收音又會自動壓低，同一句裡大小聲可以差到十幾分貝。
+ * 小聲的地方慢慢推上來，字和字之間的停頓、底噪不推，音色和拍子都不動。
+ * from 到 to（秒）是唱歌的範圍，回傳整段一樣長的聲音，唱歌時的平均音量是 level
+ */
+export function evenOut(x: Float32Array, sr: number, from: number, to: number, level: number): Float32Array {
+  const hop = Math.round(sr * .01), n = Math.floor(x.length / hop), a = clamp(Math.floor(from * 100), 0, n - 1), b = clamp(Math.floor(to * 100), a + 1, n);
+  const pow = Float64Array.from({ length: n }, (_, k) => { let s = 0; for (let i = k * hop; i < (k + 1) * hop; i++) s += x[i] * x[i]; return s / hop; });
+  /** 前後 r 格加權平均，中間最重 */
+  const smooth = (v: ArrayLike<number>, r: number) => Array.from({ length: n }, (_, k) => { let s = 0, w = 0; for (let i = Math.max(0, k - r); i <= Math.min(n - 1, k + r); i++) { const q = 1 + Math.cos(Math.PI * (i - k) / (r + 1)); s += v[i] * q; w += q; } return s / w; });
+  const loud = smooth(pow, 9).map(v => Math.sqrt(v)), floor = [...pow].filter(v => v > 0).sort((p, q) => p - q)[Math.floor(n * .1)] ** .5 || 1e-5;
+  const ref = loud.slice(a, b).sort((p, q) => p - q)[Math.floor((b - a) * .8)];
+  // 最多推 8 倍（18 分貝）；接近底噪的地方少推，不會把餐廳的雜音拉大
+  const want = loud.map(v => clamp(ref / Math.max(v, 1e-6), .5, 8) ** clamp(Math.log2(v / floor) - 1, 0, 1));
+  // 大聲的字前後 0.05 秒先降下來，才不會一開口就爆
+  const gain = smooth(want.map((_, k) => Math.min(...want.slice(Math.max(0, k - 5), k + 6))), 5);
+  const out = x.map((v, i) => { const p = i / hop - .5, k = clamp(Math.floor(p), 0, n - 1), q = clamp(p - k, 0, 1); return v * (gain[k] * (1 - q) + gain[Math.min(n - 1, k + 1)] * q); });
+  let s = 0, m = 0; for (let i = a * hop; i < b * hop; i++) if (Math.abs(loud[Math.floor(i / hop)]) > ref * .1) { s += out[i] * out[i]; m++; }
+  const g = m && s ? level / Math.sqrt(s / m) : 1;
+  return out.map(v => v * g);
+}

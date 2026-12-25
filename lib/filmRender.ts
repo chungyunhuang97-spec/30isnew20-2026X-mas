@@ -1,6 +1,6 @@
 import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, CanvasSource, EncodedAudioPacketSource, EncodedPacketSink, Input, Mp4OutputFormat, Output, canEncodeVideo, getFirstEncodableAudioCodec, type InputVideoTrack, type WrappedCanvas } from 'mediabunny';
 import { LINES } from '@/lib/lyrics';
-import { analyseSinging, commonKey, melodyOf, retune, warpOf, type Sung } from '@/lib/tune';
+import { analyseSinging, commonKey, evenOut, melodyOf, retune, warpOf, type Sung } from '@/lib/tune';
 import { FilmGL } from '@/lib/filmgl';
 import { lookOf } from '@/lib/filmLooks';
 import type { Stage } from '@/lib/filmShapes';
@@ -19,7 +19,7 @@ const CACHE = 'xmas-film-v1';
 /** 簽名網址每次都不同，路徑才是固定的 */
 const pathOf = (url: string) => new URL(url).pathname;
 /** 剪法有改就加一，之前剪好的版本會提示重剪 */
-const EDIT = 'v7';
+const EDIT = 'v8';
 /** 素材、這個版型的字體、比例、剪法有任何一個變了，剪好的版本就算舊的 */
 export const filmKey = (clips: FilmClip[], font: string, ratio: string) => [EDIT, font, ratio, ...clips.map(c => `${c.line_no}:${c.name}:${pathOf(c.url)}`).sort()].join('|');
 
@@ -141,6 +141,9 @@ type Media = { track: InputVideoTrack; buf: AudioBuffer | null; start: number; s
 /** warp：這句的第幾秒 → 錄音檔的第幾秒，聲音拉拍子時畫面跟著走，嘴型才對得上。voice：修好音的聲音，0 秒就是這句開頭 */
 type Src = Media & { name: string; warp: (t: number) => number; voice: AudioBuffer | null };
 
+/** 每支錄音唱歌時的平均音量都調到這裡 */
+const LEVEL = .1;
+
 async function loadMedia(c: FilmClip, det: Promise<Detector | null>): Promise<Media> {
   const blob = await fetchClip(c.url);
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
@@ -151,9 +154,13 @@ async function loadMedia(c: FilmClip, det: Promise<Detector | null>): Promise<Me
   const buf = at ? await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await blob.arrayBuffer()).catch(() => null) : null;
   const group = c.line_no === LINES.length;
   const a = buf ? analyse(buf, c.offset || 0, group) : { start: (c.offset || 0) / 1000, rms: .05, voiced: false };
-  // 最後一句是現場好幾個人一起唱，沒辦法拆開修，照原聲用
+  // 最後一句是現場好幾個人一起唱，沒辦法拆開修音，只把忽大忽小的音量拉平。拉兩次比較平
+  if (buf && group && a.voiced) {
+    const even = (x: Float32Array) => evenOut(x, buf.sampleRate, a.start, a.start + lineLen(LINES.length - 1), LEVEL);
+    buf.getChannelData(0).set(even(even(buf.getChannelData(0)))); a.rms = LEVEL;
+  }
   const sung = buf && a.voiced && !group ? analyseSinging(buf.getChannelData(0), buf.sampleRate, a.start, melodyOf(LINES[c.line_no - 1].notes), BEAT) : null;
-  return { track, buf, shift, sung, start: a.start, voiced: a.voiced, gain: Math.min(6, Math.max(.4, .1 / Math.max(a.rms, 1e-4))), face: await findFace(await det, track, a.start + shift, group) };
+  return { track, buf, shift, sung, start: a.start, voiced: a.voiced, gain: Math.min(6, Math.max(.4, LEVEL / Math.max(a.rms, 1e-4))), face: await findFace(await det, track, a.start + shift, group) };
 }
 
 /** 大合唱開唱得晚，錄影會比歌詞先結束。不夠的長度在最後一個字放慢補滿，畫面才不會停住；前面的字照原速，嘴型才對得上 */
@@ -209,7 +216,7 @@ async function mixAudio(lines: Src[][], cut: CutId, shots: Shot[][]): Promise<Au
       const last = li === LINES.length - 1, tail = last ? .5 : REST;
       // 大合唱的錄音比這句短時，在錄音結束前先收，才不會「啪」一聲斷掉
       const short = last && s.buf.duration - s.start < len;
-      g.gain.setTargetAtTime(0, short ? at + s.buf.duration - s.start - .1 : at + len - (last ? .06 : REST), short ? .03 : tail / 3);
+      g.gain.setTargetAtTime(0, short ? at + s.buf.duration - s.start - .22 : at + len - (last ? .06 : REST), short ? .06 : tail / 3);
       src.connect(g).connect(dry); src.start(at, s.voice ? 0 : s.start, len + tail + .1);
     });
   });
