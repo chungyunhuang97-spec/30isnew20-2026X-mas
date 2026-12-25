@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LiveState } from '@/lib/live';
 
-const SHOW_MS = 3500; // 跟 globals.css 的 peekNote 動畫一樣長
+const SHOW_MS = 8000; // 跟 globals.css 的 peekNote 動畫一樣長
 const KEY = 'xmas-peeks-seen';
 
 /** 有人用掉偷看卡時，畫面正中跳出彈窗。Android 會震動；iPhone 網頁不支援震動，用彈窗抖動代替。
@@ -33,16 +33,17 @@ export default function PeekNotice({ s }: { s: LiveState | null }) {
     return () => clearTimeout(t);
   }, [n, used]);
   if (!n) return null;
-  // 彈窗以外照樣可以按，不擋出價；點彈窗就先關掉
+  // 按「確定」關掉；沒按的話 8 秒後自己消失（主辦的大畫面才不會卡住）。彈窗以外照樣可以按
   return (
     <div key={used} className="peek-note" role="status">
-      <div className="pn-box" onClick={() => setN(0)}>
+      <div className="pn-box">
         <span className="cap">Prop card</span>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/props/peek.png" alt="" width={132} height={132} />
+        <img src="/props/peek.png" alt="" width={108} height={108} />
         <div className="disp pn-en">Peek <span className="it brick">card</span></div>
         <p className="pn-zh">{n > 1 ? `有 ${n} 個人使用了偷看卡` : '有人使用了偷看卡'}</p>
         <p className="pn-sub">正在偷看沒公開的關鍵字</p>
+        <button className="btn solid" onClick={() => setN(0)}>確定</button>
       </div>
     </div>
   );
