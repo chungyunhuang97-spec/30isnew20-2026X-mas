@@ -1,6 +1,7 @@
 import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, CanvasSource, EncodedAudioPacketSource, EncodedPacketSink, Input, Mp4OutputFormat, Output, canEncodeVideo, getFirstEncodableAudioCodec, type InputVideoTrack, type WrappedCanvas } from 'mediabunny';
 import { LINES } from '@/lib/lyrics';
-import { analyseSinging, commonKey, melodyOf, retune, warpOf, type Sung } from '@/lib/tune';
+import { analyseSinging, evenOut, melodyOf, startOf } from '@/lib/tune';
+import { finalSound } from '@/lib/filmSound';
 import { FilmGL } from '@/lib/filmgl';
 import { lookOf } from '@/lib/filmLooks';
 import type { Stage } from '@/lib/filmShapes';
@@ -19,7 +20,7 @@ const CACHE = 'xmas-film-v1';
 /** 簽名網址每次都不同，路徑才是固定的 */
 const pathOf = (url: string) => new URL(url).pathname;
 /** 剪法有改就加一，之前剪好的版本會提示重剪 */
-const EDIT = 'v7';
+const EDIT = 'v8';
 /** 素材、這個版型的字體、比例、剪法有任何一個變了，剪好的版本就算舊的 */
 export const filmKey = (clips: FilmClip[], font: string, ratio: string) => [EDIT, font, ratio, ...clips.map(c => `${c.line_no}:${c.name}:${pathOf(c.url)}`).sort()].join('|');
 
@@ -137,9 +138,12 @@ function silhouette(m: Mask): HTMLCanvasElement {
   return paintMask({ ...m, a }, .42, .58);
 }
 
-type Media = { track: InputVideoTrack; buf: AudioBuffer | null; start: number; shift: number; gain: number; voiced: boolean; face: Face; sung: Sung | null };
-/** warp：這句的第幾秒 → 錄音檔的第幾秒，聲音拉拍子時畫面跟著走，嘴型才對得上。voice：修好音的聲音，0 秒就是這句開頭 */
-type Src = Media & { name: string; warp: (t: number) => number; voice: AudioBuffer | null };
+type Media = { track: InputVideoTrack; buf: AudioBuffer | null; start: number; shift: number; gain: number; voiced: boolean; face: Face };
+/** warp：這句的第幾秒 → 錄音檔的第幾秒，畫面跟著聲音走，嘴型才對得上 */
+type Src = Media & { name: string; warp: (t: number) => number };
+
+/** 每支錄音唱歌時的平均音量都調到這裡 */
+const LEVEL = .1;
 
 async function loadMedia(c: FilmClip, det: Promise<Detector | null>): Promise<Media> {
   const blob = await fetchClip(c.url);
@@ -151,9 +155,12 @@ async function loadMedia(c: FilmClip, det: Promise<Detector | null>): Promise<Me
   const buf = at ? await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await blob.arrayBuffer()).catch(() => null) : null;
   const group = c.line_no === LINES.length;
   const a = buf ? analyse(buf, c.offset || 0, group) : { start: (c.offset || 0) / 1000, rms: .05, voiced: false };
-  // 最後一句是現場好幾個人一起唱，沒辦法拆開修，照原聲用
+  // 最後一句是現場好幾個人一起唱，沒辦法對拍，只把忽大忽小的音量拉平
+  if (buf && group && a.voiced) {
+    buf.getChannelData(0).set(evenOut(buf.getChannelData(0), buf.sampleRate, a.start, a.start + lineLen(LINES.length - 1), LEVEL)); a.rms = LEVEL;
+  }
   const sung = buf && a.voiced && !group ? analyseSinging(buf.getChannelData(0), buf.sampleRate, a.start, melodyOf(LINES[c.line_no - 1].notes), BEAT) : null;
-  return { track, buf, shift, sung, start: a.start, voiced: a.voiced, gain: Math.min(6, Math.max(.4, .1 / Math.max(a.rms, 1e-4))), face: await findFace(await det, track, a.start + shift, group) };
+  return { track, buf, shift, start: sung ? startOf(sung, BEAT) : a.start, voiced: a.voiced, gain: Math.min(6, Math.max(.4, LEVEL / Math.max(a.rms, 1e-4))), face: await findFace(await det, track, a.start + shift, group) };
 }
 
 /** 大合唱開唱得晚，錄影會比歌詞先結束。不夠的長度在最後一個字放慢補滿，畫面才不會停住；前面的字照原速，嘴型才對得上 */
@@ -165,13 +172,12 @@ function groupWarp(m: Media, len: number): (t: number) => number {
 }
 
 /**
- * 每一句用哪些素材。前三句歌詞相同，沒交某一句的人借自己別天的那支，移到這句的旋律上，
- * 所以每個人每句都在、出現次數才會一樣。之後補交了就自動換成真的那支
+ * 每一句用哪些素材。前三句歌詞相同，沒交某一句的人借自己別天的那支，只借畫面
+ * （旋律不同，聲音不能用），所以每個人每句都在、出現次數才會一樣。之後補交了就自動換成真的那支
  */
 async function prepare(clips: FilmClip[]): Promise<Src[][]> {
   const det = getDetector();
   const media = new Map(await Promise.all(clips.map(async c => [c, await loadMedia(c, det)] as const)));
-  const sung = Array.from(media.values(), m => m.sung).filter(s => s !== null), key = sung.length ? commonKey(sung) : 0;
   const names = Array.from(new Set(clips.map(c => c.name)));
   return LINES.map((l, li) => {
     const near = (c: FilmClip) => Math.abs(c.line_no - 1 - li), same = clips.filter(c => LINES[c.line_no - 1].text === l.text);
@@ -179,38 +185,39 @@ async function prepare(clips: FilmClip[]): Promise<Src[][]> {
     const heard = list.some(c => media.get(c)!.voiced);
     return list.map<Src>(c => {
       const m = media.get(c)!, borrowed = c.line_no !== li + 1;
-      // 沒唱出聲音的、借來卻聽不出旋律沒辦法移調的，只用畫面
-      if (!m.sung) return { ...m, name: c.name, warp: li === LINES.length - 1 ? groupWarp(m, lineLen(li)) : t => m.start + t, voice: null, buf: borrowed || (heard && !m.voiced) ? null : m.buf };
-      const warp = warpOf(m.sung, BEAT, REST), pcm = retune(m.sung, key, warp, lineLen(li) + .7, melodyOf(l.notes), BEAT);
-      const voice = new AudioBuffer({ length: pcm.length, sampleRate: m.sung.sr }); voice.getChannelData(0).set(pcm);
-      return { ...m, name: c.name, warp, voice };
+      // 沒唱出聲音的、借來的，只用畫面
+      return { ...m, name: c.name, warp: li === LINES.length - 1 ? groupWarp(m, lineLen(li)) : t => m.start + t, buf: borrowed || (heard && !m.voiced) ? null : m.buf };
     });
   });
 }
 
-/** 純人聲：用修好音的聲音，拉平音量、輕壓縮、一點點空間感 */
-async function mixAudio(lines: Src[][], cut: CutId, shots: Shot[][]): Promise<AudioBuffer> {
+/** 沒有定案的聲音時用：大家的原音，統一音量、輕壓縮、一點點空間感 */
+async function mixAudio(lines: Src[][], cut: CutId, shots: Shot[][], made: AudioBuffer | null): Promise<AudioBuffer> {
   const a = new OfflineAudioContext(2, Math.round(TOTAL * 48000), 48000);
+  if (made) { const src = a.createBufferSource(); src.buffer = made; src.connect(a.destination); src.start(); return a.startRendering(); }
   const len = Math.floor(48000 * 1.6), ir = a.createBuffer(2, len, 48000), conv = a.createConvolver();
   for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.4); }
   conv.buffer = ir;
   const comp = a.createDynamicsCompressor(), dry = a.createGain(), wet = a.createGain(), out = a.createGain();
   comp.threshold.value = -22; comp.knee.value = 10; comp.ratio.value = 3.5; comp.attack.value = .006; comp.release.value = .22;
   wet.gain.value = .13; out.gain.value = .95;
+  // 大合唱多一點空間感，字中間被手機壓掉的小洞用殘響接起來
+  const hall = a.createGain(); hall.gain.value = 2; hall.connect(conv);
   dry.connect(comp); dry.connect(conv); conv.connect(wet).connect(comp); comp.connect(out).connect(a.destination);
   lines.forEach((srcs, li) => {
     const at = lineAt(li), len = lineLen(li), n = srcs.filter(s => s.buf).length;
     srcs.forEach((s, idx) => {
       if (!s.buf) return;
       const src = a.createBufferSource(), g = a.createGain(), base = s.gain / Math.sqrt(n);
-      src.buffer = s.voice ?? s.buf; g.gain.value = 0;
+      src.buffer = s.buf; g.gain.value = 0;
       shots[li].forEach(sh => g.gain.setTargetAtTime(base * voiceLevel(cut, sh, idx, srcs.length), Math.max(0, at + sh.t0 - .02), .025));
       // 句尾留一點尾音再收，句與句之間不會斷得太硬
       const last = li === LINES.length - 1, tail = last ? .5 : REST;
       // 大合唱的錄音比這句短時，在錄音結束前先收，才不會「啪」一聲斷掉
       const short = last && s.buf.duration - s.start < len;
-      g.gain.setTargetAtTime(0, short ? at + s.buf.duration - s.start - .1 : at + len - (last ? .06 : REST), short ? .03 : tail / 3);
-      src.connect(g).connect(dry); src.start(at, s.voice ? 0 : s.start, len + tail + .1);
+      g.gain.setTargetAtTime(0, short ? at + s.buf.duration - s.start - .22 : at + len - (last ? .06 : REST), short ? .06 : tail / 3);
+      if (last) g.connect(hall);
+      src.connect(g).connect(dry); src.start(at, s.start, len + tail + .1);
     });
   });
   return a.startRendering();
@@ -228,7 +235,7 @@ async function newOutput(canvas: HTMLCanvasElement, bitrate: number) {
 export class Cancelled extends Error { }
 
 export type Job = { cut: CutId; font: string; ratio: string };
-/** 找臉、修音只跟素材有關，換字體重剪時直接沿用 */
+/** 找臉、對拍只跟素材有關，換字體重剪時直接沿用 */
 let ready: { key: string; lines: Promise<Src[][]> } | null = null;
 function prepared(clips: FilmClip[]) {
   const key = filmKey(clips, '', '');
@@ -259,6 +266,7 @@ export async function renderOne(clips: FilmClip[], job: Job): Promise<Blob> {
 async function renderBatch(clips: FilmClip[], lines: Src[][], cuts: Job[], onProgress: (p: number) => void, cancelled: () => boolean, keep = true): Promise<Draft[]> {
   const codec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000 }); // iPhone 要 aac，opus 只是備援
   if (!codec) throw new Error('這個瀏覽器不能輸出聲音，請用電腦版 Chrome 開後台');
+  const made = await finalSound(clips.map(c => c.url));
   // 換句時會先露出下一句，所以每句第一格先解出來
   const shapes = cuts.some(c => c.cut === 'shape'), seg = shapes || cuts.some(c => c.cut === 'bars') ? await getSegmenter() : null, firstMask = new Map<Src, Mask | null>();
   const first = await Promise.all(lines.map((l, li) => li ? Promise.all(l.map(async (s): Promise<Frame> => {
@@ -280,7 +288,7 @@ async function renderBatch(clips: FilmClip[], lines: Src[][], cuts: Job[], onPro
     const x = canvas.getContext('2d', { alpha: false })!, shots = planCut(id, lines, ratio);
     const o = await newOutput(canvas, 16_000_000), audio = new AudioBufferSource({ codec, bitrate: 192_000 });
     o.output.addAudioTrack(audio); await o.output.start();
-    await audio.add(await mixAudio(lines, id, shots)); audio.close();
+    await audio.add(await mixAudio(lines, id, shots, made)); audio.close();
     return { ...o, id, fontId, font, ratio, x, shots };
   }));
   const frames = Math.round(TOTAL * FPS), starts = LINES.map((_, li) => Math.round(lineAt(li) * FPS));
