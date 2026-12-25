@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import TiltCard from '@/components/TiltCard';
 import GiftCard from '@/components/GiftCard';
 import Sheet from '@/components/Sheet';
+import PeekNotice from '@/components/PeekNotice';
 import LiveTour, { TOUR_KEY } from '@/components/LiveTour';
 import { useLive, useCountdown, useWakeLock } from '@/components/useLive';
 import type { LiveState } from '@/lib/live';
@@ -96,6 +97,7 @@ export default function LiveView({ kind }: { kind: 'player' | 'guest' }) {
       {s.phase === 'endgame' && <Endgame s={s} kind={kind} act={act} now={now} />}
       {(s.phase === 'unwrap' || s.phase === 'done') && <Unwrap s={s} kind={kind} />}
       <LiveTour open={!!tour} steps={tour || []} last={tour && tour.length > 1 ? '我了解了，進入首映會' : '開始'} onClose={() => setTour(null)} onLast={() => setTour(null)} />
+      <PeekNotice s={s} />
       {toast && <div className="toast" role="status">{toast}</div>}
       {stale && <div className="lv-net" role="status"><i aria-hidden />重新連線中</div>}
       {flash && <div aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 90, background: '#fff', animation: 'flashOut 1.4s ease-out forwards', pointerEvents: 'none' }} />}
@@ -404,6 +406,7 @@ function Auction({ s, kind, act, now, load, onHelp }: P & { act: Act; now: () =>
         <h2 className="disp" style={{ fontSize: 28, margin: '8px 0 6px' }}>Use it <span className="it brick">now?</span></h2>
         <p style={{ fontSize: 15, margin: '0 0 6px' }}>使用偷看卡</p>
         <p className="muted" style={{ fontSize: 13, margin: 0 }}>用了會看到 {kw(lot.card.kws)} 這份禮物沒公開的第四個關鍵字，只有你看得到。整場只能用一次，這件結標後就看不到了。</p>
+        <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>大家會收到「有人使用了偷看卡」的通知，不會寫是你。</p>
         <div style={{ display: 'flex', gap: 10, marginTop: 22 }}>
           <button className="btn line" onClick={() => setPeekOpen(false)}>先不要</button>
           <button className="btn solid" onClick={async () => { setPeekOpen(false); await act('/api/live/peek'); }}>使用</button>

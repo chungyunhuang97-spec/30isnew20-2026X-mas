@@ -302,6 +302,8 @@ export async function buildState(viewer: { id: string | null; kind: 'player' | '
     lastResult: live.lot_state === 'closed' && live.last_result
       ? { no: live.last_result.lot_no, sold: live.last_result.sold, winner: nameOf(live.last_result.winner), price: live.last_result.price ?? null, winnerIsMe: live.last_result.winner === viewer.id }
       : null,
+    // 只給張數，不給是誰用的、看了哪一份
+    peeksUsed: seats.filter(x => x.prop === 'peek' && x.prop_used_at).length,
     hasNext: !!live.next_owner || pendingCount > 0 || rerunCount > 0,
   };
 }

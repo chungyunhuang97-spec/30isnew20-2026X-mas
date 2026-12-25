@@ -6,6 +6,7 @@ import { CAMERA_LOOK, type CameraLook } from '@/lib/cameraLook';
 import { Developer, normalize, prepareFaces } from './develop';
 import { warmFaceMask } from '@/lib/faceMask';
 import { useLive } from '@/components/useLive';
+import PeekNotice from '@/components/PeekNotice';
 import type { CameraState } from '@/lib/camera';
 import ZoomImage from '@/components/ZoomImage';
 
@@ -245,6 +246,7 @@ export default function CameraView({ initial }: { initial: CameraState }) {
 
   return (
     <main className="cam">
+      <PeekNotice s={live} />
 
       {cam.developed ? (
         <Gone title="Developed." it="tonight." sub={`你拍了 ${cam.used} 張。大家的底片都沖洗好了，挑幾張排成一張限動圖吧。`} memories />
