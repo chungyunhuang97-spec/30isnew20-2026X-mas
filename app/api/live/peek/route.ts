@@ -1,7 +1,7 @@
 import { ok, bad } from '@/lib/http';
 import { rest, enc } from '@/lib/db';
 import { me } from '@/lib/state';
-import { getLive, PEEK_CUTOFF_MS, type Seat } from '@/lib/live';
+import { getLive, ping, PEEK_CUTOFF_MS, type Seat } from '@/lib/live';
 export const runtime = 'nodejs';
 
 /** 偷看卡：看目前開標禮物的第四個關鍵字。一人一次，最後 5 秒不能用 */
@@ -22,6 +22,7 @@ export async function POST() {
   });
   if (!upd.length) return bad('偷看卡已經用過了');
   await rest('xmas_peeks', { method: 'POST', body: { bidder_id: p.id, lot_owner: live.lot_owner } });
+  await ping(); // 大家的畫面跳出「有人使用了偷看卡」
   const c = await rest<{ kw4: string }[]>(`xmas_cards?participant_id=eq.${enc(live.lot_owner)}&select=kw4`);
   return ok({ kw4: c[0]?.kw4 || '（對方沒填）' });
 }

@@ -58,6 +58,9 @@ input,textarea,select{font:inherit;color:var(--t1)}
 .ticks i.on{background:var(--candle)}
 
 .toast{position:fixed;left:50%;bottom:calc(96px + var(--safe-b));transform:translateX(-50%);background:var(--cream);color:var(--black);font-size:13px;padding:10px 18px;border-radius:99px;z-index:80;max-width:calc(100% - 48px);text-align:center;letter-spacing:.06em}
+.peek-note{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:10px;padding:13px 22px;border-radius:99px;white-space:nowrap;font-size:15px;letter-spacing:.08em;color:var(--cream);background:rgba(58,14,20,.94);border:1px solid var(--candle);box-shadow:0 12px 34px rgba(0,0,0,.5);pointer-events:none;animation:peekNote 4.5s ease both}
+.peek-note i{width:7px;height:7px;border-radius:99px;background:var(--candle)}
+@keyframes peekNote{0%{opacity:0;transform:translate(-50%,-16px)}7%,92%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-8px)}}
 .err{color:#e9a08f;font-size:13px}
 
 /* bottom tab bar */

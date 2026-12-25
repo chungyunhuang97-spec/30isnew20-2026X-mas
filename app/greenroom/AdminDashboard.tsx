@@ -7,6 +7,7 @@ import FilmPlayer from '@/components/FilmPlayer';
 import FilmFontDesk from '@/components/FilmFontDesk';
 import DrivePanel from '@/components/DrivePanel';
 import { useLive } from '@/components/useLive';
+import PeekNotice from '@/components/PeekNotice';
 import { useConfirm } from '@/components/ConfirmDialog';
 import CameraTile from './CameraTile';
 import TonightPane, { phaseZh } from './TonightPane';
@@ -170,6 +171,7 @@ export default function AdminDashboard() {
   return (
     <main className="bs">
       <style>{ADMIN_CSS}</style>
+      <PeekNotice s={live.s} />
       <FilmFontDesk clips={filmClips} hold={eventOpen && ['draw', 'auction', 'endgame'].includes(live.s?.phase || '')} />
       {fold && <button className="sb-open" onClick={() => setFoldSaved(false)} aria-label="展開選單"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>選單</button>}
       <aside className={`sb${fold ? ' folded' : ''}`}>
