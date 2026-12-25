@@ -154,10 +154,9 @@ async function loadMedia(c: FilmClip, det: Promise<Detector | null>): Promise<Me
   const buf = at ? await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await blob.arrayBuffer()).catch(() => null) : null;
   const group = c.line_no === LINES.length;
   const a = buf ? analyse(buf, c.offset || 0, group) : { start: (c.offset || 0) / 1000, rms: .05, voiced: false };
-  // 最後一句是現場好幾個人一起唱，沒辦法拆開修音，只把忽大忽小的音量拉平。拉兩次比較平
+  // 最後一句是現場好幾個人一起唱，沒辦法拆開修音，只把忽大忽小的音量拉平
   if (buf && group && a.voiced) {
-    const even = (x: Float32Array) => evenOut(x, buf.sampleRate, a.start, a.start + lineLen(LINES.length - 1), LEVEL);
-    buf.getChannelData(0).set(even(even(buf.getChannelData(0)))); a.rms = LEVEL;
+    buf.getChannelData(0).set(evenOut(buf.getChannelData(0), buf.sampleRate, a.start, a.start + lineLen(LINES.length - 1), LEVEL)); a.rms = LEVEL;
   }
   const sung = buf && a.voiced && !group ? analyseSinging(buf.getChannelData(0), buf.sampleRate, a.start, melodyOf(LINES[c.line_no - 1].notes), BEAT) : null;
   return { track, buf, shift, sung, start: a.start, voiced: a.voiced, gain: Math.min(6, Math.max(.4, LEVEL / Math.max(a.rms, 1e-4))), face: await findFace(await det, track, a.start + shift, group) };
@@ -204,6 +203,8 @@ async function mixAudio(lines: Src[][], cut: CutId, shots: Shot[][]): Promise<Au
   const comp = a.createDynamicsCompressor(), dry = a.createGain(), wet = a.createGain(), out = a.createGain();
   comp.threshold.value = -22; comp.knee.value = 10; comp.ratio.value = 3.5; comp.attack.value = .006; comp.release.value = .22;
   wet.gain.value = .13; out.gain.value = .95;
+  // 大合唱多一點空間感，字中間被手機壓掉的小洞用殘響接起來
+  const hall = a.createGain(); hall.gain.value = 2; hall.connect(conv);
   dry.connect(comp); dry.connect(conv); conv.connect(wet).connect(comp); comp.connect(out).connect(a.destination);
   lines.forEach((srcs, li) => {
     const at = lineAt(li), len = lineLen(li), n = srcs.filter(s => s.buf).length;
@@ -217,6 +218,7 @@ async function mixAudio(lines: Src[][], cut: CutId, shots: Shot[][]): Promise<Au
       // 大合唱的錄音比這句短時，在錄音結束前先收，才不會「啪」一聲斷掉
       const short = last && s.buf.duration - s.start < len;
       g.gain.setTargetAtTime(0, short ? at + s.buf.duration - s.start - .22 : at + len - (last ? .06 : REST), short ? .06 : tail / 3);
+      if (last) g.connect(hall);
       src.connect(g).connect(dry); src.start(at, s.voice ? 0 : s.start, len + tail + .1);
     });
   });
