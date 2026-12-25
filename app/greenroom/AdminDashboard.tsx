@@ -308,7 +308,7 @@ export default function AdminDashboard() {
                   return <button key={k} className={cur === k ? 'on' : ''} onClick={() => setting('card_locked_manual', k === 'auto' ? null : k === 'lock')}>{{ auto: '自動', open: '開放', lock: '鎖定' }[k]}</button>; })}</div></div>
               <div><div className="l"><div>自動鎖定時間</div><div className="fnt">台北時間</div></div>
                 <input type="datetime-local" defaultValue={lockLocal} onBlur={e => e.target.value && e.target.value !== lockLocal && setting('card_lock_at', `${e.target.value}:00+08:00`)} /></div>
-              <div><div className="l"><div>星星</div><div className="fnt">12/25 最後一句錄完再點亮</div></div>
+              <div><div className="l"><div>星星</div><div className="fnt">12/25 大合唱交出後自動點亮，也可以在這裡手動切換</div></div>
                 <div className="tg2"><button className={!d.settings.star_lit ? 'on' : ''} onClick={() => d.settings.star_lit && setting('star_lit', false)}>未點亮</button><button className={d.settings.star_lit ? 'on' : ''} onClick={() => !d.settings.star_lit && setting('star_lit', true)}>點亮</button></div></div>
               <div><div className="l"><div>總人數上限</div><div className="fnt">交換者加來賓。目前 {d.people.length} 人，滿了新來賓就不能按「我是來賓」</div></div>
                 <input type="number" min={1} max={60} defaultValue={d.settings.max_people ?? 15} style={{ width: 80 }} onBlur={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 1 && n !== (d.settings.max_people ?? 15)) setting('max_people', n); }} /></div>

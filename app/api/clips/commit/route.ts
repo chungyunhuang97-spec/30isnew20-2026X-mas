@@ -2,7 +2,8 @@ import { after } from 'next/server';
 import { rest, enc, removeObjects } from '@/lib/db';
 import { syncClip, removeFile } from '@/lib/gdrive';
 import { ok, bad, body } from '@/lib/http';
-import { me, canJoin, getSettings, today, canRecordLine, type Clip } from '@/lib/state';
+import { me, canJoin, getSettings, today, canRecordLine, setSetting, type Clip } from '@/lib/state';
+import { FINAL_LINE } from '@/lib/config';
 
 export const runtime = 'nodejs';
 
@@ -24,6 +25,8 @@ export async function POST(req: Request) {
   });
   const stale = old.map(o => o.storage_path).filter(x => x !== path);
   await removeObjects(stale);
+  // 正式的大合唱交出去，樹頂星星就自動亮。沒點成也不影響交影片，後台「設定」還能手動點
+  if (lineNo === FINAL_LINE && !isTest) await setSetting('star_lit', true).catch(e => console.error('star', e));
   // 交出去之後在背景自動存到 Google 雲端，重錄就把雲端舊的換掉
   after(async () => {
     try {
